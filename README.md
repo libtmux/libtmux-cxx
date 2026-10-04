@@ -497,8 +497,8 @@ if (!panes.has_value()) {
   std::cerr << std::format("{}\n", panes.error());
   return 1;
 }
-auto addressed =
-    *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().value());
+auto addressed = *panes | libtmux::matching(libtmux::pane::id ==
+                                            panes->at(0).id().value());
 
 if (const auto one = libtmux::exactly_one(addressed); one.has_value()) {
   std::cout << std::format("exactly one: {}\n", one->get());
@@ -649,7 +649,8 @@ if (!gone.has_value()) {
     std::cout << "this backend cannot provide the operation safely\n";
     break;
   case libtmux::FailureKind::refused:
-    std::cout << std::format("tmux refused it: {}\n", gone.error().diagnostic);
+    std::cout << std::format("tmux refused it: {}\n",
+                             gone.error().diagnostic);
     break;
   case libtmux::FailureKind::timeout:
     std::cout << "tmux did not answer in time\n";
@@ -969,7 +970,8 @@ suite that left a stray directory:
 ```cpp
 // A private tmux for a suite of your own, gone when the scope ends.
 auto fixture = libtmux::test::ScopedTmuxServer::start(
-    {.socket_namespace = libtmux::test::SocketNamespace::consumer("my-suite")});
+    {.socket_namespace =
+         libtmux::test::SocketNamespace::consumer("my-suite")});
 if (!fixture.has_value()) {
   std::cerr << std::format("{}\n", fixture.error());
   return 1;
@@ -1054,7 +1056,8 @@ teardown did, including anything it could not clean up:
   const auto report = std::make_shared<libtmux::test::TeardownReport>();
   {
     auto scoped = libtmux::test::ScopedTmuxServer::start({
-        .socket_namespace = libtmux::test::SocketNamespace::consumer("report"),
+        .socket_namespace =
+            libtmux::test::SocketNamespace::consumer("report"),
         .teardown_report = report,
     });
     if (!scoped.has_value()) {
