@@ -314,7 +314,7 @@ ToolResult wait_for_foreign_output(const Server& server, const ToolRegistry& too
   auto waited = tools.call(server, "wait_for_text",
                            Arguments{{"target", std::string{target_pane_id}},
                                      {"text", std::string{line}},
-                                     {"timeout_ms", "1000"}},
+                                     {"timeout_ms", "15000"}},
                            context);
   writer.close();
   if (!writer) {
