@@ -723,9 +723,10 @@ if (running.has_value()) {
   std::cout << std::format("running {}\n", *running);
 }
 
-// Or run a command and read its output; tmux's answer ends in a newline.
+// Or run a command and read its output.
 const auto answer = server.run({"display-message", "-p", "#{version}"});
 if (answer.has_value()) {
+  // tmux's answer ends in a newline.
   std::cout << std::format("tmux {}", *answer);
 }
 ```
