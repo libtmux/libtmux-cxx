@@ -243,6 +243,14 @@ line as `// Given: <type> <name>` (repeated for more than one, separated by
 $ uv run scripts/docs/check_example_isolation.py
 ```
 
+Examples stay within 80 columns. The scope and any listed exceptions are in
+[`example-width.toml`](example-width.toml); this fails on a wider line, and
+`--self-test` proves it can:
+
+```console
+$ uv run scripts/docs/check_example_width.py
+```
+
 This repository is also a vcpkg registry, and the versions database can drift
 from the ports beside it:
 
