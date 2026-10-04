@@ -1209,15 +1209,15 @@ To check a build, run the native smoke from a Developer PowerShell in a
 Windows-path checkout, with a psmux `tmux.exe` on `PATH`:
 
 ```console
-$ cmake --preset windows-psmux
+PS> cmake --preset windows-psmux
 ```
 
 ```console
-$ cmake --build --preset windows-psmux
+PS> cmake --build --preset windows-psmux
 ```
 
 ```console
-$ ctest --preset windows-psmux --no-tests=error
+PS> ctest --preset windows-psmux --no-tests=error
 ```
 
 ## AI policy
