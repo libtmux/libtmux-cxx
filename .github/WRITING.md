@@ -332,8 +332,109 @@ Follow the CommonMark and 80-column wrapping rules in the
 - Plain CommonMark only; do not use GitHub-only alert blocks (`[!NOTE]`,
   `[!WARNING]`).
 - Use relative links to files in this repository, never local absolute paths.
-- Keep one logical command per pasted block, prose explanations above the
-  block rather than `#` comments inside it, and `console` fences with a `$ `
-  prompt and one flag per `\` continuation line.
+### Code blocks
+
+- Keep one logical command per pasted block and prose explanations above the
+  block. Use `console` fences with a `$ ` prompt for POSIX or `PS> ` for
+  PowerShell. Use one flag per continuation line, with a backslash in POSIX
+  and a backtick in PowerShell.
 - Never delete comments that record invariants, protocol constraints, platform
   quirks, or upstream workarounds kept by [Source comments](#source-comments).
+
+## Examples
+
+<!-- shared:examples -->
+
+An example is code written for a reader: a program under `examples/`, code in
+a doc comment or docstring, and every fenced block in a README or docs page.
+Shell blocks also follow [Code blocks](#code-blocks).
+
+The text between the shared markers is the same in every libtmux port.
+Change it in all of them together.
+
+### Width
+
+- **Examples stay within 80 columns.** They render in fixed-width boxes that
+  scroll sideways, and 80 columns fits a libtmux.org code block in a
+  laptop-width window. Comments inside examples wrap at 80 too.
+- **The width check enforces it.** It reads the tracked files that
+  `.github/example-width.toml` names and fails on a wider line. It measures
+  the whole source line, so code in a doc comment counts its indent and
+  comment marker. It skips output (a fence tagged `text`, and what a
+  `console` block prints), hidden setup lines, and a line that is only a URL;
+  an untagged fence counts as code.
+- **A line that must stay wider is listed there with its reason.** An entry
+  that no longer matches a line fails the check, so no stale entry stays.
+- **The formatter's width is the hard limit for all other source.** Example
+  directories set their formatter to 80 where the formatter takes a width.
+
+### Reaching 80
+
+- **Change the code, not the line breaks.** A formatter rejoins any line that
+  fits its width. Name a sub-expression, use a short example name, hide setup
+  the reader does not need, or print less.
+- **Break at the outermost level when a break is still needed:** after an
+  opening parenthesis with one argument per line, one call per line in a
+  chain, one field per line in a literal.
+- **Put a comment on its own line above the code it explains.** Never trail
+  one after code in an example, unless the repository's example runner reads
+  it there, as with an assertion marker.
+- **Break a long string at a word boundary,** never inside a tmux format
+  (`#{...}`) or an escape sequence; the joined text stays the same.
+- **Continue a long command in a `console` block the way its shell does:**
+  `\` after a `$ ` prompt, a backtick after `PS> `, one flag per continuation
+  line.
+
+### What never breaks
+
+- **Output a test compares.** Wrapping it changes what the test expects.
+- **A block copied from a source file.** Fix the width in the source, then
+  refresh the copy with the sync command the port block names, or by hand
+  where it names none; never fix the copy alone.
+- **Marker lines and URLs,** which tools and readers take whole.
+
+<!-- /shared:examples -->
+
+### In this repository
+
+- **Hard limit:** clang-format, with `ColumnLimit` in the root
+  `.clang-format`; `examples/.clang-format` narrows it to 80 for the example
+  programs. CI runs the clang-format that the `lint` job in
+  `.github/workflows/ci.yml` installs;
+  `git ls-files 'examples/*.cpp' 'examples/*.hpp' | xargs clang-format -i`
+  applies it to the example programs. The width check is
+  `uv run scripts/docs/check_example_width.py`; it reads
+  [`example-width.toml`](example-width.toml), where each excluded page and
+  each allowed line carries its reason.
+- **Not formatted:** Markdown fences, reST code blocks in `docs/`, console
+  commands, the `CMakeLists.txt` and `.ps1` files and `.clang-format` under
+  `examples/`, and code inside doc comments under `include/`; they are held to
+  80 by hand. The width check reads fences in doc comments; Doxygen `@code`
+  blocks, which this file bans, are not read.
+- **Runs, compiles, exempt:** a `cpp` fence in README.md is a copy of a
+  `// #region NAME` span in `examples/05-readme.cpp`, which is compiled and run;
+  `// Given:` declares the inputs a region needs when it stands alone. The other
+  examples are compiled and run by CTest. `cpp` fences in other files and
+  `console` blocks are checked for width only.
+- **Compared output and copied blocks:** a copied region is fixed in
+  `examples/05-readme.cpp`, then `uv run scripts/docs/check_readme.py --fix`
+  copies it across; `uv run scripts/docs/check_example_isolation.py` proves
+  each region still compiles alone.
+
+To name a value in a PowerShell command, wrap the block in `PS> & {` … `}` so
+it stays one command.
+
+Bad, over 80:
+
+```console
+$ uv run scripts/docs/api_index.py --include include/libtmux/testing --output docs/api-testing.md --page testing
+```
+
+Good, one flag per continuation line:
+
+```console
+$ uv run scripts/docs/api_index.py \
+    --include include/libtmux/testing \
+    --output docs/api-testing.md \
+    --page testing
+```
