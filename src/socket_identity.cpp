@@ -1,4 +1,5 @@
 #include "socket_identity.hpp"
+#include "environment.hpp"
 
 #include "libtmux/socket.hpp"
 
@@ -13,6 +14,7 @@
 #include <utility>
 
 #if !defined(_WIN32)
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -38,20 +40,23 @@ SocketAlias::~SocketAlias() noexcept {
 
 #if defined(_WIN32)
 
-std::optional<std::string>
-resolved_socket_path(const std::vector<std::string>& selector) {
+std::optional<SocketPath>
+resolved_socket_path(const std::vector<std::string>& selector,
+                     const std::vector<std::string>& environment) {
+  static_cast<void>(environment);
   if (selector.empty()) {
-    return std::string{"psmux:default"};
+    return SocketPath{"psmux:default", {}};
   }
   if (selector.size() == 2U && selector.front() == "-L") {
-    return std::string{"psmux:-L:"} + selector.back();
+    return SocketPath{"psmux:-L:" + selector.back(), {}};
   }
   return std::nullopt;
 }
 
 expected<SocketEndpoint, std::string>
 bind_socket_endpoint(const std::vector<std::string>& selector) {
-  const std::string identity = resolved_socket_path(selector).value_or(std::string{});
+  const auto resolved = resolved_socket_path(selector);
+  const std::string identity = resolved ? resolved->selected : std::string{};
   return SocketEndpoint{.connection = selector,
                         .socket_path = identity,
                         .identity = identity,
@@ -63,15 +68,13 @@ bind_socket_endpoint(const std::vector<std::string>& selector) {
 
 namespace {
 
-// tmux compiles `TMUX_SOCK` as `"$TMUX_TMPDIR:" _PATH_TMP` and takes the first
-// entry that resolves. An unset, empty or unresolvable `TMUX_TMPDIR` therefore
-// falls through to `/tmp` rather than failing, which is why this asks the
-// filesystem instead of trusting the variable.
-std::optional<std::filesystem::path> socket_directory() {
+// tmux tries the configured directory first and falls back to /tmp when
+// it cannot resolve it.
+std::optional<std::filesystem::path>
+socket_directory(const std::vector<std::string>& environment) {
   std::error_code failed;
-  if (const char* const configured = std::getenv("TMUX_TMPDIR");
-      configured != nullptr && *configured != '\0') {
-    auto resolved = std::filesystem::canonical(configured, failed);
+  if (const auto configured = libtmux_env::value(environment, "TMUX_TMPDIR")) {
+    auto resolved = std::filesystem::canonical(*configured, failed);
     if (!failed) {
       return resolved;
     }
@@ -83,16 +86,14 @@ std::optional<std::filesystem::path> socket_directory() {
   return fallback;
 }
 
-// The socket tmux itself takes from `TMUX` when it is given neither `-S` nor
-// `-L` (tmux.c, `main`): everything before the first comma, ignored when it is
-// empty. The value is `<socket>,<server pid>,<session id>`, and a socket whose
-// path holds a comma is read short, which is what the server reached is.
-std::optional<std::string> inherited_tmux_socket() {
-  const char* const inherited = std::getenv("TMUX");
-  if (inherited == nullptr || *inherited == '\0' || *inherited == ',') {
+// A bare tmux client uses everything before the first comma in TMUX.
+std::optional<std::string>
+inherited_tmux_socket(const std::vector<std::string>& environment) {
+  const auto inherited = libtmux_env::value(environment, "TMUX");
+  if (!inherited || inherited->starts_with(',')) {
     return std::nullopt;
   }
-  return std::string{inherited, std::strcspn(inherited, ",")};
+  return inherited->substr(0, inherited->find(','));
 }
 
 enum class PinStatus { pinned, missing, retry_elsewhere, failed };
@@ -150,7 +151,8 @@ PinAttempt pin_under(const std::filesystem::path& root,
   directory.release();
   const std::filesystem::path alias{lifetime->path()};
 
-  if (::link(socket.c_str(), alias.c_str()) != 0) {
+  if (::linkat(AT_FDCWD, socket.c_str(), AT_FDCWD, alias.c_str(), AT_SYMLINK_FOLLOW) !=
+      0) {
     const int failed = errno;
     if (failed == ENOENT || failed == ENOTDIR) {
       return PinAttempt{PinStatus::missing, std::move(lifetime)};
@@ -183,24 +185,23 @@ std::string inode_identity(const struct stat& metadata) {
 
 } // namespace
 
-std::optional<std::string>
-resolved_socket_path(const std::vector<std::string>& selector) {
+std::optional<SocketPath>
+resolved_socket_path(const std::vector<std::string>& selector,
+                     const std::vector<std::string>& environment) {
   const bool pair = selector.size() == 2U;
-  // With no selector at all tmux reads `TMUX` before it falls back to the
-  // default socket, so the server it reaches from inside a pane is that pane's.
-  const auto inherited = selector.empty() ? inherited_tmux_socket() : std::nullopt;
+  const auto inherited =
+      selector.empty() ? inherited_tmux_socket(environment) : std::nullopt;
   if ((pair && selector.front() == "-S") || inherited.has_value()) {
-    // tmux uses a `-S` path verbatim, so the only question here is whether two
-    // spellings name one socket — and they do when they resolve alike, because
-    // the kernel resolves the address too. Weakly, because the socket need not
-    // exist yet: a server is often addressed before it is started.
     const std::string& path = inherited.has_value() ? *inherited : selector.back();
     std::error_code failed;
-    auto resolved = std::filesystem::weakly_canonical(path, failed);
+    const auto launch = std::filesystem::absolute(path, failed);
     if (failed) {
-      return path;
+      return std::nullopt;
     }
-    return resolved.string();
+    // Use the original spelling at launch. Canonicalization can erase a
+    // missing component before "..", changing which socket tmux reaches.
+    const auto selected = std::filesystem::weakly_canonical(path, failed);
+    return SocketPath{failed ? path : selected.string(), launch.string()};
   }
 
   std::string label{"default"};
@@ -210,11 +211,35 @@ resolved_socket_path(const std::vector<std::string>& selector) {
     return std::nullopt;
   }
 
-  const auto directory = socket_directory();
+  const auto directory = socket_directory(environment);
   if (!directory.has_value()) {
     return std::nullopt;
   }
-  return (*directory / ("tmux-" + std::to_string(::getuid())) / label).string();
+  const std::string path =
+      (*directory / ("tmux-" + std::to_string(::getuid())) / label).string();
+  return SocketPath{path, path, true};
+}
+
+expected<void, std::string> prepare_socket_directory(const std::string& directory,
+                                                     bool create) {
+  if (create && ::mkdir(directory.c_str(), 0700) != 0 && errno != EEXIST) {
+    return unexpected("could not create the tmux socket directory: " +
+                      std::string{std::strerror(errno)});
+  }
+  struct stat metadata {};
+  if (::lstat(directory.c_str(), &metadata) != 0) {
+    if (!create && errno == ENOENT) {
+      return {};
+    }
+    return unexpected("could not inspect the tmux socket directory: " +
+                      std::string{std::strerror(errno)});
+  }
+  if (!S_ISDIR(metadata.st_mode) || metadata.st_uid != ::getuid() ||
+      (metadata.st_mode & 0007) != 0) {
+    return unexpected(std::string{"the tmux socket directory must be a real directory "
+                                  "owned by this uid without other-user permissions"});
+  }
+  return {};
 }
 
 expected<SocketEndpoint, std::string>
@@ -228,7 +253,7 @@ bind_socket_endpoint(const std::vector<std::string>& selector) {
                           .missing = false};
   }
 
-  const std::filesystem::path socket{*resolved};
+  const std::filesystem::path socket{resolved->launch};
   PinAttempt pin = pin_under("/tmp", socket);
   if (pin.status == PinStatus::retry_elsewhere) {
     pin = pin_under(socket.parent_path(), socket);

@@ -748,7 +748,7 @@ jobs:
       # This is the half that checks the quoting; the example lane checks that
       # the code still works.
       - name: Check the README quotes code that builds
-        run: uv run scripts/docs/check_readme.py --readme README.md --readme include/libtmux/README.md --readme docs/runtime.md
+        run: uv run scripts/docs/check_readme.py --readme README.md --readme include/libtmux/README.md --readme docs/runtime.md --readme docs/lifecycle.md
 
       # Links resolve in the checkout, an API is linked where a README first
       # names it, and the cmake commands name options and presets that exist.

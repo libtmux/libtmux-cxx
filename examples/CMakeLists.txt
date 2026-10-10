@@ -69,6 +69,17 @@ set_tests_properties(
 set_tests_properties(example.08-quickstart.refuses
                      PROPERTIES PASS_REGULAR_EXPRESSION "holds:")
 
+# The borrowed-server example takes an explicit selector from the harness.
+# The lifecycle example owns a separate daemon on a private socket.
+foreach(example 07-default 08-lifecycle)
+  string(REPLACE "-" "_" target "libtmux_example_${example}")
+  add_executable(${target} "${example}.cpp")
+  target_link_libraries(${target} PRIVATE libtmux::libtmux)
+  if(TARGET libtmux_build_options)
+    target_link_libraries(${target} PRIVATE libtmux_build_options)
+  endif()
+endforeach()
+
 add_subdirectory(api)
 
 # A separate project; see `tests/README.md`.

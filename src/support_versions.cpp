@@ -221,11 +221,13 @@ expected<void, CommandFailure> require_supported(const EndpointVersion& endpoint
 expected<EndpointVersion, CommandFailure>
 query_endpoint(const std::filesystem::path& binary,
                const std::vector<std::string>& selectors,
-               std::optional<std::chrono::milliseconds> timeout) {
+               std::optional<std::chrono::milliseconds> timeout,
+               const std::optional<std::vector<std::string>>& environment) {
   const std::string marker = version_marker() + "-";
   ProcessRequest probe;
   probe.executable = binary;
   probe.timeout = timeout;
+  probe.base_environment = environment;
   probe.capture_limit = 64U * 1024U;
   for (const std::string& selector : selectors) {
     probe.arguments.push_back(Argument{selector});
@@ -252,6 +254,7 @@ query_endpoint(const std::filesystem::path& binary,
     ProcessRequest version;
     version.executable = binary;
     version.timeout = timeout;
+    version.base_environment = environment;
     version.capture_limit = 64U * 1024U;
     version.arguments.push_back(Argument{"-V"});
     auto printed = run_process(version);

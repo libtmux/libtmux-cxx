@@ -21,9 +21,11 @@
 
 #include <gtest/gtest.h>
 
+#include <libtmux/server.hpp>
 #include <libtmux/testing/scoped_server.hpp>
 #include <libtmux/testing/tmux_version.hpp>
 
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -106,8 +108,10 @@ protected:
   }
 
   void TearDown() override {
-    std::error_code ignored;
-    std::filesystem::remove_all(directory, ignored);
+    if (!directory.empty()) {
+      std::error_code ignored;
+      std::filesystem::remove_all(directory, ignored);
+    }
   }
 
   std::filesystem::path directory;
@@ -197,4 +201,139 @@ TEST(Package, RefusesANamespaceThatWouldNotSurviveAPath) {
   EXPECT_NE(refused.error().find("A-Za-z0-9._-"), std::string::npos) << refused.error();
 }
 
+TEST(OrdinaryExample, UsesAnExplicitPathOrNameAndCleansItsSession) {
+  for (const auto mode :
+       {libtmux::test::SocketMode::Path, libtmux::test::SocketMode::Name}) {
+    auto report = std::make_shared<libtmux::test::TeardownReport>();
+    std::filesystem::path root;
+    int daemon = 0;
+    {
+      auto fixture = ScopedTmuxServer::start(
+          {.mode = mode,
+           .socket_namespace = SocketNamespace::consumer("ordinary"),
+           .teardown_report = report});
+      ASSERT_TRUE(fixture) << fixture.error();
+      root = fixture->tmux_tmpdir();
+      daemon = fixture->server_pid();
+      auto environment = fixture->child_environment();
+      libtmux::test::erase_environment(environment, "LIBTMUX_SOCKET_PATH");
+      libtmux::test::erase_environment(environment, "LIBTMUX_SOCKET");
+      if (mode == libtmux::test::SocketMode::Path) {
+        libtmux::test::set_environment(environment, "LIBTMUX_SOCKET_PATH",
+                                       fixture->socket_path().string());
+      } else {
+        libtmux::test::set_environment(environment, "LIBTMUX_SOCKET",
+                                       *fixture->socket_name());
+      }
+      const auto run = libtmux::examples::run_program(
+          example_binary("07_default"), environment, std::chrono::seconds{20},
+          {"--use-selected-server"});
+      ASSERT_TRUE(run) << run.error();
+      EXPECT_EQ(run->exit_code, 0) << run->output;
+      EXPECT_NE(run->output.find("created $"), std::string::npos) << run->output;
+      EXPECT_NE(run->output.find("1 window(s)"), std::string::npos) << run->output;
+      const auto server = libtmux::Server::at_socket_path(fixture->socket_path());
+      ASSERT_TRUE(server) << server.error().diagnostic;
+      const auto sessions = server->sessions();
+      ASSERT_TRUE(sessions) << sessions.error().diagnostic;
+      ASSERT_EQ(sessions->size(), 1U);
+      EXPECT_EQ(sessions->front().name(), fixture->session_name());
+    }
+    EXPECT_EQ(report->messages, std::vector<std::string>{"server teardown complete"});
+    EXPECT_FALSE(std::filesystem::exists(root));
+    EXPECT_EQ(::kill(daemon, 0), -1);
+    EXPECT_EQ(errno, ESRCH);
+  }
+}
+
+TEST(OrdinaryExample, RequiresBothOptInAndAnExplicitSocket) {
+  auto lent =
+      ScopedTmuxServer::start({.socket_namespace = SocketNamespace::consumer("optin")});
+  ASSERT_TRUE(lent) << lent.error();
+
+  auto environment = lent->child_environment();
+  libtmux::test::erase_environment(environment, "LIBTMUX_SOCKET");
+  libtmux::test::set_environment(environment, "LIBTMUX_SOCKET_PATH",
+                                 lent->socket_path().string());
+  const auto without_flag = libtmux::examples::run_program(
+      example_binary("07_default"), environment, std::chrono::seconds{20});
+  ASSERT_TRUE(without_flag) << without_flag.error();
+  EXPECT_EQ(without_flag->exit_code, 2) << without_flag->output;
+
+  libtmux::test::erase_environment(environment, "LIBTMUX_SOCKET_PATH");
+  libtmux::test::set_environment(environment, "TMUX",
+                                 lent->socket_path().string() + "," +
+                                     std::to_string(lent->server_pid()) + ",0");
+  const auto without_selector = libtmux::examples::run_program(
+      example_binary("07_default"), environment, std::chrono::seconds{20},
+      {"--use-selected-server"});
+  ASSERT_TRUE(without_selector) << without_selector.error();
+  EXPECT_EQ(without_selector->exit_code, 2) << without_selector->output;
+
+  const auto server = libtmux::Server::at_socket_path(lent->socket_path());
+  ASSERT_TRUE(server) << server.error().diagnostic;
+  const auto sessions = server->sessions();
+  ASSERT_TRUE(sessions) << sessions.error().diagnostic;
+  ASSERT_EQ(sessions->size(), 1U);
+  EXPECT_EQ(sessions->front().name(), lent->session_name());
+}
+
+class LifecycleExample : public ExampleFiles {};
+
+TEST_F(LifecycleExample, OwnsAPrivateDaemonDespiteAmbientSelectors) {
+  auto lent = ScopedTmuxServer::start(
+      {.socket_namespace = SocketNamespace::consumer("lifeex")});
+  ASSERT_TRUE(lent) << lent.error();
+  auto environment = lent->child_environment();
+  libtmux::test::set_environment(environment, "TMPDIR", directory.string());
+  libtmux::test::set_environment(environment, "LIBTMUX_SOCKET_PATH",
+                                 lent->socket_path().string());
+  const auto run = libtmux::examples::run_program(
+      example_binary("08_lifecycle"), environment, std::chrono::seconds{20});
+
+  EXPECT_TRUE(std::filesystem::is_empty(directory)) << directory;
+  bool retain_directory = false;
+  for (const auto& entry : std::filesystem::directory_iterator{directory}) {
+    if (!std::filesystem::is_directory(entry.symlink_status()) ||
+        !entry.path().filename().string().starts_with("lt-life-")) {
+      continue;
+    }
+    const auto socket = entry.path() / "tmux.sock";
+    std::error_code error;
+    if (!std::filesystem::is_socket(std::filesystem::symlink_status(socket, error))) {
+      continue;
+    }
+    const auto leftover = libtmux::Server::at_socket_path(socket);
+    if (!leftover) {
+      ADD_FAILURE() << socket << ": " << leftover.error().diagnostic;
+      retain_directory = true;
+      continue;
+    }
+    const auto stopped = leftover->kill();
+    if (!stopped) {
+      ADD_FAILURE() << socket << ": " << stopped.error().diagnostic;
+      retain_directory = true;
+    }
+  }
+  if (retain_directory) {
+    directory.clear();
+  }
+
+  ASSERT_TRUE(run) << run.error();
+  EXPECT_EQ(run->exit_code, 0) << run->output;
+  EXPECT_NE(run->output.find("window created=1 reused=1"), std::string::npos)
+      << run->output;
+  EXPECT_NE(run->output.find("adopted pane cleaned=1"), std::string::npos)
+      << run->output;
+  EXPECT_NE(run->output.find("1 server(s) in the selected directory"),
+            std::string::npos)
+      << run->output;
+
+  const auto server = libtmux::Server::at_socket_path(lent->socket_path());
+  ASSERT_TRUE(server) << server.error().diagnostic;
+  const auto sessions = server->sessions();
+  ASSERT_TRUE(sessions) << sessions.error().diagnostic;
+  ASSERT_EQ(sessions->size(), 1U);
+  EXPECT_EQ(sessions->front().name(), lent->session_name());
+}
 } // namespace

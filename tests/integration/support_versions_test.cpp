@@ -36,7 +36,6 @@
 #include "libtmux/control.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/testing/capabilities.hpp"
-#include "libtmux/testing/environment_guard.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "libtmux/version.hpp"
 #include "support/rejected_daemon.hpp"
@@ -677,11 +676,14 @@ protected:
     ASSERT_FALSE(scratch_.path().empty());
     log_ = scratch_.path() / "argv.log";
     wrapper_ = scratch_.path() / "tmux-wrapper";
-    // Every invocation is logged one argument per line, a blank line apart. A
-    // rewrite of the fence's condition stands for a daemon that has been
-    // replaced by another release.
+    rewrite_fence_ = scratch_.path() / "rewrite-fence";
+    // The stand-in reads a file each time it runs. Creating it after the
+    // version check simulates a daemon replacement on the same handle.
     ASSERT_TRUE(libtmux::test::make_standin(
-        wrapper_, {{"mode", "log"}, {"log", log_.string()}, {"real", real_.string()}}));
+        wrapper_, {{"mode", "log"},
+                   {"log", log_.string()},
+                   {"real", real_.string()},
+                   {"rewrite-fence", rewrite_fence_.string()}}));
   }
 
   [[nodiscard]] ExecutionPolicy wrapped_policy() const {
@@ -694,6 +696,7 @@ protected:
   std::filesystem::path real_;
   std::filesystem::path log_;
   std::filesystem::path wrapper_;
+  std::filesystem::path rewrite_fence_;
 };
 
 TEST_F(WrappedTmux, ALiveEndpointIsFencedAndNeverRestarted) {
@@ -712,7 +715,7 @@ TEST_F(WrappedTmux, ADaemonThatChangesAfterTheVersionCheckStopsTheCommandListUnr
   auto server = server_for(*fixture_, wrapped_policy());
   ASSERT_TRUE(server.run({"list-sessions"}).has_value());
 
-  const libtmux::test::EnvironmentGuard replaced{"LIBTMUX_TEST_REWRITE_FENCE", "1"};
+  ASSERT_TRUE(std::ofstream{rewrite_fence_}.good());
   const auto refused = server.run({"new-session", "-d", "-s", "intruder"});
   ASSERT_FALSE(refused.has_value());
   EXPECT_EQ(refused.error().kind, FailureKind::unsupported)
@@ -743,10 +746,9 @@ std::size_t probes_in(const std::filesystem::path& log) {
 TEST_F(WrappedTmux, TheNextCommandChecksAgainAfterAChangedDaemonWasRefused) {
   auto server = server_for(*fixture_, wrapped_policy());
   ASSERT_TRUE(server.run({"list-sessions"}).has_value());
-  {
-    const libtmux::test::EnvironmentGuard replaced{"LIBTMUX_TEST_REWRITE_FENCE", "1"};
-    ASSERT_FALSE(server.run({"list-sessions"}).has_value());
-  }
+  ASSERT_TRUE(std::ofstream{rewrite_fence_}.good());
+  ASSERT_FALSE(server.run({"list-sessions"}).has_value());
+  ASSERT_TRUE(std::filesystem::remove(rewrite_fence_));
   const std::size_t probes_before = probes_in(log_);
   EXPECT_TRUE(server.run({"new-session", "-d", "-s", "after"}).has_value());
   EXPECT_GT(probes_in(log_), probes_before)

@@ -48,7 +48,8 @@ inline std::vector<char*> writable(std::vector<std::string>& entries) {
 // leading up to it belong in one stream, in order, in the failure message.
 inline libtmux::expected<ProgramResult, std::string>
 run_program(const std::filesystem::path& program, std::vector<std::string> environment,
-            std::chrono::seconds timeout) {
+            std::chrono::seconds timeout,
+            const std::vector<std::string>& options = {}) {
   std::array<int, 2> pipe_ends{};
   if (::pipe(pipe_ends.data()) != 0) {
     return libtmux::unexpected(std::string{"pipe: "} + std::strerror(errno));
@@ -63,6 +64,7 @@ run_program(const std::filesystem::path& program, std::vector<std::string> envir
   ::posix_spawn_file_actions_addclose(&actions, pipe_ends[1]);
 
   std::vector<std::string> arguments{program.string()};
+  arguments.insert(arguments.end(), options.begin(), options.end());
   auto argument_pointers = detail::writable(arguments);
   auto environment_pointers = detail::writable(environment);
 

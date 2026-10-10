@@ -23,6 +23,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -226,6 +228,12 @@ validate_layouts(const Backend& backend, std::span<const LayoutRequest> layouts)
 }
 
 // tmux in a child process: the only executor this library binds to.
+struct ReceiptReply {
+  std::string output;
+  std::optional<CommandFailure> failure{};
+  std::exception_ptr observer_exception{};
+};
+
 class SubprocessBackend final : public Backend {
   struct PublishedEndpoint {
     std::vector<std::string> connection;
@@ -244,6 +252,11 @@ public:
   open_startable(std::vector<std::string> connection,
                  std::optional<std::string> configuration,
                  CommandObserver observer = {}, ExecutionPolicy policy = {});
+
+  [[nodiscard]] ReceiptReply
+  run_receipted(const CommandRequest& command, std::chrono::milliseconds timeout,
+                const std::function<bool()>& cancelled = {},
+                std::optional<std::string> startup_nonce = {}) const;
 
   // Declaring an override hides the base's other overload, and the
   // one-argument form is how most callers spell "no timeout".
@@ -327,6 +340,10 @@ public:
 #endif
   }
 
+  [[nodiscard]] bool has_bound_socket() const noexcept {
+    return !socket_missing_.load(std::memory_order_acquire);
+  }
+
   [[nodiscard]] expected<void, CommandFailure> async_preflight() const;
 
   // A command ready to launch, or nothing to launch because the endpoint is
@@ -351,7 +368,8 @@ public:
   // one of the executable's own diagnostics.
   [[nodiscard]] expected<std::optional<EndpointVersion>, CommandFailure>
   check_command(const CommandRequest& command,
-                std::optional<std::chrono::milliseconds> timeout) const;
+                std::optional<std::chrono::milliseconds> timeout,
+                const std::vector<std::string>* selector = nullptr) const;
 
   [[nodiscard]] PreparedRequest assemble_request(
       const CommandRequest& command, std::optional<std::string_view> session,
@@ -366,7 +384,8 @@ public:
   build_request(const CommandRequest& command, std::optional<std::string_view> session,
                 std::optional<std::chrono::milliseconds> timeout,
                 std::optional<std::size_t> output_limit,
-                const EndpointVersion* checked = nullptr) const;
+                const EndpointVersion* checked = nullptr,
+                const std::vector<std::string>* selector = nullptr) const;
 
   // What a reply means: the capture bound, the exit status, the diagnostic
   // tmux wrote, and the observer. All of it belongs to whoever is consuming
@@ -401,7 +420,8 @@ private:
   SubprocessBackend(std::vector<std::string> connection, std::string socket_path,
                     std::string selected_socket_path, std::string identity,
                     std::shared_ptr<const SocketAlias> socket_alias,
-                    bool socket_missing, bool startable,
+                    bool socket_missing, bool startable, std::string startup_socket,
+                    std::string startup_directory,
                     std::optional<std::string> startup_configuration,
                     CommandObserver observer, ExecutionPolicy policy);
 
@@ -418,7 +438,12 @@ private:
   // remembered until a fenced command finds it replaced; an absent endpoint is
   // asked again every time, since a server can appear at any moment.
   [[nodiscard]] expected<EndpointVersion, CommandFailure>
-  check_version(std::optional<std::chrono::milliseconds> timeout) const;
+  check_version(std::optional<std::chrono::milliseconds> timeout,
+                const std::vector<std::string>* selector = nullptr) const;
+
+  // An ordinary first launch passes the native selector through. Refuse if it
+  // would now resolve to a different endpoint.
+  [[nodiscard]] expected<void, CommandFailure> validate_startup_route() const;
 
   [[nodiscard]] std::shared_ptr<const PublishedEndpoint>
   published_endpoint() const noexcept {
@@ -450,8 +475,10 @@ private:
   // backend's lifetime.
   mutable std::shared_ptr<const PublishedEndpoint> started_endpoint_;
   bool startable_{};
+  std::string startup_socket_;
+  std::string startup_directory_;
   std::optional<std::string> startup_configuration_;
-  mutable std::mutex startup_mutex_;
+  mutable std::timed_mutex startup_mutex_;
   // `tmux -V` asks the executable, and the policy fixes which executable this
   // handle runs for its lifetime, so the answer cannot change under it.
   // Probing once keeps a version check — `select_layout` takes one to resolve

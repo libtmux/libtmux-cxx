@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "environment.hpp"
+#include "libtmux/socket.hpp"
 #include "process.hpp"
 #include "psmux.hpp"
 #include "socket_identity.hpp"
@@ -267,35 +268,106 @@ Backend::prepare_attach(std::string_view target) const {
 #endif
 }
 
-SubprocessBackend::SubprocessBackend(std::vector<std::string> connection,
-                                     std::string socket_path,
-                                     std::string selected_socket_path,
-                                     std::string identity,
-                                     std::shared_ptr<const SocketAlias> socket_alias,
-                                     bool socket_missing, bool startable,
-                                     std::optional<std::string> startup_configuration,
-                                     CommandObserver observer, ExecutionPolicy policy)
+SubprocessBackend::SubprocessBackend(
+    std::vector<std::string> connection, std::string socket_path,
+    std::string selected_socket_path, std::string identity,
+    std::shared_ptr<const SocketAlias> socket_alias, bool socket_missing,
+    bool startable, std::string startup_socket, std::string startup_directory,
+    std::optional<std::string> startup_configuration, CommandObserver observer,
+    ExecutionPolicy policy)
     : Backend{std::move(observer), policy}, connection_{std::move(connection)},
       identity_{std::move(identity)}, socket_path_{std::move(socket_path)},
       selected_socket_path_{std::move(selected_socket_path)},
       socket_alias_{std::move(socket_alias)}, socket_missing_{socket_missing},
-      startable_{startable}, startup_configuration_{std::move(startup_configuration)} {}
+      startable_{startable}, startup_socket_{std::move(startup_socket)},
+      startup_directory_{std::move(startup_directory)},
+      startup_configuration_{std::move(startup_configuration)} {}
+
+namespace {
+
+expected<SocketPath, CommandFailure>
+freeze_endpoint(const std::vector<std::string>& connection, ExecutionPolicy& policy) {
+  if (!policy.child_environment.has_value()) {
+    policy.child_environment = libtmux_env::snapshot();
+  }
+  if (!libtmux_env::valid(*policy.child_environment)) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::validation,
+        .delivery = DeliveryStatus::not_started,
+        .exit_code = 0,
+        .diagnostic =
+            "the child environment must contain NAME=value entries without NUL"});
+  }
+  auto selected = resolved_socket_path(connection, *policy.child_environment);
+  if (!selected.has_value()) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::validation,
+        .delivery = DeliveryStatus::not_started,
+        .exit_code = 0,
+        .diagnostic = "the selected tmux socket path could not be resolved"});
+  }
+#if !defined(_WIN32)
+  if (selected->named) {
+    const auto directory =
+        std::filesystem::path{selected->launch}.parent_path().string();
+    if (auto checked = prepare_socket_directory(directory, false); !checked) {
+      return unexpected(CommandFailure{.kind = FailureKind::validation,
+                                       .delivery = DeliveryStatus::not_started,
+                                       .exit_code = 0,
+                                       .diagnostic = std::move(checked.error())});
+    }
+  }
+#endif
+  return *std::move(selected);
+}
+
+expected<SocketEndpoint, std::string>
+bind_frozen_endpoint(const std::vector<std::string>& connection,
+                     const SocketPath& selected) {
+#if defined(_WIN32)
+  static_cast<void>(selected);
+  return bind_socket_endpoint(connection);
+#else
+  static_cast<void>(connection);
+  return bind_socket_endpoint({"-S", selected.launch});
+#endif
+}
+
+void clear_pane_context(ExecutionPolicy& policy) {
+  libtmux_env::erase(*policy.child_environment, "TMUX");
+  libtmux_env::erase(*policy.child_environment, "TMUX_PANE");
+}
+
+} // namespace
 
 expected<std::shared_ptr<const SubprocessBackend>, CommandFailure>
 SubprocessBackend::open(std::vector<std::string> connection, CommandObserver observer,
                         ExecutionPolicy policy) {
-  const std::string selected = resolved_socket_path(connection).value_or(std::string{});
-  auto endpoint = bind_socket_endpoint(connection);
+  auto selected = freeze_endpoint(connection, policy);
+  if (!selected) {
+    return unexpected(std::move(selected.error()));
+  }
+  auto endpoint = bind_frozen_endpoint(connection, *selected);
   if (!endpoint.has_value()) {
     return unexpected(CommandFailure{.kind = FailureKind::pipe,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,
                                      .diagnostic = std::move(endpoint.error())});
   }
-  auto backend = std::shared_ptr<SubprocessBackend>{new SubprocessBackend{
-      std::move(endpoint->connection), std::move(endpoint->socket_path), selected,
-      std::move(endpoint->identity), std::move(endpoint->alias), endpoint->missing,
-      false, std::nullopt, std::move(observer), policy}};
+  clear_pane_context(policy);
+  auto backend = std::shared_ptr<SubprocessBackend>{
+      new SubprocessBackend{std::move(endpoint->connection),
+                            std::move(endpoint->socket_path),
+                            std::move(selected->selected),
+                            std::move(endpoint->identity),
+                            std::move(endpoint->alias),
+                            endpoint->missing,
+                            false,
+                            {},
+                            {},
+                            std::nullopt,
+                            std::move(observer),
+                            std::move(policy)}};
   return std::shared_ptr<const SubprocessBackend>{std::move(backend)};
 }
 
@@ -303,9 +375,11 @@ expected<std::shared_ptr<const SubprocessBackend>, CommandFailure>
 SubprocessBackend::open_startable(std::vector<std::string> connection,
                                   std::optional<std::string> configuration,
                                   CommandObserver observer, ExecutionPolicy policy) {
-  const std::vector<std::string> selector = connection;
-  const std::string selected = resolved_socket_path(selector).value_or(std::string{});
-  auto endpoint = bind_socket_endpoint(connection);
+  auto selected = freeze_endpoint(connection, policy);
+  if (!selected) {
+    return unexpected(std::move(selected.error()));
+  }
+  auto endpoint = bind_frozen_endpoint(connection, *selected);
   if (!endpoint.has_value()) {
     return unexpected(CommandFailure{.kind = FailureKind::pipe,
                                      .delivery = DeliveryStatus::not_started,
@@ -313,31 +387,26 @@ SubprocessBackend::open_startable(std::vector<std::string> connection,
                                      .diagnostic = std::move(endpoint.error())});
   }
   if (endpoint->missing) {
-    const auto resolved = resolved_socket_path(selector);
-    if (!resolved.has_value()) {
-      return unexpected(CommandFailure{
-          .kind = FailureKind::validation,
-          .delivery = DeliveryStatus::not_started,
-          .exit_code = 0,
-          .diagnostic = "the startable tmux socket path could not be resolved"});
-    }
-    // Keep the caller's own selector, not a `-S <resolved path>` of our own:
-    // tmux only creates the missing `tmux-<uid>` directory a socket lives
-    // under when *it* resolves the path (no `-S`, or `-L`), and does not
-    // when handed one by `-S`. Forcing `-S` here made the first command
-    // this backend ever ran — the `start-server`/`new-session` that has to
-    // create that directory — the one command guaranteed to skip the step
-    // that creates it. tmux's own client then reports "error creating
-    // <path>" on stderr but still exits 0, so nothing here saw it fail.
-    endpoint->connection = selector;
-    endpoint->socket_path = *resolved;
-    endpoint->identity = "pending:" + *resolved;
+    endpoint->connection = connection;
+    endpoint->socket_path = selected->selected;
+    endpoint->identity = "pending:" + selected->selected;
     endpoint->alias.reset();
   }
+  if (!endpoint->missing || !connection.empty()) {
+    clear_pane_context(policy);
+  }
+  std::string startup_directory;
+#if !defined(_WIN32)
+  if (selected->named) {
+    startup_directory = std::filesystem::path{selected->launch}.parent_path().string();
+  }
+#endif
   auto backend = std::shared_ptr<SubprocessBackend>{new SubprocessBackend{
-      std::move(endpoint->connection), std::move(endpoint->socket_path), selected,
-      std::move(endpoint->identity), std::move(endpoint->alias), endpoint->missing,
-      true, std::move(configuration), std::move(observer), policy}};
+      std::move(endpoint->connection), std::move(endpoint->socket_path),
+      std::move(selected->selected), std::move(endpoint->identity),
+      std::move(endpoint->alias), endpoint->missing, true, std::move(selected->launch),
+      std::move(startup_directory), std::move(configuration), std::move(observer),
+      std::move(policy)}};
   return std::shared_ptr<const SubprocessBackend>{std::move(backend)};
 }
 
@@ -559,14 +628,17 @@ expected<void, CommandFailure> SubprocessBackend::async_preflight() const {
 ProcessRequest SubprocessBackend::build_request(
     const CommandRequest& command, std::optional<std::string_view> session,
     std::optional<std::chrono::milliseconds> timeout,
-    std::optional<std::size_t> output_limit, const EndpointVersion* checked) const {
+    std::optional<std::size_t> output_limit, const EndpointVersion* checked,
+    const std::vector<std::string>* selector) const {
   ProcessRequest request;
-  const auto& active_connection = connection();
+  const auto& active_connection = selector == nullptr ? connection() : *selector;
   request.executable = policy().tmux_binary;
   request.timeout = timeout;
+  request.base_environment = policy().child_environment;
 #if defined(_WIN32)
   // Warm claiming reserializes the caller's cwd into psmux's line protocol.
-  request.environment = libtmux_env::psmux_child_environment();
+  request.environment =
+      libtmux_env::psmux_child_environment(*policy().child_environment);
   if (session.has_value()) {
     if (auto target = psmux_session(active_connection, *session); target.has_value()) {
       request.environment.emplace_back("PSMUX_TARGET_SESSION", std::move(*target));
@@ -574,6 +646,10 @@ ProcessRequest SubprocessBackend::build_request(
   }
 #else
   static_cast<void>(session);
+  if (!active_connection.empty()) {
+    request.environment.emplace_back("TMUX", std::nullopt);
+    request.environment.emplace_back("TMUX_PANE", std::nullopt);
+  }
 #endif
   if (output_limit.has_value()) {
     request.capture_limit = *output_limit;
@@ -618,7 +694,7 @@ ProcessRequest SubprocessBackend::build_request(
 
 expected<void, CommandFailure>
 SubprocessBackend::publish_started_endpoint(std::string_view start_stderr) const {
-  auto endpoint = bind_socket_endpoint(connection_);
+  auto endpoint = bind_frozen_endpoint(connection_, SocketPath{{}, startup_socket_});
   if (!endpoint.has_value()) {
     return unexpected(CommandFailure{
         .kind = FailureKind::pipe,
@@ -695,6 +771,11 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
     observe(command, nullptr);
     return std::string{};
   }
+  if (publishes_started_endpoint) {
+    if (auto valid = validate_startup_route(); !valid) {
+      return report_failure(command, std::move(valid.error()));
+    }
+  }
   ProcessRequest request = std::move(prepared->request);
   // From here down the command is actually dispatched, so this is what its
   // duration means. Everything refused above it never ran, and reports none.
@@ -745,6 +826,129 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
   }
   observe(command, nullptr);
   return interpreted;
+}
+
+ReceiptReply
+SubprocessBackend::run_receipted(const CommandRequest& command,
+                                 std::chrono::milliseconds timeout,
+                                 const std::function<bool()>& cancelled,
+                                 std::optional<std::string> startup_nonce) const {
+#if defined(_WIN32)
+  static_cast<void>(command);
+  static_cast<void>(timeout);
+  static_cast<void>(cancelled);
+  static_cast<void>(startup_nonce);
+  return {.output = {},
+          .failure = CommandFailure{
+              .kind = FailureKind::unsupported,
+              .diagnostic = "ownership receipts require the POSIX tmux transport"}};
+#else
+  ReceiptReply answer;
+  const auto fail = [&](CommandFailure failure) {
+    answer.failure = std::move(failure);
+    return answer;
+  };
+  if ((cancelled && cancelled())) {
+    return fail(CommandFailure{.kind = FailureKind::cancelled,
+                               .diagnostic = "acquisition cancelled before dispatch"});
+  }
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  std::unique_lock lock{startup_mutex_, std::defer_lock};
+  if (socket_missing_.load(std::memory_order_acquire)) {
+    while (!lock.try_lock_for(std::chrono::milliseconds{5})) {
+      if (cancelled && cancelled())
+        return fail(
+            CommandFailure{.kind = FailureKind::cancelled,
+                           .diagnostic = "cancelled while waiting for startup"});
+      if (std::chrono::steady_clock::now() >= deadline)
+        return fail(
+            CommandFailure{.kind = FailureKind::timeout,
+                           .diagnostic = "timed out while waiting for startup"});
+    }
+  }
+  timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
+      deadline - std::chrono::steady_clock::now());
+  const bool cold = socket_missing_.load(std::memory_order_acquire);
+  const bool starts =
+      !command.empty() && command.arguments().front().value() == "new-session";
+  if (cold && (!startable_ || !starts)) {
+    return fail(CommandFailure{
+        .kind = FailureKind::missing,
+        .diagnostic =
+            "this handle predates the socket; reopen it after the server starts"});
+  }
+  if (auto valid = validate_startup_route(); !valid) {
+    return fail(std::move(valid.error()));
+  }
+  // Ordinary clients can use a short relative path. Only owned startup
+  // sends the captured absolute path, so check its address length here.
+  std::vector<std::string> pinned;
+  if (cold) {
+    auto arguments = socket_path_arguments(startup_socket_);
+    if (!arguments) {
+      return fail(version_check_failure(FailureKind::validation,
+                                        std::string{to_string(arguments.error())}));
+    }
+    pinned = *std::move(arguments);
+    if (!startup_directory_.empty()) {
+      if (auto prepared = prepare_socket_directory(startup_directory_); !prepared) {
+        return fail(CommandFailure{.kind = FailureKind::validation,
+                                   .diagnostic = std::move(prepared.error())});
+      }
+    }
+  }
+  const auto* selector = cold ? &pinned : nullptr;
+  auto checked = check_command(command, timeout, selector);
+  if (!checked.has_value()) {
+    return fail(std::move(checked.error()));
+  }
+  auto request = build_request(command, std::nullopt, timeout, std::nullopt,
+                               checked->has_value() ? &**checked : nullptr, selector);
+  request.cancelled = cancelled;
+  if (startup_nonce) {
+    request.environment.emplace_back("LIBTMUX_OWNER_STARTUP_NONCE", *startup_nonce);
+  }
+  const Dispatching dispatching;
+  auto reply = run_process(request);
+  if (reply) {
+    answer.output = text(reply->stdout_bytes);
+    auto interpreted =
+        interpret_unobserved(command, request.capture_limit, std::move(*reply));
+    if (!interpreted) {
+      answer.failure = std::move(interpreted.error());
+    }
+  } else {
+    answer.output = text(reply.error().stdout_bytes);
+    answer.failure = CommandFailure{.kind = kind_of(reply.error().kind),
+                                    .delivery = reply.error().delivery,
+                                    .exit_code = -1,
+                                    .diagnostic = std::move(reply.error().diagnostic)};
+  }
+  if (answer.failure && answer.failure->delivery == DeliveryStatus::not_started) {
+    answer.output.clear();
+  }
+  if (cold && !answer.output.empty()) {
+    auto published = publish_started_endpoint({});
+    if (!published && !answer.failure) {
+      answer.failure = std::move(published.error());
+    }
+  }
+  if (lock.owns_lock()) {
+    lock.unlock();
+  }
+  try {
+    observe(command, answer.failure ? &*answer.failure : nullptr);
+  } catch (...) {
+    answer.observer_exception = std::current_exception();
+    if (!answer.failure) {
+      answer.failure =
+          CommandFailure{.kind = FailureKind::pipe,
+                         .delivery = DeliveryStatus::replied,
+                         .diagnostic = "command observer threw after receipt capture"};
+    }
+  }
+  return answer;
+#endif
 }
 
 expected<std::string, CommandFailure>
@@ -868,16 +1072,42 @@ SubprocessBackend::interpret_reply(const CommandRequest& command,
   return out;
 }
 
-expected<EndpointVersion, CommandFailure> SubprocessBackend::check_version(
-    std::optional<std::chrono::milliseconds> timeout) const {
+expected<void, CommandFailure> SubprocessBackend::validate_startup_route() const {
+#if !defined(_WIN32)
+  if (startable_ && socket_missing_.load(std::memory_order_acquire)) {
+    const auto current = resolved_socket_path(connection_, *policy().child_environment);
+    if (!current || current->launch != startup_socket_) {
+      return unexpected(version_check_failure(
+          FailureKind::validation,
+          "the tmux socket selection changed after this handle was opened"));
+    }
+    if (!startup_directory_.empty()) {
+      if (auto checked = prepare_socket_directory(startup_directory_, false);
+          !checked) {
+        return unexpected(
+            version_check_failure(FailureKind::validation, std::move(checked.error())));
+      }
+    }
+  }
+#endif
+  return {};
+}
+
+expected<EndpointVersion, CommandFailure>
+SubprocessBackend::check_version(std::optional<std::chrono::milliseconds> timeout,
+                                 const std::vector<std::string>* selector) const {
+  if (auto valid = validate_startup_route(); !valid) {
+    return unexpected(std::move(valid.error()));
+  }
   {
     const std::lock_guard cached{version_cache_mutex_};
     if (version_cache_.has_value()) {
       return *version_cache_;
     }
   }
-  auto endpoint = query_endpoint(policy().tmux_binary, connection(),
-                                 timeout.value_or(std::chrono::seconds{30}));
+  auto endpoint = query_endpoint(
+      policy().tmux_binary, selector == nullptr ? connection() : *selector,
+      timeout.value_or(std::chrono::seconds{30}), policy().child_environment);
   if (!endpoint.has_value()) {
     return unexpected(std::move(endpoint.error()));
   }
@@ -892,12 +1122,13 @@ expected<EndpointVersion, CommandFailure> SubprocessBackend::check_version(
 }
 
 expected<std::optional<EndpointVersion>, CommandFailure>
-SubprocessBackend::check_command(
-    const CommandRequest& command,
-    std::optional<std::chrono::milliseconds> timeout) const {
+SubprocessBackend::check_command(const CommandRequest& command,
+                                 std::optional<std::chrono::milliseconds> timeout,
+                                 const std::vector<std::string>* selector) const {
 #if defined(_WIN32)
   static_cast<void>(command);
   static_cast<void>(timeout);
+  static_cast<void>(selector);
   return std::optional<EndpointVersion>{};
 #else
   if (command.empty()) {
@@ -915,7 +1146,7 @@ SubprocessBackend::check_command(
         FailureKind::validation,
         "'" + name + "' is a tmux client flag; commands are dispatched by name"));
   }
-  auto checked = check_version(timeout);
+  auto checked = check_version(timeout, selector);
   if (!checked.has_value()) {
     return unexpected(std::move(checked.error()));
   }
@@ -982,8 +1213,12 @@ expected<Version, CommandFailure> SubprocessBackend::version() const {
       return version_cache_->version;
     }
   }
+  if (auto valid = validate_startup_route(); !valid) {
+    return unexpected(std::move(valid.error()));
+  }
   auto endpoint = query_endpoint(policy().tmux_binary, connection(),
-                                 policy().timeout.value_or(std::chrono::seconds{30}));
+                                 policy().timeout.value_or(std::chrono::seconds{30}),
+                                 policy().child_environment);
   if (!endpoint.has_value()) {
     return unexpected(std::move(endpoint.error()));
   }

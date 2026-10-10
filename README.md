@@ -330,6 +330,8 @@ for (const libtmux::Session& session : *sessions) {
 This prints one line per session. A [`Session`][ref-session] holds what tmux
 said when you listed it;
 [`Window::refresh`](#windowrefresh-read-an-entity-again) reads it again.
+The [ownership guide](docs/lifecycle.md) shows how to create a private server
+and check the result of stopping it.
 
 ### [`Pane::window`][ref-pane-window]: walk up and down
 

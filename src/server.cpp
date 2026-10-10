@@ -27,16 +27,20 @@ LIBTMUX_NAMESPACE_BEGIN
 
 namespace {
 
-[[nodiscard]] ConnectionOptions
-routed_control_options(ConnectionOptions options, std::string socket_path,
-                       std::string session, const std::filesystem::path& tmux_binary) {
+[[nodiscard]] ConnectionOptions routed_control_options(ConnectionOptions options,
+                                                       std::string socket_path,
+                                                       std::string session,
+                                                       const ExecutionPolicy& policy) {
   options.socket_path = std::move(socket_path);
   options.session_name = std::move(session);
   // The Server's executable, unless this caller named one here — `tmux`
   // included — so a Server pinned to a particular tmux does not open a
   // connection to whatever `PATH` finds.
   if (!options.tmux_binary.has_value()) {
-    options.tmux_binary = tmux_binary;
+    options.tmux_binary = policy.tmux_binary;
+  }
+  if (!options.child_environment.has_value()) {
+    options.child_environment = policy.child_environment;
   }
   return options;
 }
@@ -158,12 +162,46 @@ CommandFailure rejected_selector(std::string_view selector, SocketError error) {
       .diagnostic = std::string{to_string(error)} + ": " + std::string{selector}};
 }
 
+std::optional<std::string>
+read_environment(const std::optional<std::vector<std::string>>& environment,
+                 std::string_view name) {
+  return environment ? libtmux_env::value(*environment, name)
+                     : libtmux_env::value(name);
+}
+
+// A variable that is unset, empty or only whitespace names nothing. Anything
+// else is used as given, so a value with padding is a socket with padding.
+EnvironmentSocket
+select_environment_socket(const std::optional<std::vector<std::string>>& environment) {
+  const auto named =
+      [&environment](std::string_view variable) -> std::optional<std::string> {
+    auto value = read_environment(environment, variable);
+    if (!value.has_value()) {
+      return std::nullopt;
+    }
+    const bool blank = std::ranges::all_of(*value, [](const char character) {
+      return std::isspace(static_cast<unsigned char>(character)) != 0;
+    });
+    return blank ? std::nullopt : value;
+  };
+  if (auto path = named("LIBTMUX_SOCKET_PATH"); path.has_value()) {
+    return EnvironmentSocket{.source = SocketSource::path_variable,
+                             .value = *std::move(path)};
+  }
+  if (auto name = named("LIBTMUX_SOCKET"); name.has_value()) {
+    return EnvironmentSocket{.source = SocketSource::name_variable,
+                             .value = *std::move(name)};
+  }
+  return EnvironmentSocket{};
+}
+
 // The selector for a handle whose caller named no socket. A variable chooses
 // one; with neither set the selector is empty and tmux picks the server, so the
 // one `TMUX` names inside tmux and its default socket elsewhere. The refusal
 // names the variable and never its value.
-expected<std::vector<std::string>, CommandFailure> default_selector() {
-  const auto chosen = socket_from_environment();
+expected<std::vector<std::string>, CommandFailure>
+default_selector(const ExecutionPolicy& policy) {
+  const auto chosen = select_environment_socket(policy.child_environment);
   if (chosen.source == SocketSource::name_variable) {
     if (auto invalid = libtmux_psmux::invalid_socket_name(chosen.value);
         invalid.has_value()) {
@@ -620,28 +658,8 @@ private:
 
 } // namespace
 
-// A variable that is unset, empty or only whitespace names nothing. Anything
-// else is used as given, so a value with padding is a socket with padding.
 EnvironmentSocket socket_from_environment() {
-  const auto named = [](std::string_view variable) -> std::optional<std::string> {
-    auto value = libtmux_env::value(variable);
-    if (!value.has_value()) {
-      return std::nullopt;
-    }
-    const bool blank = std::ranges::all_of(*value, [](const char character) {
-      return std::isspace(static_cast<unsigned char>(character)) != 0;
-    });
-    return blank ? std::nullopt : value;
-  };
-  if (auto path = named("LIBTMUX_SOCKET_PATH"); path.has_value()) {
-    return EnvironmentSocket{.source = SocketSource::path_variable,
-                             .value = *std::move(path)};
-  }
-  if (auto name = named("LIBTMUX_SOCKET"); name.has_value()) {
-    return EnvironmentSocket{.source = SocketSource::name_variable,
-                             .value = *std::move(name)};
-  }
-  return EnvironmentSocket{};
+  return select_environment_socket(std::nullopt);
 }
 
 expected<Server, CommandFailure>
@@ -681,7 +699,7 @@ Server::startable_at_socket_path(std::string_view path,
 
 expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
                                                   ExecutionPolicy policy) {
-  const auto inherited = libtmux_env::value("TMUX");
+  const auto inherited = read_environment(policy.child_environment, "TMUX");
   if (!inherited.has_value()) {
     return unexpected(CommandFailure{
         .kind = FailureKind::validation,
@@ -703,7 +721,7 @@ expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
                                      .diagnostic = "TMUX names no socket path"});
   }
 #if defined(_WIN32)
-  if (libtmux_env::value("PSMUX_SESSION").has_value()) {
+  if (read_environment(policy.child_environment, "PSMUX_SESSION").has_value()) {
     const auto separator = socket.find_last_of("/\\");
     const auto name =
         separator == std::string_view::npos ? socket : socket.substr(separator + 1U);
@@ -718,7 +736,7 @@ expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
 
 expected<Server, CommandFailure> Server::at_default(CommandObserver observer,
                                                     ExecutionPolicy policy) {
-  auto selector = default_selector();
+  auto selector = default_selector(policy);
   if (!selector.has_value()) {
     return unexpected(std::move(selector.error()));
   }
@@ -728,7 +746,7 @@ expected<Server, CommandFailure> Server::at_default(CommandObserver observer,
 expected<Server, CommandFailure>
 Server::startable_at_default(std::optional<std::filesystem::path> configuration,
                              CommandObserver observer, ExecutionPolicy policy) {
-  auto selector = default_selector();
+  auto selector = default_selector(policy);
   if (!selector.has_value()) {
     return unexpected(std::move(selector.error()));
   }
@@ -884,7 +902,7 @@ Server::control_with_options(std::string_view session,
   }
   return Connection::connect(
       routed_control_options(std::move(options), std::string{socket_path},
-                             std::move(target), backend_->policy().tmux_binary));
+                             std::move(target), backend_->policy()));
 }
 
 expected<Server, ProtocolError> Server::over_control(std::string_view session,

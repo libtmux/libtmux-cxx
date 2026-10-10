@@ -47,7 +47,8 @@ struct EndpointVersion {
 [[nodiscard]] expected<EndpointVersion, CommandFailure>
 query_endpoint(const std::filesystem::path& binary,
                const std::vector<std::string>& selectors,
-               std::optional<std::chrono::milliseconds> timeout);
+               std::optional<std::chrono::milliseconds> timeout,
+               const std::optional<std::vector<std::string>>& environment = {});
 
 /// Parse the failure text of the probe, `unknown command: <marker><version>`.
 /// Nothing when `text` carries no such line.
