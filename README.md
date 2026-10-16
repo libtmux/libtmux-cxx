@@ -141,7 +141,8 @@ $ cmake -S . -B build && cmake --build build && ./build/quickstart
 ## Installation
 
 Requires tmux 3.3a or newer, CMake 3.25 or newer, and C++23 (or C++20 with
-`LIBTMUX_CXX_STANDARD=20`). The core library has no dependencies; see
+`LIBTMUX_CXX_STANDARD=20`). The core links no external packages. CMake resolves
+compatibility headers from the system or a pinned fallback. See
 [Support and status](#support-and-status) for platforms and version gates.
 
 ### CMake FetchContent
@@ -275,9 +276,9 @@ the program installs, its socket options, and the Windows triplets.
 
 - `LIBTMUX_FETCH_DEPS` is off by default: a build that needs the network says so
   and stops.
-- It covers every dependency, the C++20 lane's `tl::expected` included: the
-  build looks for an installed one first, and says what to install when there is
-  none.
+- It covers every dependency, including the C++20 lane's `tl::expected` and
+  the `value_types` compatibility headers. The build looks for an installed
+  copy first and names the package when it is missing.
 
 ## Find sessions, windows and panes
 

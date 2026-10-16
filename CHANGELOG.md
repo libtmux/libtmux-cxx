@@ -19,6 +19,17 @@ was recorded as it landed.
 
 ## Unreleased
 
+### Breaking
+
+- `FilterExpr::Negation::operand` owns an indirect value and propagates const
+  access to the expression. Construct it with `std::in_place` and an
+  expression. Assign a moved-from expression before evaluating it.
+  Source-breaking. Rebuild consumers that expose this template type across
+  binary boundaries. (#62)
+
+  Before: `Negation{std::make_unique<FilterExpr>(expression)}`
+  After: `Negation{std::in_place, expression}`
+
 ### Server
 
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
@@ -30,6 +41,9 @@ was recorded as it landed.
   ABI-compatible. (#169)
 
 ### Build
+
+- Recursive filters use native `std::indirect` when available, or pinned
+  `value_types` headers installed with the package. (#62)
 
 - The support scripts moved from `tools/` and `apps/*/tools/` to `scripts/` as
   typed Python with a README and tests each, and CI runs `ruff format`,
