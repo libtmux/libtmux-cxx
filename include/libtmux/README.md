@@ -97,6 +97,13 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`keys.hpp`](keys.hpp) | Key names, kept apart from the text a pane is sent |
 | [`options.hpp`](options.hpp) | Options at the scope that holds them, and what "inherited" means |
 
+The optional [`execution.hpp`](execution.hpp) adapter is included separately
+and requires NVIDIA stdexec headers. It schedules a blocking command wait on
+the supplied scheduler; each pending command occupies one scheduler worker.
+Its value is `expected<std::string, CommandFailure>`, preserving command
+failure and cancellation delivery information. The core umbrella header and
+installed CMake target acquire no stdexec dependency.
+
 ### Machinery
 
 | Header | Holds |

@@ -48,6 +48,40 @@ defaults:
     shell: bash
 
 jobs:
+  execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        standard: ['20', '23']
+        toolchain:
+          - cxx: g++
+            flags: ''
+          - cxx: clang++-18
+            flags: '-stdlib=libc++'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the adapter test toolchains
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes g++ clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+      - name: Configure the optional adapter
+        run: |
+          cmake -S . -B build/execution -G Ninja \
+            -DCMAKE_CXX_COMPILER=${{ matrix.toolchain.cxx }} \
+            -DCMAKE_CXX_FLAGS="${{ matrix.toolchain.flags }}" \
+            -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} \
+            -DLIBTMUX_FETCH_DEPS=ON \
+            -DLIBTMUX_WARNINGS_AS_ERRORS=ON \
+            -DLIBTMUX_BUILD_TESTS=ON \
+            -DLIBTMUX_BUILD_EXECUTION_TESTS=ON \
+            -DLIBTMUX_BUILD_EXAMPLES=OFF
+      - name: Build the optional adapter
+        run: cmake --build build/execution --target libtmux_execution_test --parallel 2
+      - name: Test command composition and cancellation
+        run: ctest --test-dir build/execution -R '^libtmux.execution$' --output-on-failure --no-tests=error
   plan:
     # The tmux axis of the matrix, from scripts/ci_plan/tmux_matrix.json and the
     # event. A push or pull request gets the oldest and newest released tmux;
@@ -941,6 +975,7 @@ jobs:
       - plan
       - compatibility
       - rejection
+      - execution
       - windows
       - toolchains
       - benchmarks
