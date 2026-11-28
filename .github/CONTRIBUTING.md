@@ -363,7 +363,7 @@ release tarball by hash and that hash cannot exist before the tag does:
    the two disagree.
 2. The maintainer pushes the tag.
    [`release.yml`](workflows/release.yml) refuses a tag that disagrees with
-   `VERSION`, and one whose packages lack a changelog.
+   `VERSION`, and one whose packages lack notes for the tag.
 3. GitHub generates the tarball; only now does its hash exist.
 4. The port's `version-semver` and `SHA512` are updated, and `x-add-version`
    records the new git-tree.
@@ -385,6 +385,12 @@ as one:
 - An SPDX SBOM describing what went into the archive.
 - A build provenance attestation, signed with a short-lived workflow identity
   rather than a stored key.
+
+The release notes open with the tagged version's section from each package's
+`CHANGELOG.md`. From a checkout of the tag, preview that part with
+`uv run scripts/docs/check_changelogs.py --release-notes v0.1.0`, substituting
+the tag being released. The release is published after the Linux and Windows
+registry jobs pass.
 
 The notes carry the source archive's `SHA512` and the line that checks a
 binary, so a consumer never has to work out how:
