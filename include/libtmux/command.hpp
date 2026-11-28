@@ -119,13 +119,14 @@ struct CommandFailure {
   return text;
 }
 
-/// Whether an argument may appear in a diagnostic, a log, or an error message.
+/// Whether an argument has bytes marked for redaction in reports and diagnostics.
 enum class ArgumentSensitivity : std::uint8_t { public_value, secret };
 
-/// One argument, carrying whether any part of it is a secret.
+/// One command argument and the byte sequences marked for redaction.
 ///
-/// Implicitly constructible from the string types so building a command reads
-/// as a list of words; marking a part secret is the deliberate act.
+/// Implicitly constructible from the string types. Marking a value affects
+/// reporting. Execution uses the original argument, which can appear in
+/// process arguments, tmux state, and command output.
 class CommandArgument {
 public:
   CommandArgument(const char* value) : value_{value} {}
@@ -140,8 +141,8 @@ public:
     return argument;
   }
 
-  /// Keep a composite argument intact on the wire while treating one byte
-  /// range inside it as sensitive. An invalid range hides the whole argument.
+  /// Mark a byte range for redaction. An invalid range marks the whole
+  /// argument.
   [[nodiscard]] static CommandArgument
   sensitive_range(std::string value, std::size_t offset, std::size_t size) {
     CommandArgument argument{std::move(value)};
@@ -215,22 +216,18 @@ private:
 
 /// Told about every command, as it finishes.
 ///
-/// There is otherwise no way to see what this library ran: a caller debugging a
-/// tmux interaction has only the failures, and nothing at all when things
-/// succeed. A report carries no argument marked sensitive: `command`, `argv`
-/// and the text of `failure` all have it replaced, whichever transport ran the
-/// command and including a failure a custom executor returned.
+/// The library masks marked argument bytes in the command description and
+/// argument list. It also filters exact byte matches from failure diagnostics.
+/// Escaped, truncated, or otherwise transformed copies can remain.
 ///
 /// Synchronous calls invoke it on their caller's thread. Asynchronous calls
 /// invoke it only on the thread calling `CommandRuntime::dispatch_ready`.
 /// No internal lock is held; a shared observer must synchronise itself.
 struct CommandReport {
-  /// As tmux received it, with any argument marked sensitive replaced. For a
-  /// human reading a log.
+  /// A human-readable command description with marked argument bytes masked.
   std::string_view command;
-  /// The same command as one element per argument, for a caller building
-  /// structured telemetry rather than a line of text, with any sensitive part
-  /// replaced. Empty when the report has no argv to give.
+  /// One element per argument, with marked bytes replaced by `[REDACTED]`.
+  /// Empty when the report has no argv to give.
   std::span<const std::string> argv;
   /// Nothing when the command succeeded.
   const CommandFailure* failure;
@@ -296,9 +293,10 @@ struct ExecutionPolicy {
 ///
 /// Returning the command's standard output is the whole contract: a listing
 /// answers its rows, a mutation answers whatever tmux printed, and a failure
-/// answers `CommandFailure` rather than throwing. The library replaces any
-/// argument marked sensitive in that failure's diagnostic before it reaches an
-/// observer or the caller, so an executor may quote the command it ran.
+/// answers `CommandFailure` rather than throwing. An executor receives the
+/// original arguments and is responsible for what it includes in its
+/// diagnostics and logs. libtmux filters only exact byte matches of marked
+/// portions from returned failure diagnostics.
 ///
 /// A batch arrives here too, as one request whose argv carries `;` between the
 /// grouped commands — there is no second method to implement, but the
