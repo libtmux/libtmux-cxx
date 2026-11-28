@@ -10,7 +10,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -355,14 +354,13 @@ std::vector<std::string_view> leading_fields(std::string_view line, std::size_t 
   return fields;
 }
 
-void place_argument(ParsedNotification& parsed, std::string_view field) {
-  if (field.size() > 1U && field.front() == '$') {
-    parsed.session = field;
-  } else if (field.size() > 1U && field.front() == '@') {
-    parsed.window = field;
-  } else if (field.size() > 1U && field.front() == '%') {
-    parsed.pane = field;
+std::string_view identity(std::string_view field, char prefix) {
+  if (field.size() < 2U || field.front() != prefix ||
+      !std::ranges::all_of(field.substr(1U),
+                           [](char byte) { return byte >= '0' && byte <= '9'; })) {
+    return {};
   }
+  return field;
 }
 
 } // namespace
@@ -398,7 +396,7 @@ ParsedNotification parse(const Notification& notification) {
     if (fields.size() < argument_count) {
       return parsed;
     }
-    place_argument(parsed, fields[1]);
+    parsed.pane = identity(fields[1], '%');
     std::size_t consumed = 0;
     for (std::size_t index = 0; index < argument_count; ++index) {
       consumed += fields[index].size() + 1U;
@@ -415,7 +413,7 @@ ParsedNotification parse(const Notification& notification) {
     if (fields.size() < 3U) {
       return parsed;
     }
-    place_argument(parsed, fields[1]);
+    parsed.pane = identity(fields[1], '%');
     std::uint64_t age = 0;
     const auto& digits = fields[2];
     const auto converted =
@@ -431,42 +429,62 @@ ParsedNotification parse(const Notification& notification) {
     }
     return parsed;
   }
-  // "%subscription-changed <name> <session> <window-or-'-'> <index-or-'-'>
-  // <pane-or-'-'> : <value>" (control.c) is fixed-position, unlike the
-  // id-then-text shape below: its own free-form subscription name is
-  // always the first argument, so the generic scan would stop right there
-  // and never reach the ids that follow it.
+  parsed.text = line.substr(first_space + 1U);
   if (parsed.kind == NotificationKind::subscription_changed) {
     constexpr std::size_t argument_count = 6U;
     const auto fields = leading_fields(line, argument_count);
     if (fields.size() < argument_count) {
       return parsed;
     }
-    place_argument(parsed, fields[2]);
-    place_argument(parsed, fields[3]);
-    place_argument(parsed, fields[5]);
-    parsed.text = line.substr(static_cast<std::size_t>(fields[1].data() - line.data()));
+    parsed.session = identity(fields[2], '$');
+    parsed.window = identity(fields[3], '@');
+    parsed.pane = identity(fields[5], '%');
     return parsed;
   }
 
-  // Everything else is `%name` then space-separated arguments, with any free
-  // text — a session or window or buffer name — last.
-  const auto fields = leading_fields(line, 8U);
-  std::size_t placed = 0;
-  for (std::size_t index = 1; index < fields.size(); ++index) {
-    const auto before = std::tuple{parsed.session, parsed.window, parsed.pane};
-    place_argument(parsed, fields[index]);
-    if (std::tuple{parsed.session, parsed.window, parsed.pane} != before) {
-      placed = index;
-      continue;
-    }
-    // The first field that is not an id begins the free text, which runs to
-    // the end of the line.
-    parsed.text =
-        line.substr(static_cast<std::size_t>(fields[index].data() - line.data()));
+  std::string_view remaining = parsed.text;
+  const auto take = [&remaining]() {
+    const auto space = remaining.find(' ');
+    const auto field = remaining.substr(0, space);
+    remaining = space == std::string_view::npos ? std::string_view{}
+                                                : remaining.substr(space + 1U);
+    return field;
+  };
+  switch (parsed.kind) {
+  case NotificationKind::paused:
+  case NotificationKind::resumed:
+  case NotificationKind::pane_mode_changed:
+    parsed.pane = identity(take(), '%');
+    break;
+  case NotificationKind::session_changed:
+  case NotificationKind::session_renamed:
+    parsed.session = identity(take(), '$');
+    break;
+  case NotificationKind::window_add:
+  case NotificationKind::window_close:
+  case NotificationKind::window_renamed:
+  case NotificationKind::unlinked_window_add:
+  case NotificationKind::unlinked_window_close:
+  case NotificationKind::unlinked_window_renamed:
+  case NotificationKind::layout_change:
+    parsed.window = identity(take(), '@');
+    break;
+  case NotificationKind::session_window_changed:
+    parsed.session = identity(take(), '$');
+    parsed.window = identity(take(), '@');
+    break;
+  case NotificationKind::window_pane_changed:
+    parsed.window = identity(take(), '@');
+    parsed.pane = identity(take(), '%');
+    break;
+  case NotificationKind::client_session_changed:
+    static_cast<void>(take());
+    parsed.session = identity(take(), '$');
+    return parsed;
+  default:
     return parsed;
   }
-  static_cast<void>(placed);
+  parsed.text = remaining;
   return parsed;
 }
 

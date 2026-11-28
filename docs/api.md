@@ -6978,7 +6978,7 @@ enum class NotificationKind : std::uint8_t;
 <a id="libtmux-notification-hpp-parsednotification"></a>
 ### `ParsedNotification`
 
-A notification's arguments, as views into the notification it was read from.  tmux types its arguments by prefix — `$0` a session, `@1` a window, `%2` a pane — so each lands in the field it belongs to and the others stay empty. `payload` is the pane bytes of an output notification, already unescaped; it is empty for every other kind.  `subscription_changed` is the one kind whose first argument is never an id: it is the subscription's own name (chosen by whoever called `refresh-client -B`), so `text` holds that name and the changed value together — `"<name> : <value>"` — once `session`/`window`/`pane` have taken the ids around them.  Everything here borrows. The notification must outlive it, which is why there is no overload taking a temporary.
+A notification's arguments, as views into the notification it was read from.  IDs are read only from the positions defined by each notification's grammar. Their expected `$`, `@` or `%` prefix must be followed by decimal digits; missing or malformed IDs leave the corresponding fields empty.  `text` holds the trailing text after the fixed identity arguments, including its spaces. For `client_session_changed` and `subscription_changed`, it keeps the entire argument body, including the client or subscription name and IDs. Text-only and unknown notifications also keep their entire argument body. `payload` is the pane bytes of an output notification, already unescaped; it is empty for every other kind.  Everything here borrows. The notification must outlive it, which is why there is no overload taking a temporary.
 
 ```cpp
 struct ParsedNotification;
