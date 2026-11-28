@@ -19,6 +19,14 @@ was recorded as it landed.
 
 ## Unreleased
 
+## 0.1.1 (2026-11-28)
+
+Rebuild downstream C++ objects when upgrading from 0.1.0. Both the C++20 and
+C++23 libraries use a new ABI namespace because `CommandArgument` changed
+layout. In typed queries, change `pane::active == "false"` to
+`pane::active == false` and choose an integer threshold for comparisons such
+as `pane::width > 80.9`.
+
 ### Breaking
 
 - `CommandReport::argv` masks marked argument bytes and keeps one element per
@@ -39,7 +47,8 @@ was recorded as it landed.
   `std::uint64_t` are as wide as `long long` and are refused too. Source-breaking. (#146)
 
   Before: `pane::width == pane_count` with a `std::size_t`
-  After:  `pane::width == static_cast<long long>(pane_count)`
+  After:  check `std::in_range<long long>(pane_count)` before comparing
+  `pane::width == static_cast<long long>(pane_count)`.
 
 - A `;` argument is data. `Pane::send_text(";")`, `Session::set_option` and
   every other call that passes caller text now deliver an argument that is
