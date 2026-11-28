@@ -32,6 +32,21 @@ was recorded as it landed.
   Before: `pane::width == pane_count` with a `std::size_t`
   After:  `pane::width == static_cast<long long>(pane_count)`
 
+- A `;` argument is data. `Pane::send_text(";")`, `Session::set_option` and
+  every other call that passes caller text now deliver an argument that is
+  exactly `;`, or ends in one, to tmux as text, on the subprocess and control
+  transports. Before, a lone `;` ended the tmux command, so `send_text(";")`
+  returned success and sent nothing. Only the separator a `CommandBatch`
+  places between its commands separates them, and `CommandArgument::is_separator`
+  tells the two apart, so a custom executor that forwards `argv()` to tmux
+  escapes a data `;` itself. A `;` written by hand into a `CommandRequest`
+  passed to `Server::run` no longer chains commands. Behaviour-breaking;
+  ABI-breaking, since `CommandArgument` gains a member; source-compatible. (#152)
+
+  Before: `server.run({"list-buffers", ";", "delete-buffer", "-b", "x"})`
+  After:  `server.run_batch(batch)` with the two commands added to a
+  `CommandBatch`
+
 ### Server
 
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
