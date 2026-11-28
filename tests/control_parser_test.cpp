@@ -1,4 +1,5 @@
 #include "libtmux/control.hpp"
+#include "libtmux/snapshot.hpp"
 
 #include <algorithm>
 #include <array>
@@ -182,6 +183,31 @@ TEST(ControlModeParser, ParsesEveryGoldenAtEveryByteBoundary) {
           << (finished.has_value() ? "" : finished.error().message);
       expect_events(actual, golden.events);
     }
+  }
+}
+
+TEST(ControlModeParser, SnapshotRecordsKeepNewlinesAtEveryByteBoundary) {
+  const auto wire = bytes("%begin 1 2 1\n\nhead\n␞tail\n␞\nnext␞␞\n%end 1 2 1\n");
+  constexpr std::array<std::string_view, 2> fields{"first", "last"};
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    SCOPED_TRACE(split);
+    Parser parser;
+    std::vector<Event> events;
+    ASSERT_TRUE(feed(parser, std::span{wire}.first(split), events));
+    ASSERT_TRUE(feed(parser, std::span{wire}.subspan(split), events));
+    ASSERT_TRUE(parser.finish().has_value());
+    ASSERT_EQ(events.size(), 1U);
+    const auto* reply = std::get_if<ControlBlock>(&events.front());
+    ASSERT_NE(reply, nullptr);
+    const auto* data = reinterpret_cast<const char*>(reply->body.data());
+    const auto snapshot = libtmux::Snapshot::from_recording(
+        fields, std::string{data, reply->body.size()});
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->rows().size(), 2U);
+    EXPECT_EQ(snapshot->rows()[0][0], "\nhead\n");
+    EXPECT_EQ(snapshot->rows()[0][1], "tail\n");
+    EXPECT_EQ(snapshot->rows()[1][0], "next");
+    EXPECT_TRUE(snapshot->rows()[1][1].empty());
   }
 }
 

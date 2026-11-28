@@ -4340,7 +4340,7 @@ Run `request` with this entity's fields appended and parse what came back. Rows 
 ```cpp
 [[nodiscard]] static std::shared_ptr<const Snapshot> from_recording(std::span<const std::string_view> fields, std::string output);
 ```
-Output that did not come from a live server: a recording, a fixture, a test. Entities read and filter exactly as they would from a listing, and anything that would run a command reports that there is no connection. Returns null if a row does not match the fields it claims to have.
+Output that did not come from a live server: a recording, a fixture, a test. Entities read and filter exactly as they would from a listing, and anything that would run a command reports that there is no connection. Embedded newlines remain value bytes; the final row terminator is optional. Returns null if a row does not match the fields it claims to have.
 
 <a id="libtmux-snapshot-hpp-snapshot-snapshot"></a>
 #### `Snapshot::Snapshot`
@@ -4440,7 +4440,7 @@ Undo that escaping, in place.  Escaping only ever lengthens, so the decoded byte
 ```cpp
 [[nodiscard]] inline bool split_row(std::string_view line, std::size_t fields, std::vector<std::string_view>& values);
 ```
-Split one tmux output line into its field values.  The trailing separator emitted by `format_request` produces one empty tail element, which is dropped; a short or long row is reported rather than padded so a format-name typo cannot masquerade as an empty field.
+Split one complete tmux record into its field values.  The trailing separator emitted by `format_request` produces one empty tail element, which is dropped; a short or long row is reported rather than padded so a format-name typo cannot masquerade as an empty field.
 
 <a id="libtmux-filter-expr-hpp"></a>
 ## `libtmux/filter_expr.hpp`
