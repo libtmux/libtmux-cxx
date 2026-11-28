@@ -468,9 +468,13 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="mcp-pane-shell-allowlist",
         path="apps/mcp/src/tool_catalog.cpp",
-        find="    if (!supported_posix_shell(result.foreground_command)) {",
+        find=(
+            "    if (scope == PaneInputScope::singular_posix_shell &&\n"
+            "        !supported_posix_shell(result.foreground_command)) {"
+        ),
         replace=(
-            "    if (!supported_posix_shell(result.foreground_command) && false) {"
+            "    if (scope == PaneInputScope::singular_posix_shell &&\n"
+            "        !supported_posix_shell(result.foreground_command) && false) {"
         ),
         target="mcp_tools_test",
         test_regex=r"^consumer[.]mcp$",

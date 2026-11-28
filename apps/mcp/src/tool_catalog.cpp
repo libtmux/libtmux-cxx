@@ -911,7 +911,8 @@ await_shell_start(const Server& server, std::string_view pane_id,
   };
   std::string command = initial->foreground_command;
   // tmux's forkpty parent can answer before the child execs its shell.
-  while (shell_name(command) == shell_name(tmux_executable)) {
+  while (shell_name(command) == "tmux" ||
+         shell_name(command) == shell_name(tmux_executable)) {
     const auto captured =
         query({"capture-pane", "-p", "-S", "-", "-t", std::string{pane_id}});
     if (!captured.has_value()) {
