@@ -484,9 +484,10 @@ TEST(ExecutorSeam, AnArgumentMarkedSensitiveIsRedactedFromASuccessfulReport) {
       record(observed));
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
 
-  const std::string value{"NAME=hunter2-and-more"};
+  // The structured field keeps its placeholder even when it spells the value.
+  const std::string value{"NAME=RED"};
   CommandRequest request{"set-environment", "-g"};
-  request.push_back(libtmux::CommandArgument::sensitive_range(value, 5U, 16U));
+  request.push_back(libtmux::CommandArgument::sensitive_range(value, 5U, 3U));
   ASSERT_TRUE(server->run(request).has_value());
 
   ASSERT_EQ(observed.size(), 1U);

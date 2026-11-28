@@ -84,14 +84,11 @@ std::vector<std::string_view> sensitive_parts(const CommandRequest& command) {
   return parts;
 }
 
-std::string redacted_text(std::string_view text,
-                          const std::vector<std::string_view>& parts) {
-  std::string_view marker{"[REDACTED]"};
-  if (std::ranges::any_of(parts, [marker](const std::string_view part) {
-        return marker.find(part) != std::string_view::npos;
-      })) {
-    marker = {};
-  }
+constexpr std::string_view redaction_marker{"[REDACTED]"};
+
+std::string replace_sensitive_parts(std::string_view text,
+                                    const std::vector<std::string_view>& parts,
+                                    std::string_view marker) {
   std::string result;
   result.reserve(text.size());
   std::size_t cursor = 0U;
@@ -113,6 +110,18 @@ std::string redacted_text(std::string_view text,
     result.append(marker);
     cursor = match + length;
   }
+  return result;
+}
+
+std::string redacted_text(std::string_view text,
+                          const std::vector<std::string_view>& parts) {
+  std::string_view marker = redaction_marker;
+  if (std::ranges::any_of(parts, [](std::string_view part) {
+        return redaction_marker.find(part) != std::string_view::npos;
+      })) {
+    marker = {};
+  }
+  auto result = replace_sensitive_parts(text, parts, marker);
   if (std::ranges::any_of(parts, [&result](const std::string_view part) {
         return result.find(part) != std::string::npos;
       })) {
@@ -189,7 +198,8 @@ std::vector<std::string> redacted_argv(const CommandRequest& command) {
   argv.reserve(command.size());
   for (const CommandArgument& argument : command.arguments()) {
     argv.push_back(parts.empty() ? argument.value()
-                                 : redacted_text(argument.value(), parts));
+                                 : replace_sensitive_parts(argument.value(), parts,
+                                                           redaction_marker));
   }
   return argv;
 }
