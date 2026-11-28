@@ -22,9 +22,11 @@
 //   killserver run `real`, but make `kill-server` do nothing (LIBTMUX_WRAPPER_MODE
 //              is `noop`) or happen a second later (`slow`)
 //   tee        copy stdin to `record` while running `real` with it
-//   count      append a line to `records`, then run `real` found on PATH
+//   count      wait `delay_ms` milliseconds if set, append a line to `records`,
+//              then run `real` found on PATH
 
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -291,6 +293,9 @@ std::string presence(const char* name) {
 }
 
 [[noreturn]] void count(const Config& config, const Arguments& arguments) {
+  if (const auto delay = config.find("delay_ms"); delay != config.end()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds{std::stoll(delay->second)});
+  }
   const std::string records = need(config, "records");
   const int file = ::open(records.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
   if (file < 0 || ::write(file, "1\n", 2) != 2) {

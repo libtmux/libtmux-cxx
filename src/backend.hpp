@@ -451,7 +451,7 @@ private:
   mutable std::shared_ptr<const PublishedEndpoint> started_endpoint_;
   bool startable_{};
   std::optional<std::string> startup_configuration_;
-  mutable std::mutex startup_mutex_;
+  mutable std::timed_mutex startup_mutex_;
   // `tmux -V` asks the executable, and the policy fixes which executable this
   // handle runs for its lifetime, so the answer cannot change under it.
   // Probing once keeps a version check — `select_layout` takes one to resolve

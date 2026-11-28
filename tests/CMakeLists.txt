@@ -1121,6 +1121,7 @@ foreach(
         libtmux_support_versions_test
         libtmux_socket_default_test
         libtmux_control_integration_test
+        libtmux_server_contract_test
         libtmux_executor_seam_test)
   if(TARGET ${standin_test})
     target_compile_definitions(

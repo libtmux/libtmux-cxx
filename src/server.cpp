@@ -547,12 +547,14 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
+    const auto budget =
+        detail::Deadline::within(timeout.value_or(std::chrono::seconds{30}));
     const std::vector<std::string> argv = command.argv();
     const auto commands = commands_in(argv);
     if (!commands.has_value() || !std::ranges::all_of(*commands, [](const auto& each) {
           return answered_in_block(each);
         })) {
-      return launching_.run(command, timeout, output_limit);
+      return launching_.run(command, budget.remaining(), output_limit);
     }
     ControlRequest request;
     for (const auto& each : *commands) {
@@ -561,8 +563,7 @@ public:
     Connection& connection =
         *connections_[next_.fetch_add(1U, std::memory_order_relaxed) %
                       connections_.size()];
-    const auto deadline =
-        std::chrono::steady_clock::now() + timeout.value_or(std::chrono::seconds{30});
+    const auto deadline = budget.time_point();
     const ControlRequestResult result =
         connection.execute(std::move(request), deadline);
     if (result.connection_error.has_value()) {
@@ -570,7 +571,10 @@ public:
       // one. Past that point a mutation may have happened, and running it again
       // could do it twice.
       if (result.connection_error->delivery == DeliveryStatus::not_started) {
-        return launching_.run(command, timeout, output_limit);
+        if (budget.expired()) {
+          return unexpected(detail::Deadline::exhausted("the control writer"));
+        }
+        return launching_.run(command, budget.remaining(), output_limit);
       }
       return unexpected(CommandFailure{
           .kind = std::chrono::steady_clock::now() >= deadline ? FailureKind::timeout

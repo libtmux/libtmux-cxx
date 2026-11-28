@@ -1,13 +1,6 @@
 #pragma once
 
-// One deadline for one call.
-//
-// A call is a version check, a dispatch and the wait for the answer. Each of
-// them used to take the caller's timeout as if it were its own, so a 200 ms call
-// could spend 200 ms asking which tmux this was and another 200 ms running the
-// command. A `Deadline` is made once, where the call enters the library, and
-// every phase after that asks it how much is left instead of being handed the
-// original number.
+// The version probe, writer and child process share this monotonic deadline.
 
 #include "libtmux/abi.hpp"
 #include "libtmux/command.hpp"
@@ -20,9 +13,6 @@ namespace detail {
 
 class Deadline {
 public:
-  /// A call that waits as long as it takes: `wait_for` asks for this.
-  [[nodiscard]] static Deadline unbounded() noexcept { return Deadline{}; }
-
   /// A call that must be over `budget` from now. An absent budget is unbounded,
   /// and so is one past the clock's range; a negative one is already over.
   [[nodiscard]] static Deadline
@@ -43,6 +33,10 @@ public:
       deadline.end_ = now + *budget;
     }
     return deadline;
+  }
+
+  [[nodiscard]] std::chrono::steady_clock::time_point time_point() const noexcept {
+    return end_.value_or(std::chrono::steady_clock::time_point::max());
   }
 
   [[nodiscard]] bool bounded() const noexcept { return end_.has_value(); }

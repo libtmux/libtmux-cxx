@@ -29,6 +29,7 @@
 #include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "support/descriptors.hpp"
+#include "support/standin.hpp"
 #if !defined(_WIN32)
 #include "process_engine.hpp"
 #endif
@@ -2124,75 +2125,79 @@ TEST(ServerContract, AProbeThatUsesTheWholeDeadlineFailsBeforeDispatch) {
   EXPECT_LT(took, 450ms);
 }
 
-// The same for the subprocess transport, through a tmux that is slow to start.
 TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadline) {
   using namespace std::chrono_literals;
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  std::filesystem::path directory =
-      std::filesystem::temp_directory_path() / "libtmux-slow-tmux-XXXXXX";
-  std::string pattern = directory.string();
-  ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-  directory = pattern;
-  const std::filesystem::path wrapper = directory / "tmux";
-  {
-    std::ofstream script{wrapper};
-    script << "#!/bin/sh\nsleep 0.4\nexec tmux \"$@\"\n";
-  }
-  std::filesystem::permissions(wrapper, std::filesystem::perms::owner_all);
-
+  auto tmux = libtmux::test::counted_tmux(fixture->socket_path().parent_path(), 400ms);
   auto server =
-      Server::at_socket_path(fixture->socket_path().string(), {},
-                             libtmux::ExecutionPolicy{.tmux_binary = wrapper});
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
   ASSERT_TRUE(server.has_value());
-  const auto started = std::chrono::steady_clock::now();
-  const auto answer = server->run({"display-message", "-p", "x"}, 600ms);
-  const auto took = std::chrono::steady_clock::now() - started;
-  std::filesystem::remove_all(directory);
 
-  ASSERT_FALSE(answer.has_value())
-      << "the probe took 400 ms and the command would take 400 more";
+  const auto answer = server->run({"display-message", "-p", "x"}, 600ms);
+  ASSERT_FALSE(answer.has_value());
   EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
-  EXPECT_LT(took, 750ms) << "one 600 ms deadline, not 600 ms per phase";
+  EXPECT_EQ(tmux.launches(), 1) << "only the daemon probe had time to complete";
 }
 
-// A submission asks for the release before admission and pays for it out of the
-// same deadline as the command it submits.
+TEST(ServerContract, AnAbsentEndpointPaysForTheExecutableProbeFromTheSameDeadline) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto directory = fixture->socket_path().parent_path();
+  auto tmux = libtmux::test::counted_tmux(directory, 400ms);
+  auto server = Server::startable_at_socket_path(directory / "absent", "/dev/null", {},
+                                                 {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+
+  const auto answer = server->run({"new-session", "-d"}, 600ms);
+  ASSERT_FALSE(answer.has_value());
+  EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(answer.error().delivery, DeliveryStatus::not_started);
+  EXPECT_EQ(tmux.launches(), 1) << "the fallback tmux -V used up the remaining time";
+  EXPECT_FALSE(std::filesystem::exists(directory / "absent"));
+}
+
+TEST(ServerContract, WaitingForAnotherColdStartConsumesTheCallBudget) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto directory = fixture->socket_path().parent_path();
+  auto tmux = libtmux::test::counted_tmux(directory, 400ms);
+  auto server = Server::startable_at_socket_path(directory / "absent", "/dev/null", {},
+                                                 {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+  auto first = std::async(std::launch::async,
+                          [&] { return server->run({"new-session", "-d"}, 900ms); });
+  ASSERT_TRUE(wait_until([&] { return tmux.launches() == 1; }));
+  const auto second = server->run({"new-session", "-d"}, 50ms);
+  ASSERT_FALSE(second.has_value());
+  EXPECT_EQ(second.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(second.error().delivery, DeliveryStatus::not_started);
+  EXPECT_EQ(first.wait_for(0ms), std::future_status::timeout);
+  EXPECT_FALSE(first.get().has_value());
+  EXPECT_FALSE(std::filesystem::exists(directory / "absent"));
+}
+
 TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadlineOnTheAsyncPath) {
   using namespace std::chrono_literals;
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  std::filesystem::path directory =
-      std::filesystem::temp_directory_path() / "libtmux-slow-async-XXXXXX";
-  std::string pattern = directory.string();
-  ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-  directory = pattern;
-  const std::filesystem::path wrapper = directory / "tmux";
-  {
-    std::ofstream script{wrapper};
-    script << "#!/bin/sh\nsleep 0.4\nexec tmux \"$@\"\n";
-  }
-  std::filesystem::permissions(wrapper, std::filesystem::perms::owner_all);
-
+  auto tmux = libtmux::test::counted_tmux(fixture->socket_path().parent_path(), 400ms);
   auto server =
-      Server::at_socket_path(fixture->socket_path().string(), {},
-                             libtmux::ExecutionPolicy{.tmux_binary = wrapper});
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
   ASSERT_TRUE(server.has_value());
   auto runtime = start_runtime();
-  const auto started = std::chrono::steady_clock::now();
   auto operation = server->try_submit(runtime, {"display-message", "-p", "x"}, 600ms);
-  bool timed_out = !operation.has_value();
   if (operation.has_value()) {
     ASSERT_TRUE(operation->wait_for(5s).value_or(false));
     const auto answer = std::move(*operation).wait();
-    timed_out =
-        !answer.has_value() && answer.error().kind == libtmux::FailureKind::timeout;
+    ASSERT_FALSE(answer.has_value());
+    EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  } else {
+    EXPECT_EQ(operation.error().kind, libtmux::FailureKind::timeout);
   }
-  const auto took = std::chrono::steady_clock::now() - started;
-  std::filesystem::remove_all(directory);
-
-  EXPECT_TRUE(timed_out) << "the probe took 400 ms and the command would take 400 more";
-  EXPECT_LT(took, 750ms) << "one 600 ms deadline, not 600 ms per phase";
+  EXPECT_EQ(tmux.launches(), 1) << "only the daemon probe had time to complete";
 }
 
 } // namespace

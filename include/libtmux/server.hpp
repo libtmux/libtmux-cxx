@@ -335,13 +335,10 @@ public:
   /// reads like a complete answer. Unset uses the package default, which is
   /// ample for every listing and can be too small for a long scrollback.
   ///
-  /// The timeout is one deadline for the whole call. The first command on a
-  /// handle also asks the daemon which release it is, and that probe is paid out
-  /// of the same deadline, not a second one: a call given 200 ms is over, with an
-  /// answer or with `timeout`, in about 200 ms however the time is split. A
-  /// probe that uses it all fails the call as `timeout` with
-  /// `delivery == not_started`, before the command is written. A custom executor
-  /// receives what is left of the deadline as its own timeout.
+  /// The version probe, control writer and command share the caller's time
+  /// budget. If the budget expires before dispatch, the call reports
+  /// `timeout` and `delivery == not_started`. A custom executor receives
+  /// the remaining time and controls how long its own work takes.
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command,
       std::optional<std::chrono::milliseconds> timeout = {},

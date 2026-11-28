@@ -32,20 +32,6 @@ LIBTMUX_NAMESPACE_BEGIN
 
 namespace {
 
-[[nodiscard]] std::chrono::steady_clock::time_point
-deadline_after(std::chrono::milliseconds timeout) {
-  using Clock = std::chrono::steady_clock;
-  const auto now = Clock::now();
-  if (timeout <= std::chrono::milliseconds::zero()) {
-    return now;
-  }
-  if (timeout >= std::chrono::duration_cast<std::chrono::milliseconds>(
-                     Clock::time_point::max() - now)) {
-    return Clock::time_point::max();
-  }
-  return now + timeout;
-}
-
 [[nodiscard]] ReadyStatus to_ready_status(detail::QueueReadyStatus status) {
   switch (status) {
   case detail::QueueReadyStatus::ready:
@@ -1152,7 +1138,7 @@ ReadyStatus CommandRuntime::wait_ready(std::chrono::steady_clock::time_point dea
 }
 
 ReadyStatus CommandRuntime::wait_ready_for(std::chrono::milliseconds timeout) {
-  return wait_ready(deadline_after(timeout));
+  return wait_ready(detail::Deadline::within(timeout).time_point());
 }
 
 std::size_t CommandRuntime::dispatch_ready() {
@@ -1201,7 +1187,7 @@ CommandOperation::wait_until(std::chrono::steady_clock::time_point deadline) con
 
 expected<bool, CommandFailure>
 CommandOperation::wait_for(std::chrono::milliseconds timeout) const {
-  return wait_until(deadline_after(timeout));
+  return wait_until(detail::Deadline::within(timeout).time_point());
 }
 
 void CommandOperation::detach() && noexcept { state_.reset(); }
