@@ -1285,7 +1285,10 @@ TEST_F(McpProtocol, RunShellCommandBoundsStartupWithoutSendingInput) {
   EXPECT_EQ(captured(*pane), before);
   EXPECT_LT(elapsed, std::chrono::seconds{2});
   ASSERT_TRUE(server.signal("shell-start").has_value());
-  const auto ready = wait_for_pane_value(*pane, "#{pane_current_command}", "sh");
+  const auto shell = executable_on_path("sh");
+  ASSERT_TRUE(shell.has_value());
+  const auto ready =
+      wait_for_pane_value(*pane, "#{pane_current_command}", shell->filename().string());
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
   const json after =
       invoke("send_keys", {{"paneId", pane->id().value()}, {"keys", "Space"}}, 2);
@@ -1320,7 +1323,10 @@ TEST_F(McpProtocol, RunShellCommandCancelsBeforeAStartingShellReceivesInput) {
   EXPECT_EQ(response(messages, 1), nullptr);
   EXPECT_EQ(captured(*pane), before);
   ASSERT_TRUE(server.signal("shell-start").has_value());
-  const auto ready = wait_for_pane_value(*pane, "#{pane_current_command}", "sh");
+  const auto shell = executable_on_path("sh");
+  ASSERT_TRUE(shell.has_value());
+  const auto ready =
+      wait_for_pane_value(*pane, "#{pane_current_command}", shell->filename().string());
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
   const json after = invoke("run_shell_command",
                             {{"paneId", pane->id().value()},
