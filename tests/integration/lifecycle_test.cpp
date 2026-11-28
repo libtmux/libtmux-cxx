@@ -1271,8 +1271,9 @@ TEST_F(Lifecycle, FindReadsPreserveObserverExceptions) {
   ASSERT_EQ(windows->size(), 1U);
   const auto check = [&](const auto& result) {
     EXPECT_FALSE(result);
-    if (!result)
+    if (!result) {
       EXPECT_EQ(result.error().exception, observer_error);
+    }
   };
   command_to_fail = "list-sessions";
   check(libtmux::find_or_create_session(*selected, {.name = "unreached"}));
@@ -1297,8 +1298,9 @@ TEST_F(Lifecycle, CleanupObserverCanInspectReportAndRecursiveCloseIsRefused) {
         inspected = cleanup->report().in_progress;
         auto recursive = cleanup->close();
         EXPECT_FALSE(recursive);
-        if (!recursive)
+        if (!recursive) {
           EXPECT_EQ(recursive.error().kind, libtmux::FailureKind::overloaded);
+        }
       },
       policy());
   ASSERT_TRUE(selected);
