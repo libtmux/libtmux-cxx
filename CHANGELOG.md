@@ -72,6 +72,10 @@ was recorded as it landed.
 
 ### Ownership
 
+- `LifecycleOptions::timeout` now covers version discovery and receipt
+  dispatch together. A slow probe leaves only the remaining time for the
+  command. (#44)
+
 - `own_server`, `own_session`, `own_window` and `own_pane` return move-only
   owners for resources created through the POSIX subprocess backend. Explicit
   `adopt` accepts destruction responsibility for an existing object. `close()`
