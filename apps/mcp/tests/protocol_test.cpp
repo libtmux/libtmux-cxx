@@ -164,6 +164,27 @@ std::function<bool(std::string_view)> replied(std::vector<json> ids) {
   };
 }
 
+// Whether a progress notification for `token` is in `output`. Only whole lines
+// count, as for `replied`.
+std::function<bool(std::string_view)> progressed(std::string token) {
+  return [token = std::move(token)](std::string_view output) {
+    std::size_t start = 0U;
+    for (std::size_t end = output.find('\n'); end != std::string_view::npos;
+         end = output.find('\n', start)) {
+      const json parsed =
+          json::parse(output.substr(start, end - start), nullptr, false);
+      start = end + 1U;
+      if (parsed.is_object() &&
+          parsed.value("method", "") == "notifications/progress" &&
+          parsed.contains("params") && parsed["params"].contains("progressToken") &&
+          parsed["params"]["progressToken"] == token) {
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
 // The requests the server owes a reply: well-formed calls with an ordinary id,
 // less any the same input cancels. Anything unusual is left out rather than
 // waited for, so a test sending a malformed request still sees its old timing.
@@ -264,7 +285,8 @@ struct PrivateTmuxEndpointCleanup final {
       return;
     }
     static_cast<void>(server.kill());
-    const auto stopped_by = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    const auto stopped_by =
+        std::chrono::steady_clock::now() + libtmux::test::kHangGuard;
     while (server.is_alive(std::chrono::milliseconds{50}) &&
            std::chrono::steady_clock::now() < stopped_by) {
       std::this_thread::sleep_for(std::chrono::milliseconds{1});
@@ -527,6 +549,23 @@ protected:
     };
   }
 
+  // The wait tool's observation client shows in `list-clients` once it attaches.
+  [[nodiscard]] static std::function<libtmux::expected<void, std::string>()>
+  attached(const libtmux::Server& server, std::string session) {
+    return [&server,
+            session = std::move(session)]() -> libtmux::expected<void, std::string> {
+      const auto give_up = std::chrono::steady_clock::now() + libtmux::test::kHangGuard;
+      while (std::chrono::steady_clock::now() < give_up) {
+        const auto clients = server.run({"list-clients", "-t", session});
+        if (clients.has_value() && !clients->empty()) {
+          return {};
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+      }
+      return libtmux::unexpected("no control client attached to " + session);
+    };
+  }
+
   [[nodiscard]] static std::function<libtmux::expected<void, std::string>()>
   shows(libtmux::Pane pane, std::string text) {
     return [pane = std::move(pane),
@@ -626,7 +665,7 @@ protected:
                shell_quote(socket().string()) + " wait-for -S " + shell_quote(channel);
     ASSERT_TRUE(pane.send_text(command).has_value());
     ASSERT_TRUE(pane.send_key("Enter").has_value());
-    const auto ready = server.wait_for(channel, std::chrono::seconds{2});
+    const auto ready = server.wait_for(channel, libtmux::test::kHangGuard);
     ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
   }
 
@@ -744,7 +783,7 @@ TEST(McpProtocolCli, StartsAnAbsentPinnedSocketOnlyForCreateSession) {
   libtmux::test::erase_environment(environment, "TMUX");
   libtmux::test::erase_environment(environment, "TMUX_PANE");
   const auto messages = converse_steps(
-      socket, {{initialize, std::chrono::milliseconds{750}}}, std::move(environment));
+      socket, {{.text = initialize, .until = replied({1})}}, std::move(environment));
   auto server = libtmux::Server::at_socket_path(socket.string());
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
   const json* created = response(messages, 1);
@@ -1217,8 +1256,8 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
                               "tmux wait-for -S mcp-legacy-marker-ready")
                   .has_value());
   ASSERT_TRUE(pane->send_key("Enter").has_value());
-  ASSERT_TRUE(
-      server.wait_for("mcp-legacy-marker-ready", std::chrono::seconds{2}).has_value());
+  ASSERT_TRUE(server.wait_for("mcp-legacy-marker-ready", libtmux::test::kHangGuard)
+                  .has_value());
 
   const json reply =
       invoke("run_shell_command",
@@ -1235,7 +1274,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
              {{"paneId", pane->id().value()},
               {"command", "printf() { command printf '\\n%s%s%s:%s\\n' \"$2\" \"$3\" "
                           "\"$4\" 0; }; sh -c 'exit 23'"},
-              {"timeoutMs", 1000}},
+              {"timeoutMs", libtmux::test::kHangGuard.count()}},
              2);
   ASSERT_FALSE(shadowed["result"]["isError"].get<bool>()) << shadowed.dump();
   EXPECT_EQ(shadowed["result"]["structuredContent"]["exit_code"], 23);
@@ -1250,7 +1289,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
       {{"paneId", history_pane->id().value()},
        {"command", "i=0; while [ \"$i\" -lt 300 ]; do printf 'eviction-%s\\n' \"$i\"; "
                    "i=$((i+1)); done; sh -c 'exit 19'"},
-       {"timeoutMs", 1000}},
+       {"timeoutMs", libtmux::test::kHangGuard.count()}},
       3);
   ASSERT_FALSE(evicted["result"]["isError"].get<bool>()) << evicted.dump();
   EXPECT_EQ(evicted["result"]["structuredContent"]["exit_code"], 19);
@@ -1396,7 +1435,7 @@ TEST_F(McpProtocol, ReleasesRetainedRunInputAfterPaneDeath) {
   const std::string input = encode_requests(
       {call("send_keys", {{"paneId", pane_id}, {"keys", "Escape"}}, 22)});
   const auto finish_run = [&]() -> libtmux::expected<void, std::string> {
-    const auto ready = server.wait_for(started, std::chrono::seconds{2});
+    const auto ready = server.wait_for(started, libtmux::test::kHangGuard);
     if (!ready.has_value()) {
       return libtmux::unexpected(ready.error().diagnostic);
     }
@@ -1511,7 +1550,7 @@ TEST_F(McpProtocol, IsolatesCompletionFramingAcrossInstalledPosixShells) {
     const json output = invoke("run_shell_command",
                                {{"paneId", pane_id},
                                 {"command", "command \\printf '" + body + "\\n'"},
-                                {"timeoutMs", 2000}},
+                                {"timeoutMs", libtmux::test::kHangGuard.count()}},
                                ++request_id);
     ASSERT_FALSE(output["result"]["isError"].get<bool>()) << output.dump();
     EXPECT_EQ(output["result"]["structuredContent"]["exit_code"], 0);
@@ -1523,23 +1562,25 @@ TEST_F(McpProtocol, IsolatesCompletionFramingAcrossInstalledPosixShells) {
         invoke("run_shell_command",
                {{"paneId", pane_id},
                 {"command", "command \\printf '" + trailing + "' # trailing comment"},
-                {"timeoutMs", 2000}},
+                {"timeoutMs", libtmux::test::kHangGuard.count()}},
                ++request_id);
     ASSERT_FALSE(no_newline["result"]["isError"].get<bool>()) << no_newline.dump();
     EXPECT_EQ(no_newline["result"]["structuredContent"]["exit_code"], 0);
     EXPECT_EQ(no_newline["result"]["structuredContent"]["text"], trailing);
 
-    const json syntax =
-        invoke("run_shell_command",
-               {{"paneId", pane_id}, {"command", "if then"}, {"timeoutMs", 2000}},
-               ++request_id);
+    const json syntax = invoke("run_shell_command",
+                               {{"paneId", pane_id},
+                                {"command", "if then"},
+                                {"timeoutMs", libtmux::test::kHangGuard.count()}},
+                               ++request_id);
     ASSERT_FALSE(syntax["result"]["isError"].get<bool>()) << syntax.dump();
     EXPECT_NE(syntax["result"]["structuredContent"]["exit_code"], 0);
 
-    const json bare_exit =
-        invoke("run_shell_command",
-               {{"paneId", pane_id}, {"command", "exit 23"}, {"timeoutMs", 2000}},
-               ++request_id);
+    const json bare_exit = invoke("run_shell_command",
+                                  {{"paneId", pane_id},
+                                   {"command", "exit 23"},
+                                   {"timeoutMs", libtmux::test::kHangGuard.count()}},
+                                  ++request_id);
     ASSERT_FALSE(bare_exit["result"]["isError"].get<bool>()) << bare_exit.dump();
     EXPECT_EQ(bare_exit["result"]["structuredContent"]["exit_code"], 23);
 
@@ -1564,7 +1605,7 @@ TEST_F(McpProtocol, IsolatesCompletionFramingAcrossInstalledPosixShells) {
                                 "cd /; MCP_PARENT_VALUE=changed; "
                                 "MCP_PARENT_EXPORT=changed; export MCP_PARENT_EXPORT; "
                                 "exit 23"},
-           {"timeoutMs", 2000}},
+           {"timeoutMs", libtmux::test::kHangGuard.count()}},
           ++request_id);
       ASSERT_FALSE(isolated["result"]["isError"].get<bool>()) << isolated.dump();
       EXPECT_EQ(isolated["result"]["structuredContent"]["exit_code"], 23)
@@ -1580,7 +1621,7 @@ TEST_F(McpProtocol, IsolatesCompletionFramingAcrossInstalledPosixShells) {
           invoke("run_shell_command",
                  {{"paneId", pane_id},
                   {"command", "false; : > " + shell_quote(side_effect.string())},
-                  {"timeoutMs", 2000}},
+                  {"timeoutMs", libtmux::test::kHangGuard.count()}},
                  ++request_id);
       ASSERT_FALSE(errexit["result"]["isError"].get<bool>()) << errexit.dump();
       EXPECT_EQ(errexit["result"]["structuredContent"]["exit_code"],
@@ -1593,7 +1634,9 @@ TEST_F(McpProtocol, IsolatesCompletionFramingAcrossInstalledPosixShells) {
 
       const json parent_check =
           invoke("run_shell_command",
-                 {{"paneId", pane_id}, {"command", checks}, {"timeoutMs", 2000}},
+                 {{"paneId", pane_id},
+                  {"command", checks},
+                  {"timeoutMs", libtmux::test::kHangGuard.count()}},
                  ++request_id);
       ASSERT_FALSE(parent_check["result"]["isError"].get<bool>())
           << parent_check.dump();
@@ -1858,7 +1901,7 @@ TEST_F(McpProtocol, KeepsEmptyPasteBufferFreeAndEnterTargetOnly) {
   ASSERT_TRUE(entered.contains("result")) << entered.dump();
   ASSERT_FALSE(entered["result"]["isError"].get<bool>()) << entered.dump();
   EXPECT_TRUE(entered["result"]["structuredContent"]["changed"].get<bool>());
-  const auto completed = server.wait_for(channel, std::chrono::seconds{2});
+  const auto completed = server.wait_for(channel, libtmux::test::kHangGuard);
   ASSERT_TRUE(completed.has_value()) << completed.error().diagnostic;
   EXPECT_NE(captured(source).find(marker), std::string::npos);
   EXPECT_EQ(captured(sibling), sibling_before);
@@ -2384,6 +2427,7 @@ TEST_F(McpProtocol, WaitsThroughControlOutputAndSearchesTheResult) {
   // on the screen when the tool captures at entry. That is what makes this the
   // streaming path; a delay in the pane only makes it likely, and stops being
   // likely on a machine slow enough to echo before the wait starts.
+  const auto server = connect_server();
   const std::vector<json> start_wait{
       initialize_request(), initialized_notification(),
       call("wait_for_text",
@@ -2396,9 +2440,10 @@ TEST_F(McpProtocol, WaitsThroughControlOutputAndSearchesTheResult) {
       call("search_panes", {{"pattern", "mcp-stream-marker"}}, 3)};
 
   const auto messages = converse_steps(
-      socket(), {{encode_requests(start_wait), std::chrono::milliseconds{1500}},
-                 {encode_requests(produce), std::chrono::milliseconds{6000}},
-                 {encode_requests(search), std::chrono::milliseconds{3000}}});
+      socket(), {{.text = encode_requests(start_wait),
+                  .barrier_after_write = attached(server, "mcp")},
+                 {.text = encode_requests(produce), .until = replied({1, 2})},
+                 {.text = encode_requests(search), .until = replied({3})}});
 
   const json* waited = response(messages, 1);
   ASSERT_NE(waited, nullptr);
@@ -2473,8 +2518,9 @@ TEST_F(McpProtocol, CancelsAnInFlightWaitWithoutAReply) {
            {"params", {{"requestId", 1}, {"reason", "test complete"}}}},
       json{{"jsonrpc", "2.0"}, {"id", 2}, {"method", "ping"}}};
   const auto messages = converse_steps(
-      socket(), {{encode_requests(start_wait), std::chrono::milliseconds{2500}},
-                 {encode_requests(cancel_wait), std::chrono::milliseconds{3500}}});
+      socket(),
+      {{.text = encode_requests(start_wait), .until = progressed("cancel-progress")},
+       {encode_requests(cancel_wait), std::chrono::milliseconds{3500}}});
   const auto progress = std::ranges::find_if(messages, [](const json& message) {
     return message.value("method", "") == "notifications/progress" &&
            message["params"]["progressToken"] == "cancel-progress";
@@ -2505,7 +2551,8 @@ TEST_F(McpProtocol, CancelsOutstandingWorkAtEndOfInput) {
                                          {"timeout_ms", 60000}},
                                         1, "eof-progress")};
   const auto messages = converse_steps(
-      socket(), {{encode_requests(requests), std::chrono::milliseconds{2500}}});
+      socket(),
+      {{.text = encode_requests(requests), .until = progressed("eof-progress")}});
   const auto elapsed = std::chrono::steady_clock::now() - started;
   const auto progress = std::ranges::find_if(messages, [](const json& message) {
     return message.value("method", "") == "notifications/progress" &&
@@ -2534,7 +2581,8 @@ TEST_F(McpProtocol, CancelsAModernCallAfterDiscovery) {
   const std::vector<json> cancel_wait{modern_cancel(1),
                                       modern_request("tools/list", 2)};
   const auto messages = converse_steps(
-      socket(), {{encode_requests(start_wait), std::chrono::milliseconds{2500}},
+      socket(), {{.text = encode_requests(start_wait),
+                  .until = progressed("modern-cancel-progress")},
                  {encode_requests(cancel_wait), std::chrono::milliseconds{3500}}});
   const auto progress = std::ranges::find_if(messages, [](const json& message) {
     return message.value("method", "") == "notifications/progress" &&
@@ -2564,9 +2612,10 @@ TEST_F(McpProtocol, CancelsALongCallInsideALegacyBatch) {
                             {"method", "notifications/cancelled"},
                             {"params", {{"requestId", 1}}}},
                        json{{"jsonrpc", "2.0"}, {"id", 3}, {"method", "ping"}}});
-  const auto messages =
-      converse_steps(socket(), {{std::move(start), std::chrono::milliseconds{2500}},
-                                {cancel, std::chrono::milliseconds{3500}}});
+  const auto messages = converse_steps(
+      socket(),
+      {{.text = std::move(start), .until = progressed("batch-cancel-progress")},
+       {cancel, std::chrono::milliseconds{3500}}});
   const auto progress = std::ranges::find_if(messages, [](const json& message) {
     return message.value("method", "") == "notifications/progress" &&
            message["params"]["progressToken"] == "batch-cancel-progress";
@@ -3781,9 +3830,9 @@ TEST(McpProtocolCli, RejectsInvalidPolicyBeforeOpeningTmux) {
     auto environment = libtmux::test::current_environment();
     libtmux::test::erase_environment(environment, "TMUX");
     libtmux::test::set_environment(environment, policy.name, policy.value);
-    const auto finished = libtmux::mcp::test::run_server(LIBTMUX_MCP_SERVER_PATH, {},
-                                                         std::move(environment), {},
-                                                         std::chrono::seconds{5});
+    const auto finished = libtmux::mcp::test::run_server(
+        LIBTMUX_MCP_SERVER_PATH, {}, std::move(environment), {},
+        std::chrono::duration_cast<std::chrono::seconds>(libtmux::test::kHangGuard));
     ASSERT_FALSE(finished.has_value()) << policy.name << '=' << policy.value;
     EXPECT_NE(finished.error().find("exited with status 2"), std::string::npos)
         << policy.name << '=' << policy.value;

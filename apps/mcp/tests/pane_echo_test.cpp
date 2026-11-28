@@ -314,7 +314,7 @@ ToolResult wait_for_foreign_output(const Server& server, const ToolRegistry& too
   auto waited = tools.call(server, "wait_for_text",
                            Arguments{{"target", std::string{target_pane_id}},
                                      {"text", std::string{line}},
-                                     {"timeout_ms", "1000"}},
+                                     {"timeout_ms", std::to_string(libtmux::test::kHangGuard.count())}},
                            context);
   writer.close();
   if (!writer) {
@@ -388,7 +388,7 @@ TEST(McpToolsTmux, EchoWaitBeforeSendMatchesOutputNotEcho) {
   };
   const auto waited = tools.call(
       server, "wait_for_text",
-      Arguments{{"target", pane_id}, {"text", marker}, {"timeout_ms", "1000"}},
+      Arguments{{"target", pane_id}, {"text", marker}, {"timeout_ms", "15000"}},
       context);
   EXPECT_TRUE(dispatched);
 
@@ -423,7 +423,7 @@ TEST(McpToolsTmux, EchoWaitAfterSendMatchesOutputNotEcho) {
 
   const auto waited = tools.call(
       server, "wait_for_text",
-      Arguments{{"target", pane_id}, {"text", marker}, {"timeout_ms", "1000"}});
+      Arguments{{"target", pane_id}, {"text", marker}, {"timeout_ms", "15000"}});
 
   ASSERT_TRUE(waited.has_value()) << waited.error().message;
   EXPECT_TRUE(std::get<bool>(waited->structured.at("matched").value));
@@ -482,7 +482,7 @@ TEST(McpToolsTmux, EchoBeforeTheFirstPromptIsNotOutput) {
   ASSERT_TRUE(submitted.has_value()) << submitted.error().message;
   const auto output = tools.call(
       server, "wait_for_text",
-      Arguments{{"target", "cold"}, {"text", "COLD"}, {"timeout_ms", "1000"}});
+      Arguments{{"target", "cold"}, {"text", "COLD"}, {"timeout_ms", "15000"}});
   ASSERT_TRUE(output.has_value()) << output.error().message;
   EXPECT_TRUE(std::get<bool>(output->structured.at("matched").value));
   EXPECT_TRUE(has_output_line(*output, "COLD")) << string_field(*output, "text");
@@ -502,7 +502,7 @@ TEST(McpToolsTmux, EchoSubmittedCommandDoesNotHideOutputWithoutANewline) {
   const auto waited = tools.call(server, "wait_for_text",
                                  Arguments{{"target", fixture->session_name()},
                                            {"text", "NOLINE"},
-                                           {"timeout_ms", "300"}});
+                                           {"timeout_ms", "15000"}});
   ASSERT_TRUE(waited.has_value()) << waited.error().message;
   EXPECT_TRUE(std::get<bool>(waited->structured.at("matched").value))
       << string_field(*waited, "text");
@@ -539,7 +539,7 @@ TEST(McpToolsTmux, EchoEditsAreAppliedAndKeyNamesNeverJoinTrackedText) {
 
   const auto waited = tools.call(
       server, "wait_for_text",
-      Arguments{{"target", pane_id}, {"text", "MARKER"}, {"timeout_ms", "1000"}});
+      Arguments{{"target", pane_id}, {"text", "MARKER"}, {"timeout_ms", "15000"}});
   ASSERT_TRUE(waited.has_value()) << waited.error().message;
   EXPECT_TRUE(std::get<bool>(waited->structured.at("matched").value))
       << string_field(*waited, "text");
