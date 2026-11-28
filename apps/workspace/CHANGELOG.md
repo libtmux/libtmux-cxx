@@ -18,6 +18,10 @@ was recorded as it landed.
 
 ## Unreleased
 
+## 0.1.1 (2026-11-28)
+
+No entries for `tmux-workspace`.
+
 ## 0.1.0 (2026-11-01)
 
 ### Workspace CLI
