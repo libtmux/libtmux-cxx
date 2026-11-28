@@ -743,7 +743,8 @@ parse_pane_input_snapshot(std::string_view source_pane_id, std::string raw,
     }
   }
   std::ranges::sort(result.configured_state);
-  if (scope == PaneInputScope::singular_posix_shell) {
+  if (scope == PaneInputScope::singular_target ||
+      scope == PaneInputScope::singular_posix_shell) {
     if (result.configured_pane_ids.size() != 1U) {
       std::string ids;
       for (const std::string& id : result.configured_pane_ids) {
@@ -757,7 +758,8 @@ parse_pane_input_snapshot(std::string_view source_pane_id, std::string raw,
               "; disable synchronize-panes or use a source pane whose effective "
               "synchronize-panes state is off"});
     }
-    if (!supported_posix_shell(result.foreground_command)) {
+    if (scope == PaneInputScope::singular_posix_shell &&
+        !supported_posix_shell(result.foreground_command)) {
       return libtmux::unexpected(ToolError{
           false, "run_shell_command requires a supported POSIX shell in pane " +
                      std::string{source_pane_id}});
@@ -864,6 +866,85 @@ bool same_pane_input_route(const PaneInputPreflight& initial,
   return ToolError{false, std::string{tool_name} +
                               " refuses because the pane input route changed before "
                               "dispatch; no input was sent"};
+}
+
+namespace {
+[[nodiscard]] ToolError cancelled() { return ToolError{false, "request cancelled"}; }
+} // namespace
+
+[[nodiscard]] static libtmux::expected<PaneInputPreflight, ToolError>
+await_shell_start(const Server& server, std::string_view pane_id,
+                  std::string_view tmux_executable, const CallContext& context,
+                  std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() +
+                        std::min(timeout, std::chrono::milliseconds{500});
+  auto initial = preflight_pane_input(server, pane_id, PaneInputScope::singular_target);
+  if (!initial.has_value()) {
+    return initial;
+  }
+  if (supported_posix_shell(initial->foreground_command)) {
+    return initial;
+  }
+  const ToolError unsupported{
+      false, "run_shell_command requires a supported POSIX shell in pane " +
+                 std::string{pane_id}};
+  const auto query =
+      [&](const CommandRequest& request) -> libtmux::expected<std::string, ToolError> {
+    if (context.cancelled()) {
+      return libtmux::unexpected(cancelled());
+    }
+    const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now());
+    if (remaining <= std::chrono::milliseconds::zero()) {
+      return libtmux::unexpected(unsupported);
+    }
+    auto answer = server.run(request, remaining);
+    if (context.cancelled()) {
+      return libtmux::unexpected(cancelled());
+    }
+    if (std::chrono::steady_clock::now() >= deadline) {
+      return libtmux::unexpected(unsupported);
+    }
+    return answer.has_value()
+               ? libtmux::expected<std::string, ToolError>{*std::move(answer)}
+               : libtmux::unexpected(tmux_error(answer.error()));
+  };
+  std::string command = initial->foreground_command;
+  // tmux's forkpty parent can answer before the child execs its shell.
+  while (shell_name(command) == "tmux" ||
+         shell_name(command) == shell_name(tmux_executable)) {
+    const auto captured =
+        query({"capture-pane", "-p", "-S", "-", "-t", std::string{pane_id}});
+    if (!captured.has_value()) {
+      return libtmux::unexpected(captured.error());
+    }
+    const auto current = query({"display-message", "-p", "-t", std::string{pane_id},
+                                "#{pane_current_command}"});
+    if (!current.has_value()) {
+      return libtmux::unexpected(current.error());
+    }
+    command = *current;
+    if (!command.empty() && command.back() == '\n') {
+      command.pop_back();
+    }
+    if (supported_posix_shell(command)) {
+      auto ready =
+          preflight_pane_input(server, pane_id, PaneInputScope::singular_posix_shell);
+      if (!ready.has_value()) {
+        return ready;
+      }
+      if (!same_pane_input_route(*initial, *ready)) {
+        return libtmux::unexpected(changed_pane_input_route("run_shell_command"));
+      }
+      return ready;
+    }
+    if (captured->find_first_not_of(" \r\n") != std::string::npos) {
+      return libtmux::unexpected(unsupported);
+    }
+    std::this_thread::sleep_until(std::min(
+        deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds{20}));
+  }
+  return libtmux::unexpected(unsupported);
 }
 
 [[nodiscard]] static bool pane_identity_settled(std::string raw,
@@ -1168,10 +1249,6 @@ StructuredValue pane_value(const Pane& pane) {
       {"window_id", pane.window_id().value()},
   };
 }
-
-namespace {
-[[nodiscard]] ToolError cancelled() { return ToolError{false, "request cancelled"}; }
-} // namespace
 
 libtmux::expected<BoundedRegex, std::string>
 BoundedRegex::compile(std::string_view pattern) {
@@ -2732,8 +2809,9 @@ resolve_session(const Server& server, std::string_view target) {
         if (!tmux_executable.has_value()) {
           return libtmux::unexpected(tmux_executable.error());
         }
-        const auto initial = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::singular_posix_shell);
+        const auto initial = detail::await_shell_start(
+            server, pane->id().value(), *tmux_executable, context,
+            std::chrono::milliseconds{integer(arguments, "timeoutMs", 30000)});
         if (!initial.has_value()) {
           return libtmux::unexpected(initial.error());
         }
@@ -2820,7 +2898,9 @@ resolve_session(const Server& server, std::string_view target) {
         return libtmux::unexpected(ToolError{false, "shell command timed out"});
       },
       "Require one live configured pane, outside human-owned mode and running a "
-      "supported POSIX foreground shell, then send one command and return output "
+      "supported POSIX foreground shell. A blank pane still reporting tmux gets "
+      "up to 500 ms to start its shell, capped by timeoutMs, before any input. "
+      "Then send one command and return output "
       "after its private completion boundary. The library's literal-command checks "
       "do not read a command nested in a string tmux parses itself, such as an "
       "if-shell body."));
