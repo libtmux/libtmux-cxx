@@ -407,7 +407,7 @@ Change it in all of them together.
   [`example-width.toml`](example-width.toml), where each excluded page and
   each allowed line carries its reason.
 - **Not formatted:** Markdown fences, reST code blocks in `docs/`, console
-  commands, the `CMakeLists.txt` and `.ps1` files and `.clang-format` under
+  commands, the `CMakeLists.txt` files and `.clang-format` under
   `examples/`, and code inside doc comments under `include/`; they are held to
   80 by hand. The width check reads fences in doc comments; Doxygen `@code`
   blocks, which this file bans, are not read.

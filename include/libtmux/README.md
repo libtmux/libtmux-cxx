@@ -219,7 +219,8 @@ teardown did, including anything it could not clean up:
   const auto report = std::make_shared<libtmux::test::TeardownReport>();
   {
     auto scoped = libtmux::test::ScopedTmuxServer::start({
-        .socket_namespace = libtmux::test::SocketNamespace::consumer("report"),
+        .socket_namespace =
+            libtmux::test::SocketNamespace::consumer("report"),
         .teardown_report = report,
     });
     if (!scoped.has_value()) {

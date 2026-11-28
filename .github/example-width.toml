@@ -7,7 +7,6 @@ sources = [
   "examples/**/*.cpp",
   "examples/**/*.hpp",
   "examples/**/CMakeLists.txt",
-  "examples/**/*.ps1",
   "examples/.clang-format",
 ]
 doc_comments = ["include/**/*.hpp"]
@@ -57,3 +56,11 @@ reason = "Exact output fixtures for the example comparison"
 [[exclude]]
 glob = "scripts/docs/fixtures/readme_commands_refused.md"
 reason = "Deliberately invalid command fixtures for the checker test"
+
+[[exclude]]
+glob = "examples/compare_output.cmake"
+reason = "Comparison helper for the example tests"
+
+[[exclude]]
+glob = "examples/workspace/tests/fixtures/tmuxp/**"
+reason = "Upstream test fixtures retained verbatim"
