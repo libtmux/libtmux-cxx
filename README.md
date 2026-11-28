@@ -18,9 +18,9 @@
   </p>
 </div>
 
-> **Alpha.** Releases carry an `-alpha` prerelease tag. The API is not
-> settled, and any release may change or remove exported identifiers without a
-> deprecation period. Pin an exact version. Not recommended for production.
+> **Pre-1.0.** Pin an exact release. A patch upgrade can require source
+> changes and a rebuild. Review the [changelog](CHANGELOG.md) before upgrading.
+> This series is experimental.
 
 A C++ port of [libtmux], the Python library behind [tmuxp]. Work with
 [`Server`][ref-server], [`Session`][ref-session], [`Window`][ref-window], and
@@ -153,7 +153,7 @@ include(FetchContent)
 FetchContent_Declare(
   libtmux
   GIT_REPOSITORY https://github.com/libtmux/libtmux-cxx.git
-  GIT_TAG        v0.1.0  # or a commit; never a moving branch
+  GIT_TAG        v0.1.1  # or a commit; never a moving branch
 )
 FetchContent_MakeAvailable(libtmux)
 target_link_libraries(your_target PRIVATE libtmux::libtmux)
@@ -1154,9 +1154,8 @@ $ claude mcp add tmux \
 
 ## Support and status
 
-- **Alpha.** Releases carry an `-alpha` prerelease tag; any release may change
-  or remove exported identifiers without a deprecation period. Pin an exact
-  version.
+- **Pre-1.0.** The public API can change without a deprecation period.
+  Each release's [changelog](CHANGELOG.md) lists breaking changes.
 - **tmux 3.3a or newer.** `tmux 3.3` and
   [release candidates](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates)
   are below the floor ([`Version`][ref-version] orders `3.7 < 3.7a < 3.7b`).

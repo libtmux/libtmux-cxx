@@ -27,13 +27,13 @@ Say which claim holds, and claim the weaker one when that is what was tested:
 
 ## README
 
-The title is **libtmux for C++**, and the alpha notice is a plain CommonMark
+The title is **libtmux for C++**, and the pre-1.0 notice is a plain CommonMark
 blockquote:
 
 ```markdown
-> **Alpha.** Releases carry an `-alpha` prerelease tag. The API is not
-> settled, and any release may change or remove exported identifiers without a
-> deprecation period. Pin an exact version. Not recommended for production.
+> **Pre-1.0.** Pin an exact release. A patch upgrade can require source
+> changes and a rebuild. Review the [changelog](CHANGELOG.md) before upgrading.
+> This series is experimental.
 ```
 
 The root `README.md` and each package README follow one scannable shape:
@@ -294,23 +294,20 @@ under this exception, as do the programs in `examples/`, which the suite runs.
 Four different claims wear the word "compatible". Say which one is meant:
 
 - **Source compatibility.** Existing code still compiles.
-- **Binary and ABI compatibility.** Existing objects still link, and still
-  read the right bytes. The C++20 and C++23 builds are not ABI-compatible with
-  each other, which is why each lives in its own inline namespace —
-  `v1_cxx20` and `v1_cxx23` — so mixing them is a link error naming the
-  missing symbol rather than a program that reads the wrong offsets.
+- **Binary and ABI compatibility.** Existing objects still link and read the
+  right bytes. Each C++ standard has its own inline ABI namespace. Changing
+  its name makes incompatible client objects fail at link time.
 - **Behavioural compatibility.** The same call still does the same thing.
 - **Wire compatibility.** What crosses a control connection, or what a tmux
   release will accept, still parses.
 
 "Source-breaking; ABI-compatible" and "no source change required, but callers
 must relink" are complete statements; "breaking" alone is not. This project
-carries no `SOVERSION`: describe ABI breaks by their effect on `v1_cxx20` and
-`v1_cxx23` and on callers who must relink.
+uses inline ABI namespaces. Describe which clients need recompiling.
 
 Name toolchains, releases, and platforms explicitly (`clang 17+`, `tmux 3.3a`,
 `CMake 3.25`; tmux versus psmux; Linux versus macOS or the Windows preview).
-While the project is alpha, none of these compatibility classes are promised.
+Before 1.0, none of these compatibility classes are promised.
 
 ## Terminology and capitalization
 
