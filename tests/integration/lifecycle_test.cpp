@@ -287,6 +287,20 @@ TEST_F(Lifecycle, CLocaleAndPunctuationDoNotBreakCreationReceipts) {
   EXPECT_EQ((*window)->name(), "space $;#'\" name");
 }
 
+TEST_F(Lifecycle, ReceiptCommandsKeepLiteralSemicolonNames) {
+  auto owned = libtmux::own_session(*server, {.name = ";"});
+  ASSERT_TRUE(owned) << owned.error().primary.diagnostic;
+  EXPECT_EQ((*owned)->name(), ";");
+  EXPECT_EQ(owned->cleanup().receipt().id, (*owned)->id().value());
+  auto window = libtmux::own_window(owned->get(), {.name = "tail;"});
+  ASSERT_TRUE(window) << window.error().primary.diagnostic;
+  EXPECT_EQ((*window)->name(), "tail;");
+  EXPECT_EQ(window->cleanup().receipt().id, (*window)->id().value());
+  EXPECT_TRUE(window->close());
+  EXPECT_TRUE(owned->close());
+  EXPECT_TRUE(server->session(std::string{fixture->session_name()}));
+}
+
 class ReceiptFailure : public Lifecycle,
                        public testing::WithParamInterface<std::string> {};
 TEST_P(ReceiptFailure, RollsBackAfterRealCreationPrintedAReceipt) {
@@ -605,14 +619,14 @@ TEST_F(Lifecycle, OwnedServerStartupUsesNonceAndFindReusesWithoutTakingOwnership
   auto cold = Server::startable_at_socket_path(path, std::filesystem::path{"/dev/null"},
                                                {}, policy());
   ASSERT_TRUE(cold);
-  auto first = libtmux::find_or_create_server(*cold, {.name = "seed"});
+  auto first = libtmux::find_or_create_server(*cold, {.name = ";"});
   ASSERT_TRUE(first) << first.error().primary.diagnostic;
   ASSERT_TRUE(first->created());
   ServerExit exit{first->owner->cleanup().receipt().pid};
   auto repeated = libtmux::find_or_create_server(*cold, {.name = "ignored"});
   ASSERT_TRUE(repeated) << repeated.error().primary.diagnostic;
   EXPECT_FALSE(repeated->created());
-  EXPECT_TRUE(repeated->value.session("seed"));
+  EXPECT_TRUE(repeated->value.session(";"));
   auto refused = libtmux::own_server(*cold, {.name = "other"});
   EXPECT_FALSE(refused);
   EXPECT_FALSE(repeated->value.session("other"));

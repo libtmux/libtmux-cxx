@@ -1,6 +1,7 @@
 #include "libtmux/lifecycle.hpp"
 #include "acquire.hpp"
 #include "backend.hpp"
+#include "libtmux/batch.hpp"
 #include "libtmux/format.hpp"
 #include <algorithm>
 #include <array>
@@ -246,15 +247,17 @@ expected<OwnershipReceipt, LifecycleFailure> accept(const Server& server,
   auto token = nonce();
   if (!token)
     return unexpected(failed(token.error()));
-  CommandRequest request{"set-option",      "-soq", generation_key, *token, ";",
-                         "display-message", "-p"};
+  CommandRequest report{"display-message", "-p"};
   if (!id.empty()) {
-    request.emplace_back("-t");
-    request.emplace_back(id);
+    report.emplace_back("-t");
+    report.emplace_back(id);
   }
-  request.emplace_back(receipt_format(kind));
+  report.emplace_back(receipt_format(kind));
+  CommandBatch commands;
+  commands.add({"set-option", "-soq", generation_key, *token});
+  commands.add(std::move(report));
   const auto answer =
-      backend->run_receipted(request, options.timeout, options.cancelled);
+      backend->run_receipted(commands.request(), options.timeout, options.cancelled);
   if (answer.failure)
     return unexpected(LifecycleFailure{.primary = *answer.failure,
                                        .exception = answer.observer_exception});
@@ -687,18 +690,13 @@ expected<Owned<Server>, LifecycleFailure> own_server(const Server& startable,
   auto command = session_command(first_session, true);
   if (!command)
     return unexpected(failed(command.error()));
-  command->emplace_back(";");
-  command->emplace_back("set-option");
-  command->emplace_back("-soq");
-  command->emplace_back(generation_key);
-  command->emplace_back(*token);
-  command->emplace_back(";");
-  command->emplace_back("display-message");
-  command->emplace_back("-p");
-  command->emplace_back(receipt_format("session", true));
+  CommandBatch commands;
+  commands.add(std::move(*command));
+  commands.add({"set-option", "-soq", generation_key, *token});
+  commands.add({"display-message", "-p", receipt_format("session", true)});
   auto owner = state(startable, {}, "server", options.cleanup_timeout);
-  auto answer =
-      backend->run_receipted(*command, options.timeout, options.cancelled, *token);
+  auto answer = backend->run_receipted(commands.request(), options.timeout,
+                                       options.cancelled, *token);
   auto receipt = parse_receipt(answer.output, "session", *token);
   if (!receipt) {
     auto error = failed(answer.failure.value_or(receipt.error()));
