@@ -31,6 +31,10 @@ was recorded as it landed.
 
 ### Build
 
+- Future GitHub releases publish after the Linux and Windows vcpkg registry
+  checks pass. Their notes include the tagged changes for the library, MCP
+  server and workspace CLI. (#95)
+
 - The support scripts moved from `tools/` and `apps/*/tools/` to `scripts/` as
   typed Python with a README and tests each, and CI runs `ruff format`,
   `ruff check`, `ty check` and `pytest` over them. Run them with `uv run`, for
