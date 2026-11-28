@@ -5,14 +5,22 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "acquire.hpp"
 #include "backend.hpp"
@@ -1218,8 +1226,69 @@ Server::save_buffer(std::string_view name, const std::filesystem::path& to) cons
   if (refuses(ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
-  return applied(run({"save-buffer", "-b", std::string{name}, "--",
-                      libtmux_path::command_string(to)}));
+#if defined(_WIN32)
+  return unexpected(unsupported_psmux_state("buffer files"));
+#else
+  const auto refuse = [](std::string diagnostic) {
+    return unexpected(CommandFailure{.kind = FailureKind::validation,
+                                     .delivery = DeliveryStatus::not_started,
+                                     .exit_code = 0,
+                                     .diagnostic = std::move(diagnostic)});
+  };
+  const auto spelling = libtmux_path::command_string(to);
+  if (spelling.empty() || spelling == "-" || spelling.find('\0') != std::string::npos) {
+    return refuse("a buffer destination needs a local file path");
+  }
+  std::error_code error;
+  const auto destination = std::filesystem::absolute(to, error);
+  if (error) {
+    return refuse("could not resolve the buffer destination: " + error.message());
+  }
+  struct OpenFile final {
+    int descriptor;
+    ~OpenFile() {
+      if (descriptor >= 0) {
+        ::close(descriptor);
+      }
+    }
+  };
+  OpenFile file{
+      ::open(destination.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600)};
+  const bool created = file.descriptor >= 0;
+  if (file.descriptor < 0 && errno == EEXIST) {
+    file.descriptor =
+        ::open(destination.c_str(), O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+  }
+  if (file.descriptor < 0) {
+    return refuse("could not open the buffer destination: " +
+                  std::error_code{errno, std::generic_category()}.message());
+  }
+  const auto discard_created = [&] {
+    struct stat held {};
+    struct stat present {};
+    if (created && ::fstat(file.descriptor, &held) == 0 &&
+        ::lstat(destination.c_str(), &present) == 0 && held.st_dev == present.st_dev &&
+        held.st_ino == present.st_ino) {
+      ::unlink(destination.c_str());
+    }
+  };
+  struct stat metadata {};
+  if (::fstat(file.descriptor, &metadata) != 0) {
+    const auto reason = std::error_code{errno, std::generic_category()}.message();
+    discard_created();
+    return refuse("could not inspect the buffer destination: " + reason);
+  }
+  if (!S_ISREG(metadata.st_mode)) {
+    return refuse("the buffer destination is not a regular file");
+  }
+  const auto saved = applied(run({"save-buffer", "-b", std::string{name}, "--",
+                                  escape_literal(destination.string())}));
+  if (!saved.has_value() && (saved.error().delivery == DeliveryStatus::not_started ||
+                             saved.error().delivery == DeliveryStatus::replied)) {
+    discard_created();
+  }
+  return saved;
+#endif
 }
 
 namespace {

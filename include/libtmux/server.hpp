@@ -163,7 +163,7 @@ struct ExecutorOptions {
 ///
 /// **Everything else tmux keeps.** Paste buffers: `buffers()` lists them,
 /// `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one
-/// to and from a file the tmux server reads or writes. Key bindings:
+/// to and from files. Key bindings:
 /// `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux
 /// understands, `expand()` expands a format against the server alone,
 /// `source_file()` runs a configuration file and `check_file()` reports what
@@ -487,14 +487,27 @@ public:
   /// every other listing here.
   [[nodiscard]] expected<std::vector<Buffer>, CommandFailure> buffers() const;
 
-  /// Read a file into a named buffer, and write one back out.
+  /// Read a file into a named buffer without interpreting its bytes.
   ///
-  /// The file is read and written by the tmux server, so the path is the
-  /// server's to resolve — which matters when it is not on this machine.
-  /// The bytes are not interpreted: a buffer round-tripped through a file
-  /// comes back identical.
+  /// tmux resolves `from`, including format expressions, `~/` and relative
+  /// paths. The transport determines which tmux client or server opens it.
   [[nodiscard]] expected<void, CommandFailure>
   load_buffer(std::string_view name, const std::filesystem::path& from) const;
+
+  /// Save a buffer to a literal path on this process's filesystem.
+  ///
+  /// Relative paths use this process's current directory; `~` is literal.
+  /// The tmux client or custom executor must see the same file, and its
+  /// directory entries must remain stable during the call. POSIX only.
+  ///
+  /// A new file starts with mode `0600`, reduced by the umask. An existing
+  /// regular file keeps its mode and is truncated. Empty paths, `-`, embedded
+  /// NULs, symlinks, non-regular destinations and local open failures return
+  /// `FailureKind::validation` before dispatch.
+  ///
+  /// A completed or undispatched failure removes a file this call created if
+  /// it still names the same inode. After uncertain delivery the file remains
+  /// private because tmux may still write it. Cleanup is best effort.
   [[nodiscard]] expected<void, CommandFailure>
   save_buffer(std::string_view name, const std::filesystem::path& to) const;
 
