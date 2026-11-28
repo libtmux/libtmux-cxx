@@ -27,12 +27,6 @@ was recorded as it landed.
   `teardown_timeout` default to it, and `tmux_version` waits that long for
   `tmux -V`. (#34)
 
-### Workspace CLI
-
-- `tmux-workspace` on macOS no longer reports "terminal child could not
-  resume" when the editor child exits before the terminal handoff completes.
-  (#34)
-
 ### Server
 
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a

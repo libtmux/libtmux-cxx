@@ -112,7 +112,8 @@ Run the suite under a temporary directory as long as the one macOS gives:
 $ BASE=/tmp/$(printf 'm%.0s' $(seq 1 52)) && mkdir -p "$BASE" && TMPDIR="$BASE" ctest --preset cxx-dev --no-tests=error; rmdir "$BASE"
 ```
 
-Tests must also pass on macOS; [`MACOS_CI.md`](MACOS_CI.md) lists what that takes.
+For macOS test guidance and the advisory stress workflow, see
+[`MACOS_CI.md`](MACOS_CI.md).
 
 ## Checks that must pass
 
