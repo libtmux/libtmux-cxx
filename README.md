@@ -18,9 +18,9 @@
   </p>
 </div>
 
-> **Alpha.** Releases carry an `-alpha` prerelease tag. The API is not
-> settled, and any release may change or remove exported identifiers without a
-> deprecation period. Pin an exact version. Not recommended for production.
+> **Pre-1.0.** The API is not settled, and any release may change or remove
+> exported identifiers without a deprecation period. Pin an exact version. Not
+> recommended for production.
 
 A C++ port of [libtmux], the Python library behind [tmuxp]. Work with
 [`Server`][ref-server], [`Session`][ref-session], [`Window`][ref-window], and
@@ -1149,9 +1149,8 @@ $ claude mcp add tmux \
 
 ## Support and status
 
-- **Alpha.** Releases carry an `-alpha` prerelease tag; any release may change
-  or remove exported identifiers without a deprecation period. Pin an exact
-  version.
+- **Pre-1.0.** Any release may change or remove exported identifiers without
+  a deprecation period. Pin an exact version.
 - **tmux 3.3a or newer.** `tmux 3.3` and
   [release candidates](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates)
   are below the floor ([`Version`][ref-version] orders `3.7 < 3.7a < 3.7b`).

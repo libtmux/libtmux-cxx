@@ -27,13 +27,13 @@ Say which claim holds, and claim the weaker one when that is what was tested:
 
 ## README
 
-The title is **libtmux for C++**, and the alpha notice is a plain CommonMark
-blockquote:
+The title is **libtmux for C++**, and the pre-1.0 notice is a plain
+CommonMark blockquote:
 
 ```markdown
-> **Alpha.** Releases carry an `-alpha` prerelease tag. The API is not
-> settled, and any release may change or remove exported identifiers without a
-> deprecation period. Pin an exact version. Not recommended for production.
+> **Pre-1.0.** The API is not settled, and any release may change or remove
+> exported identifiers without a deprecation period. Pin an exact version. Not
+> recommended for production.
 ```
 
 The root `README.md` and each package README follow one scannable shape:
@@ -310,7 +310,7 @@ carries no `SOVERSION`: describe ABI breaks by their effect on `v1_cxx20` and
 
 Name toolchains, releases, and platforms explicitly (`clang 17+`, `tmux 3.3a`,
 `CMake 3.25`; tmux versus psmux; Linux versus macOS or the Windows preview).
-While the project is alpha, none of these compatibility classes are promised.
+While the project is pre-1.0, none of these compatibility classes are promised.
 
 ## Terminology and capitalization
 
