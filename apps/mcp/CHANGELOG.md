@@ -18,6 +18,12 @@ was recorded as it landed.
 
 ## Unreleased
 
+- `run_shell_command` now gives a blank pane still reporting `tmux` up to
+  500 ms for its POSIX shell to start, capped by `timeoutMs`. Startup
+  cancellation and exhaustion send no input; persistent nested tmux and other
+  unsupported foreground programs remain refused. `timeoutMs` retains its
+  completion-after-dispatch meaning. (#190)
+
 ## 0.1.0 (2026-11-01)
 
 ### Breaking

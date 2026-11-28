@@ -166,7 +166,7 @@ struct ExecutorOptions {
 ///
 /// **Everything else tmux keeps.** Paste buffers: `buffers()` lists them,
 /// `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one
-/// to and from a file the tmux server reads or writes. Key bindings:
+/// to and from files. Key bindings:
 /// `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux
 /// understands, `expand()` expands a format against the server alone,
 /// `source_file()` runs a configuration file and `check_file()` reports what
@@ -344,6 +344,11 @@ public:
   /// it the command reports `truncated` rather than returning a prefix that
   /// reads like a complete answer. Unset uses the package default, which is
   /// ample for every listing and can be too small for a long scrollback.
+  ///
+  /// The version probe, control writer and command share the caller's time
+  /// budget. If the budget expires before dispatch, the call reports
+  /// `timeout` and `delivery == not_started`. A custom executor receives
+  /// the remaining time and controls how long its own work takes.
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command,
       std::optional<std::chrono::milliseconds> timeout = {},
@@ -355,8 +360,9 @@ public:
   ///
   /// Admission does not wait for a slot, but the daemon's release is asked
   /// before it. A submission to an endpoint whose daemon has not answered yet
-  /// can block the calling thread on that probe, up to the command's timeout.
-  /// An empty command is a validation error.
+  /// can block the calling thread on that probe. The probe and the command
+  /// share one deadline, read when this is called: the command's timeout is what
+  /// the probe left. An empty command is a validation error.
   [[nodiscard]] expected<CommandOperation, CommandFailure>
   try_submit(CommandRuntime& runtime, CommandRequest command,
              std::optional<std::chrono::milliseconds> timeout = {},
@@ -497,14 +503,27 @@ public:
   /// every other listing here.
   [[nodiscard]] expected<std::vector<Buffer>, CommandFailure> buffers() const;
 
-  /// Read a file into a named buffer, and write one back out.
+  /// Read a file into a named buffer without interpreting its bytes.
   ///
-  /// The file is read and written by the tmux server, so the path is the
-  /// server's to resolve — which matters when it is not on this machine.
-  /// The bytes are not interpreted: a buffer round-tripped through a file
-  /// comes back identical.
+  /// tmux resolves `from`, including format expressions, `~/` and relative
+  /// paths. The transport determines which tmux client or server opens it.
   [[nodiscard]] expected<void, CommandFailure>
   load_buffer(std::string_view name, const std::filesystem::path& from) const;
+
+  /// Save a buffer to a literal path on this process's filesystem.
+  ///
+  /// Relative paths use this process's current directory; `~` is literal.
+  /// The tmux client or custom executor must see the same file, and its
+  /// directory entries must remain stable during the call. POSIX only.
+  ///
+  /// A new file starts with mode `0600`, reduced by the umask. An existing
+  /// regular file keeps its mode and is truncated. Empty paths, `-`, embedded
+  /// NULs, symlinks, non-regular destinations and local open failures return
+  /// `FailureKind::validation` before dispatch.
+  ///
+  /// A completed or undispatched failure removes a file this call created if
+  /// it still names the same inode. After uncertain delivery the file remains
+  /// private because tmux may still write it. Cleanup is best effort.
   [[nodiscard]] expected<void, CommandFailure>
   save_buffer(std::string_view name, const std::filesystem::path& to) const;
 

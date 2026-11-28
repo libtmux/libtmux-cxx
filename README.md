@@ -278,6 +278,11 @@ the program installs, its socket options, and the Windows triplets.
 - It covers every dependency, the C++20 lane's `tl::expected` included: the
   build looks for an installed one first, and says what to install when there is
   none.
+- The upstream `tl::expected` v1.1.0 install is accepted, although that release
+  declares version 1.0.0.
+- The installed package locates a system `tl::expected` for
+  `find_package(libtmux)` consumers, and its pkg-config file names the include
+  directories.
 
 ## Find sessions, windows and panes
 

@@ -26,6 +26,26 @@ was recorded as it landed.
   when the handle is constructed. Rebuild C++20 and C++23 consumers because
   the layout of both types has changed. (#44)
 
+- `CommandReport::argv` masks marked argument bytes and keeps one element per
+  argument. Control and custom executor failure diagnostics also filter exact
+  byte matches of marked portions, as subprocess diagnostics already do.
+  Escaped and partial copies can remain in diagnostic text. Execution uses the
+  original arguments. Behaviour-breaking, source-compatible. (#151)
+
+  Before: `report.argv.back() == "example-secret-value"`
+  After:  `report.argv.back() == "[REDACTED]"`
+
+- A numeric field in a query takes an integer that is not a `bool` or a
+  character type and that `long long` can hold (`std::uint8_t` and `unsigned
+  int` qualify, `char` and `unsigned long long` do not), and a flag takes a
+  `bool`. `pane::width > 80.9`, `pane::width == 'x'`, `pane::width == ULLONG_MAX`
+  and `pane::active == "false"` no longer compile; each used to compile as a
+  different comparison. On LP64 `std::size_t`, `unsigned long` and
+  `std::uint64_t` are as wide as `long long` and are refused too. Source-breaking. (#146)
+
+  Before: `pane::width == pane_count` with a `std::size_t`
+  After:  `pane::width == static_cast<long long>(pane_count)`
+
 - A `;` argument is data. `Pane::send_text(";")`, `Session::set_option` and
   every other call that passes caller text now deliver an argument that is
   exactly `;`, or ends in one, to tmux as text, on the subprocess and control
@@ -40,6 +60,15 @@ was recorded as it landed.
   Before: `server.run({"list-buffers", ";", "delete-buffer", "-b", "x"})`
   After:  `server.run_batch(batch)` with the two commands added to a
   `CommandBatch`
+
+- `Server::save_buffer` now resolves a literal path on this process's
+  filesystem. The tmux client or custom executor must see the same file.
+  Local open failures and non-regular destinations fail before dispatch;
+  `-` is refused. Behaviour-breaking; source- and ABI-compatible. (#174)
+
+  Before: `server.save_buffer("copy", "~/copy.txt")`
+  After: `server.save_buffer("copy", home / "copy.txt")`, with `home` expanded
+  by the caller as an absolute `std::filesystem::path`.
 
 ### Ownership
 
@@ -58,7 +87,16 @@ was recorded as it landed.
 - `ScopedTmuxServer` keeps its private directory when teardown cannot observe
   the owned daemon's exit. (#44)
 
+
 ### Server
+
+- `Server::save_buffer` creates a new POSIX file with mode `0600`, reduced
+  by the umask. An existing file keeps its mode. A completed failed save
+  removes only a file this call created at that path; after uncertain
+  delivery the private file stays in place for tmux to finish writing. (#174)
+
+- `Server::panes()` now preserves newlines in pane directory paths over
+  subprocess and control transports. (#85)
 
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
   handle reaches provides a feature. `ServerFeature::control_mode` is `false`
@@ -68,7 +106,24 @@ was recorded as it landed.
   so it still answers `true` for control mode on an older tmux. Source- and
   ABI-compatible. (#169)
 
+- One timeout is one deadline. `Server::run` and `Server::try_submit` pay the
+  version probe and the command out of the same budget, so a 200 ms call no
+  longer takes up to 300 ms on a handle whose daemon has not answered yet. A
+  probe that uses the budget fails the call as `timeout` with
+  `delivery == not_started`, and a custom executor receives what is left. (#146)
+
+### Control mode
+
+- `parse(Notification)` now reads IDs from each notification's grammar.
+  Names such as `@42` stay in `text`, and `client_session_changed` fills
+  `session` after the client name. Unknown kinds retain their argument
+  body in `text` and leave identity fields empty. (#86)
+
 ### Build
+
+- Future GitHub releases publish after the Linux and Windows vcpkg registry
+  checks pass. Their notes include the tagged changes for the library, MCP
+  server and workspace CLI. (#95)
 
 - The support scripts moved from `tools/` and `apps/*/tools/` to `scripts/` as
   typed Python with a README and tests each, and CI runs `ruff format`,
@@ -84,6 +139,14 @@ was recorded as it landed.
 - CI installs packages and builds tmux with the shared `apt-get` and
   `build-tmux` actions of `libtmux/.github`, and the Windows psmux runner and
   MCP smoke test are Python (`scripts/psmux/`) in place of PowerShell.
+
+- The C++20 build links a `tl::expected` the system provides, and the installed
+  package finds it again, so a `find_package(libtmux)` consumer can include
+  `<tl/expected.hpp>`. It accepts the upstream v1.1.0 install, which declares
+  version 1.0.0, by checking for the `and_then` and `transform` members rather
+  than the version number, and it no longer fails to configure when the package
+  lists several include directories. The installed pkg-config file names each of
+  that package's include directories. (#146)
 
 ## 0.1.0 (2026-11-01)
 

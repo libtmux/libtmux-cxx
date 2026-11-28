@@ -6,17 +6,26 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include "acquire.hpp"
 #include "backend.hpp"
+#include "deadline.hpp"
 #include "environment.hpp"
 #include "path.hpp"
 #include "psmux.hpp"
@@ -284,6 +293,9 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
+    // One deadline for the call: the version probe is paid out of it and the
+    // command gets what is left.
+    const auto deadline = detail::Deadline::within(timeout);
     if (options_.implementation != ServerImplementation::psmux) {
       if (command.empty()) {
         return report_failure(
@@ -301,8 +313,12 @@ public:
                                                "dispatched by name"));
       }
       if (!diagnostic) {
-        if (auto checked = check_version(timeout); !checked.has_value()) {
+        if (auto checked = check_version(deadline.remaining()); !checked.has_value()) {
           return report_failure(command, std::move(checked.error()));
+        }
+        if (deadline.expired()) {
+          return report_failure(command,
+                                detail::Deadline::exhausted("the version check"));
         }
         // The executor reaches a daemon the library did not launch, and a
         // literal command meets the same gates there as on a launched one.
@@ -343,7 +359,7 @@ public:
       sent = &fenced;
     }
     const auto started = std::chrono::steady_clock::now();
-    auto answer = executor_->run(*sent, timeout, output_limit);
+    auto answer = executor_->run(*sent, deadline.remaining(), output_limit);
     if (!answer.has_value() && !fenced_token.empty() &&
         answer.error().diagnostic.find("unknown command: " + fence_marker_) !=
             std::string::npos) {
@@ -354,10 +370,14 @@ public:
       }
       return report_failure(command, support::versions::replaced_daemon());
     }
+    // The executor wrote this text and may have quoted an argument back.
+    if (!answer.has_value()) {
+      answer = unexpected(redact(std::move(answer.error()), command));
+    }
     const auto elapsed = std::chrono::steady_clock::now() - started;
     if (const auto observer = command_observer(); observer.has_value()) {
       const std::string rendered = detail::rendered_command(command);
-      const std::vector<std::string> argv = command.argv();
+      const std::vector<std::string> argv = detail::redacted_argv(command);
       (*observer)(
           CommandReport{.command = rendered,
                         .argv = argv,
@@ -578,10 +598,12 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
+    const auto budget =
+        detail::Deadline::within(timeout.value_or(std::chrono::seconds{30}));
     const auto commands = commands_in(command);
     if (!std::ranges::all_of(
             commands, [](const auto& each) { return answered_in_block(each); })) {
-      return launching_.run(command, timeout, output_limit);
+      return launching_.run(command, budget.remaining(), output_limit);
     }
     ControlRequest request;
     for (const auto& each : commands) {
@@ -590,8 +612,7 @@ public:
     Connection& connection =
         *connections_[next_.fetch_add(1U, std::memory_order_relaxed) %
                       connections_.size()];
-    const auto deadline =
-        std::chrono::steady_clock::now() + timeout.value_or(std::chrono::seconds{30});
+    const auto deadline = budget.time_point();
     const ControlRequestResult result =
         connection.execute(std::move(request), deadline);
     if (result.connection_error.has_value()) {
@@ -599,7 +620,10 @@ public:
       // one. Past that point a mutation may have happened, and running it again
       // could do it twice.
       if (result.connection_error->delivery == DeliveryStatus::not_started) {
-        return launching_.run(command, timeout, output_limit);
+        if (budget.expired()) {
+          return unexpected(detail::Deadline::exhausted("the control writer"));
+        }
+        return launching_.run(command, budget.remaining(), output_limit);
       }
       return unexpected(CommandFailure{
           .kind = std::chrono::steady_clock::now() >= deadline ? FailureKind::timeout
@@ -1235,8 +1259,70 @@ Server::save_buffer(std::string_view name, const std::filesystem::path& to) cons
   if (refuses(ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
-  return applied(run({"save-buffer", "-b", std::string{name}, "--",
-                      libtmux_path::command_string(to)}));
+#if defined(_WIN32)
+  static_cast<void>(to);
+  return unexpected(unsupported_psmux_state("buffer files"));
+#else
+  const auto refuse = [](std::string diagnostic) {
+    return unexpected(CommandFailure{.kind = FailureKind::validation,
+                                     .delivery = DeliveryStatus::not_started,
+                                     .exit_code = 0,
+                                     .diagnostic = std::move(diagnostic)});
+  };
+  const auto spelling = libtmux_path::command_string(to);
+  if (spelling.empty() || spelling == "-" || spelling.find('\0') != std::string::npos) {
+    return refuse("a buffer destination needs a local file path");
+  }
+  std::error_code error;
+  const auto destination = std::filesystem::absolute(to, error);
+  if (error) {
+    return refuse("could not resolve the buffer destination: " + error.message());
+  }
+  struct OpenFile final {
+    int descriptor;
+    ~OpenFile() {
+      if (descriptor >= 0) {
+        ::close(descriptor);
+      }
+    }
+  };
+  OpenFile file{
+      ::open(destination.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600)};
+  const bool created = file.descriptor >= 0;
+  if (file.descriptor < 0 && errno == EEXIST) {
+    file.descriptor =
+        ::open(destination.c_str(), O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+  }
+  if (file.descriptor < 0) {
+    return refuse("could not open the buffer destination: " +
+                  std::error_code{errno, std::generic_category()}.message());
+  }
+  const auto discard_created = [&] {
+    struct stat held {};
+    struct stat present {};
+    if (created && ::fstat(file.descriptor, &held) == 0 &&
+        ::lstat(destination.c_str(), &present) == 0 && held.st_dev == present.st_dev &&
+        held.st_ino == present.st_ino) {
+      ::unlink(destination.c_str());
+    }
+  };
+  struct stat metadata {};
+  if (::fstat(file.descriptor, &metadata) != 0) {
+    const auto reason = std::error_code{errno, std::generic_category()}.message();
+    discard_created();
+    return refuse("could not inspect the buffer destination: " + reason);
+  }
+  if (!S_ISREG(metadata.st_mode)) {
+    return refuse("the buffer destination is not a regular file");
+  }
+  const auto saved = applied(run({"save-buffer", "-b", std::string{name}, "--",
+                                  escape_literal(destination.string())}));
+  if (!saved.has_value() && (saved.error().delivery == DeliveryStatus::not_started ||
+                             saved.error().delivery == DeliveryStatus::replied)) {
+    discard_created();
+  }
+  return saved;
+#endif
 }
 
 namespace {

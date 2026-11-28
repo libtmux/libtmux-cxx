@@ -121,13 +121,14 @@ struct CommandFailure {
 
 class CommandBatch;
 
-/// Whether an argument may appear in a diagnostic, a log, or an error message.
+/// Whether an argument has bytes marked for redaction in reports and diagnostics.
 enum class ArgumentSensitivity : std::uint8_t { public_value, secret };
 
-/// One argument, carrying whether any part of it is a secret.
+/// One command argument and the byte sequences marked for redaction.
 ///
-/// Implicitly constructible from the string types so building a command reads
-/// as a list of words; marking a part secret is the deliberate act.
+/// Implicitly constructible from the string types. Marking a value affects
+/// reporting. Execution uses the original argument, which can appear in
+/// process arguments, tmux state, and command output.
 class CommandArgument {
 public:
   CommandArgument(const char* value) : value_{value} {}
@@ -142,8 +143,8 @@ public:
     return argument;
   }
 
-  /// Keep a composite argument intact on the wire while treating one byte
-  /// range inside it as sensitive. An invalid range hides the whole argument.
+  /// Mark a byte range for redaction. An invalid range marks the whole
+  /// argument.
   [[nodiscard]] static CommandArgument
   sensitive_range(std::string value, std::size_t offset, std::size_t size) {
     CommandArgument argument{std::move(value)};
@@ -232,20 +233,18 @@ private:
 
 /// Told about every command, as it finishes.
 ///
-/// There is otherwise no way to see what this library ran: a caller debugging a
-/// tmux interaction has only the failures, and nothing at all when things
-/// succeed. The command is rendered as tmux received it, with any argument
-/// marked sensitive replaced.
+/// The library masks marked argument bytes in the command description and
+/// argument list. It also filters exact byte matches from failure diagnostics.
+/// Escaped, truncated, or otherwise transformed copies can remain.
 ///
 /// Synchronous calls invoke it on their caller's thread. Asynchronous calls
 /// invoke it only on the thread calling `CommandRuntime::dispatch_ready`.
 /// No internal lock is held; a shared observer must synchronise itself.
 struct CommandReport {
-  /// As tmux received it, with any argument marked sensitive replaced. For a
-  /// human reading a log.
+  /// A human-readable command description with marked argument bytes masked.
   std::string_view command;
-  /// The same command unrendered, for a caller building structured telemetry
-  /// rather than a line of text. Empty when the report has no argv to give.
+  /// One element per argument, with marked bytes replaced by `[REDACTED]`.
+  /// Empty when the report has no argv to give.
   std::span<const std::string> argv;
   /// Nothing when the command succeeded.
   const CommandFailure* failure;
@@ -309,7 +308,8 @@ struct ExecutionPolicy {
 /// preparing an attach argv — is either psmux's problem or the library's, and
 /// freezing it here would make a private arrangement permanent. What a
 /// transport owes is an answer to one command; the library supplies the rest
-/// and asks this for the tmux version too, by running `-V` through it.
+/// and probes the daemon with `run-shell -C` unless `ExecutorOptions::version`
+/// supplies its version.
 ///
 /// `run` is const and may be called from any thread, because a `Server` is
 /// copyable across threads and shares one executor. An implementation that
@@ -317,7 +317,10 @@ struct ExecutionPolicy {
 ///
 /// Returning the command's standard output is the whole contract: a listing
 /// answers its rows, a mutation answers whatever tmux printed, and a failure
-/// answers `CommandFailure` rather than throwing.
+/// answers `CommandFailure` rather than throwing. An executor receives the
+/// original arguments and is responsible for what it includes in its
+/// diagnostics and logs. libtmux filters only exact byte matches of marked
+/// portions from returned failure diagnostics.
 ///
 /// A batch arrives here too, as one request whose argv carries `;` between the
 /// grouped commands — there is no second method to implement, but the

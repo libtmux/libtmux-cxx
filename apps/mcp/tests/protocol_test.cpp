@@ -617,6 +617,63 @@ protected:
     }
   }
 
+  [[nodiscard]] std::optional<libtmux::Pane>
+  held_shell_start(const libtmux::Server& server, bool banner = false) const {
+    const auto shell = executable_on_path("sh");
+    const auto tmux = executable_on_path("tmux");
+    EXPECT_TRUE(shell.has_value());
+    EXPECT_TRUE(tmux.has_value());
+    if (!shell.has_value() || !tmux.has_value()) {
+      return {};
+    }
+    const auto launcher = socket().parent_path() / "tmux";
+    std::error_code error;
+    std::filesystem::create_symlink(*shell, launcher, error);
+    EXPECT_FALSE(error) << error.message();
+    if (error) {
+      return {};
+    }
+    const std::string wait = shell_quote(tmux->string()) + " -N -S " +
+                             shell_quote(socket().string()) + " wait-for ";
+    const auto created = server.run(
+        {"new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "mcp:", launcher.string(),
+         "-c",
+         std::string{banner ? "printf 'startup banner\\n'; " : ""} + wait +
+             "-S shell-starting; " + wait + "shell-start; exec env PS1='' ENV='' " +
+             shell_quote(shell->string())});
+    EXPECT_TRUE(created.has_value());
+    if (!created.has_value()) {
+      return {};
+    }
+    const auto started = server.wait_for("shell-starting", std::chrono::seconds{2});
+    EXPECT_TRUE(started.has_value());
+    if (!started.has_value()) {
+      return {};
+    }
+    const auto pane = server.pane(created->substr(0U, created->find('\n')));
+    EXPECT_TRUE(pane.has_value());
+    return pane.has_value() ? std::optional{*pane} : std::nullopt;
+  }
+
+  [[nodiscard]] std::thread
+  start_shell_after_preflight(const libtmux::Server& server,
+                              std::chrono::milliseconds delay) const {
+    EXPECT_TRUE(
+        server
+            .run({"set-hook", "-g", "after-list-clients", "wait-for -S shell-observed"})
+            .has_value());
+    return std::thread{[&server, delay] {
+      const auto observed = server.wait_for("shell-observed", std::chrono::seconds{2});
+      EXPECT_TRUE(observed.has_value()) << observed.error().diagnostic;
+      if (!observed.has_value()) {
+        return;
+      }
+      std::this_thread::sleep_for(delay);
+      const auto released = server.signal("shell-start");
+      EXPECT_TRUE(released.has_value()) << released.error().diagnostic;
+    }};
+  }
+
   void send_shell_and_wait(const libtmux::Server& server, const libtmux::Pane& pane,
                            const std::filesystem::path& tmux_executable,
                            std::string command) const {
@@ -1204,6 +1261,243 @@ TEST_F(McpProtocol, ValidatesEveryNamedKeyBeforeSending) {
   EXPECT_FALSE((*sent)["result"]["isError"].get<bool>());
   EXPECT_FALSE(invalid->contains("error"));
   EXPECT_TRUE((*invalid)["result"]["isError"].get<bool>());
+}
+
+TEST_F(McpProtocol, RunShellCommandWaitsForAJustCreatedShell) {
+  LIBTMUX_REQUIRES_TMUX(3, 4, "staging a private paste buffer");
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server);
+  ASSERT_TRUE(pane.has_value());
+  const auto current = pane->expand("#{pane_current_command}");
+  ASSERT_TRUE(current.has_value()) << current.error().diagnostic;
+  ASSERT_EQ(*current, "tmux");
+  ASSERT_EQ(captured(*pane).find_first_not_of(" \r\n"), std::string::npos);
+  // The first preflight snapshots tmux; only then may the child exec its shell.
+  ASSERT_TRUE(
+      server.run({"set-hook", "-g", "after-list-clients", "wait-for -S shell-start"})
+          .has_value());
+  const json reply = invoke("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf fresh-shell; exit 23"},
+                             {"timeoutMs", 2000}},
+                            1);
+  ASSERT_TRUE(reply.contains("result")) << reply.dump();
+  ASSERT_FALSE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(reply["result"]["structuredContent"]["exit_code"], 23);
+  EXPECT_EQ(reply["result"]["structuredContent"]["text"], "fresh-shell");
+}
+
+TEST_F(McpProtocol, RunShellCommandBoundsStartupWithoutSendingInput) {
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server);
+  ASSERT_TRUE(pane.has_value());
+  const std::string before = captured(*pane);
+  // Release after the request's budget, within the maximum startup grace.
+  auto release = start_shell_after_preflight(server, std::chrono::milliseconds{150});
+  const json reply = invoke("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf forbidden-startup-input"},
+                             {"timeoutMs", 40}},
+                            1);
+  release.join();
+  ASSERT_TRUE(reply.contains("result")) << reply.dump();
+  EXPECT_TRUE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(captured(*pane), before);
+  const auto shell = executable_on_path("sh");
+  ASSERT_TRUE(shell.has_value());
+  const auto ready =
+      wait_for_pane_value(*pane, "#{pane_current_command}", shell->filename().string());
+  ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
+  const json after =
+      invoke("send_keys", {{"paneId", pane->id().value()}, {"keys", "Space"}}, 2);
+  EXPECT_FALSE(after["result"]["isError"].get<bool>()) << after.dump();
+}
+
+TEST_F(McpProtocol, RunShellCommandCapsTheStartupGrace) {
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server);
+  ASSERT_TRUE(pane.has_value());
+  const std::string before = captured(*pane);
+  // Release after the startup cap, within the request's larger budget.
+  auto release = start_shell_after_preflight(server, std::chrono::milliseconds{700});
+  const json reply = invoke("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf forbidden-late-startup-input"},
+                             {"timeoutMs", 2000}},
+                            1);
+  release.join();
+  ASSERT_TRUE(reply.contains("result")) << reply.dump();
+  EXPECT_TRUE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(captured(*pane), before);
+}
+
+TEST_F(McpProtocol, RunShellCommandWaitsWhenTmuxResolvesToARenamedBinary) {
+  LIBTMUX_REQUIRES_TMUX(3, 4, "staging a private paste buffer");
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server);
+  ASSERT_TRUE(pane.has_value());
+  const auto tmux = executable_on_path("tmux");
+  ASSERT_TRUE(tmux.has_value());
+  const auto renamed = socket().parent_path() / "tmux-custom";
+  const auto directory = socket().parent_path() / "bin";
+  std::error_code error;
+  std::filesystem::copy_file(*tmux, renamed, error);
+  ASSERT_FALSE(error) << error.message();
+  std::filesystem::create_directory(directory, error);
+  ASSERT_FALSE(error) << error.message();
+  std::filesystem::create_symlink(renamed, directory / "tmux", error);
+  ASSERT_FALSE(error) << error.message();
+  auto environment = libtmux::test::current_environment();
+  const char* const search_path = std::getenv("PATH");
+  ASSERT_NE(search_path, nullptr);
+  libtmux::test::set_environment(environment, "PATH",
+                                 directory.string() + ":" + search_path);
+  ASSERT_TRUE(
+      server.run({"set-hook", "-g", "after-list-clients", "wait-for -S shell-start"})
+          .has_value());
+  const auto messages =
+      converse_steps(socket(),
+                     {{.text = encode_requests(
+                           {initialize_request(), initialized_notification(),
+                            call("run_shell_command",
+                                 {{"paneId", pane->id().value()},
+                                  {"command", "printf renamed-tmux-shell; exit 23"},
+                                  {"timeoutMs", 2000}},
+                                 1)}),
+                       .until = replied({1})}},
+                     std::move(environment));
+  const json reply = require_response(messages, 1);
+  ASSERT_FALSE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(reply["result"]["structuredContent"]["exit_code"], 23);
+  EXPECT_EQ(reply["result"]["structuredContent"]["text"], "renamed-tmux-shell");
+}
+
+TEST_F(McpProtocol, RunShellCommandCancelsBeforeAStartingShellReceivesInput) {
+  LIBTMUX_REQUIRES_TMUX(3, 4, "staging a private paste buffer");
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server);
+  ASSERT_TRUE(pane.has_value());
+  ASSERT_TRUE(
+      server.run({"set-hook", "-g", "after-list-clients", "wait-for -S shell-observed"})
+          .has_value());
+  const std::string start =
+      encode_requests({initialize_request(), initialized_notification(),
+                       call("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf forbidden-cancelled-input"},
+                             {"timeoutMs", 5000}},
+                            1)});
+  const std::string cancel =
+      encode_requests({json{{"jsonrpc", "2.0"},
+                            {"method", "notifications/cancelled"},
+                            {"params", {{"requestId", 1}}}},
+                       call("list_sessions", json::object(), 2)});
+  const std::string after = encode_requests({call("run_shell_command",
+                                                  {{"paneId", pane->id().value()},
+                                                   {"command", "printf after-cancel"},
+                                                   {"timeoutMs", 2000}},
+                                                  3)});
+  const auto messages = converse_steps(
+      socket(),
+      {{.text = start, .barrier_after_write = signalled(server, "shell-observed")},
+       {.text = cancel,
+        .barrier_after_write = [&]() -> libtmux::expected<void, std::string> {
+          const auto released = server.signal("shell-start");
+          if (!released.has_value()) {
+            return libtmux::unexpected(released.error().diagnostic);
+          }
+          const auto shell = executable_on_path("sh");
+          if (!shell.has_value()) {
+            return libtmux::unexpected(std::string{"sh is unavailable"});
+          }
+          const auto ready = wait_for_pane_value(*pane, "#{pane_current_command}",
+                                                 shell->filename().string());
+          return ready.has_value() ? libtmux::expected<void, std::string>{}
+                                   : libtmux::unexpected(ready.error().diagnostic);
+        },
+        .until = replied({2})},
+       {.text = after, .until = replied({3})}});
+  const json* cancelled_reply = response(messages, 1);
+  EXPECT_EQ(cancelled_reply, nullptr)
+      << (cancelled_reply == nullptr ? "" : cancelled_reply->dump());
+  const json reply = require_response(messages, 3);
+  ASSERT_FALSE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(reply["result"]["structuredContent"]["text"], "after-cancel");
+  libtmux::CaptureOptions options;
+  options.whole_history = true;
+  options.join_wrapped = true;
+  const auto history = pane->capture(options);
+  ASSERT_TRUE(history.has_value()) << history.error().diagnostic;
+  EXPECT_EQ(history->find("forbidden-cancelled-input"), std::string::npos);
+}
+
+TEST_F(McpProtocol, RunShellCommandRefusesANonblankStartingPane) {
+  const libtmux::Server server = connect_server();
+  const auto pane = held_shell_start(server, true);
+  ASSERT_TRUE(pane.has_value());
+  const auto visible = shows(*pane, "startup banner")();
+  ASSERT_TRUE(visible.has_value()) << visible.error();
+  const std::string before = captured(*pane);
+  ASSERT_NE(before.find("startup banner"), std::string::npos);
+  auto release = start_shell_after_preflight(server, std::chrono::milliseconds{150});
+  const json reply = invoke("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf forbidden-banner-input"},
+                             {"timeoutMs", 2000}},
+                            1);
+  release.join();
+  ASSERT_TRUE(reply.contains("result")) << reply.dump();
+  EXPECT_TRUE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(captured(*pane), before);
+}
+
+TEST_F(McpProtocol, RunShellCommandRefusesProgramsAfterTheStartupGrace) {
+  const libtmux::Server server = connect_server();
+  const auto tmux = executable_on_path("tmux");
+  ASSERT_TRUE(tmux.has_value());
+  auto nested = ScopedTmuxServer::start(ScopedTmuxServerOptions{
+      .session_name = "nested",
+      .socket_namespace = SocketNamespace::consumer("mcpnest")});
+  ASSERT_TRUE(nested.has_value()) << nested.error();
+  auto nested_server = libtmux::Server::at_socket_path(nested->socket_path().string());
+  ASSERT_TRUE(nested_server.has_value()) << nested_server.error().diagnostic;
+  ASSERT_TRUE(nested_server->set_global_option("status", "off").has_value());
+  ASSERT_TRUE(nested_server->run({"respawn-pane", "-k", "-t", "nested", "cat", "-"})
+                  .has_value());
+  const auto created =
+      server.run({"new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "mcp:", "env",
+                  "-u", "TMUX", tmux->string(), "-S", nested->socket_path().string(),
+                  "attach-session", "-t", "nested"});
+  ASSERT_TRUE(created.has_value()) << created.error().diagnostic;
+  const auto pane = server.pane(created->substr(0U, created->find('\n')));
+  ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
+  const auto ready = wait_for_pane_value(*pane, "#{pane_current_command}", "tmux");
+  ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
+  const std::string before = captured(*pane);
+  const json reply = invoke("run_shell_command",
+                            {{"paneId", pane->id().value()},
+                             {"command", "printf forbidden-nested-input"},
+                             {"timeoutMs", 2000}},
+                            1);
+  ASSERT_TRUE(reply.contains("result")) << reply.dump();
+  EXPECT_TRUE(reply["result"]["isError"].get<bool>()) << reply.dump();
+  EXPECT_EQ(captured(*pane), before);
+  const auto cat = server.run(
+      {"new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "mcp:", "cat", "-"});
+  ASSERT_TRUE(cat.has_value()) << cat.error().diagnostic;
+  const auto cat_pane = server.pane(cat->substr(0U, cat->find('\n')));
+  ASSERT_TRUE(cat_pane.has_value()) << cat_pane.error().diagnostic;
+  const auto cat_ready =
+      wait_for_pane_value(*cat_pane, "#{pane_current_command}", "cat");
+  ASSERT_TRUE(cat_ready.has_value()) << cat_ready.error().diagnostic;
+  const std::string cat_before = captured(*cat_pane);
+  const json refused = invoke("run_shell_command",
+                              {{"paneId", cat_pane->id().value()},
+                               {"command", "printf forbidden-program-input"},
+                               {"timeoutMs", 2000}},
+                              2);
+  EXPECT_TRUE(refused["result"]["isError"].get<bool>()) << refused.dump();
+  EXPECT_EQ(captured(*cat_pane), cat_before);
 }
 
 TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {

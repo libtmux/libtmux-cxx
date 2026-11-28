@@ -97,9 +97,9 @@ locally — same contents, different gzip. So the order is fixed:
 5. The port's `version-semver` and `SHA512` are updated, a previous
    `port-version` is reset, the audited Windows policy is enabled explicitly,
    and `x-add-version` records the new git-tree.
-6. Linux resolves the exact local and pushed registry baseline; a fresh
-   Windows consumer then resolves that pushed baseline before the draft
-   release is created.
+6. Linux resolves the local and pushed registry baseline. A fresh Windows
+   consumer resolves the pushed baseline. Once both jobs pass, the workflow
+   publishes the GitHub release with each package's changes for that tag.
 
 Step 5 therefore lands on a commit *after* the tag it describes. That is
 expected, and it is why a consumer's baseline is not the release tag's commit:

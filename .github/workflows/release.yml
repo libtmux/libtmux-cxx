@@ -62,11 +62,8 @@ jobs:
       - name: The tag and VERSION agree
         run: uv run scripts/release/release_steps.py tag-version
 
-      # The MCP server is the one program published compiled, and its users read
-      # its changelog rather than the library's. This stops a release whose
-      # program lost its changelog, then names the file for the release page.
-      - name: Every package has its changelog
-        run: uv run scripts/docs/check_changelogs.py
+      - name: Every package has notes for this tag
+        run: uv run scripts/docs/check_changelogs.py --release-notes "$GITHUB_REF_NAME" > /dev/null
 
       - name: Name the server's changelog for the release
         run: cp apps/mcp/CHANGELOG.md "CHANGELOG-libtmux-mcp-server-${GITHUB_REF_NAME#v}.md"
@@ -327,17 +324,12 @@ jobs:
         with:
           subject-path: artifacts/*
 
-      - name: Publish
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          files: artifacts/*
-          draft: true
-          # A semantic version carries its prerelease tag after a hyphen, and
-          # nothing else in a `v*` tag has one — so the tag itself decides,
-          # rather than someone remembering to tick a box.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
-          body: |
+      - name: Collect the changes for this tag
+        run: uv run scripts/docs/check_changelogs.py --release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Add installation instructions and checksums
+        env:
+          INSTALLATION: |
             ## Installing
 
             A C++ library is published as source: there is no ABI shared
@@ -399,6 +391,18 @@ jobs:
             ```
             ${{ needs.source.outputs.port_sha512 }}
             ```
+        run: printf '\n%s\n' "$INSTALLATION" >> "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          files: artifacts/*
+          draft: false
+          # A semantic version carries its prerelease tag after a hyphen, and
+          # nothing else in a `v*` tag has one — so the tag itself decides,
+          # rather than someone remembering to tick a box.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: ${{ runner.temp }}/release-notes.md
 
   registry:
     # The port fetches its source archive by hash, and that hash cannot exist

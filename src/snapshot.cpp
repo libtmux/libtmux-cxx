@@ -133,37 +133,39 @@ std::size_t Snapshot::index_of(std::string_view field) const noexcept {
   return fields_.size();
 }
 
-// Parse every line, keeping no partial rows when any line does not match the
-// requested field count.
-//
-// Splitting comes before decoding, and has to: an escaped separator decodes
-// into a real one, so a buffer decoded first would split at delimiters that
-// were never delimiters. Decoding then happens in place, over the bytes each
-// value already occupies, so the rows stay views into this snapshot's storage
-// and a listing still costs one allocation.
+// Field terminators frame records; a newline inside a value is data.
+// Decode after framing so escaped separators cannot become delimiters.
 bool Snapshot::parse() {
   rows_.clear();
+  if (fields_.empty()) {
+    return output_.empty();
+  }
   std::vector<std::string_view> values;
+  values.reserve(fields_.size());
   std::size_t position = 0;
   while (position < output_.size()) {
-    const std::size_t end = output_.find('\n', position);
-    const std::string_view line = std::string_view{output_}.substr(
-        position, end == std::string::npos ? std::string::npos : end - position);
-    if (!line.empty()) {
-      if (!split_row(line, fields_.size(), values)) {
+    values.clear();
+    for (std::size_t field = 0; field < fields_.size(); ++field) {
+      const std::size_t end = output_.find(kFormatSeparator, position);
+      if (end == std::string::npos) {
         rows_.clear();
         return false;
       }
-      for (std::string_view& value : values) {
-        char* const begin = output_.data() + (value.data() - output_.data());
-        value = std::string_view{begin, decode_value(begin, value.size())};
-      }
-      rows_.push_back(values);
+      values.push_back(std::string_view{output_}.substr(position, end - position));
+      position = end + kFormatSeparator.size();
     }
-    if (end == std::string::npos) {
-      break;
+    if (position < output_.size() && output_[position] != '\n') {
+      rows_.clear();
+      return false;
     }
-    position = end + 1;
+    for (std::string_view& value : values) {
+      char* const begin = output_.data() + (value.data() - output_.data());
+      value = std::string_view{begin, decode_value(begin, value.size())};
+    }
+    rows_.push_back(values);
+    if (position < output_.size()) {
+      ++position;
+    }
   }
   return true;
 }

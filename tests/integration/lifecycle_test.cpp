@@ -21,6 +21,8 @@
 #include <thread>
 #include <unistd.h>
 
+#include "support/standin.hpp"
+
 namespace {
 using namespace std::chrono_literals;
 using libtmux::Server;
@@ -285,6 +287,23 @@ TEST_F(Lifecycle, CLocaleAndPunctuationDoNotBreakCreationReceipts) {
       owned->get(), {.name = "space $;#'\" name", .shell_command = "sleep 30"});
   ASSERT_TRUE(window) << window.error().primary.diagnostic;
   EXPECT_EQ((*window)->name(), "space $;#'\" name");
+}
+
+TEST_F(Lifecycle, ReceiptedCreationSharesTheVersionProbeDeadline) {
+  const auto tmux = libtmux::test::counted_tmux(fixture->tmux_tmpdir(), 400ms);
+  auto configured = policy();
+  configured.tmux_binary = tmux.proxy;
+  const auto selected = Server::at_socket_path(fixture->socket_path(), {}, configured);
+  ASSERT_TRUE(selected) << selected.error().diagnostic;
+
+  const auto owned =
+      libtmux::own_session(*selected, {.name = "after-budget"}, {.timeout = 600ms});
+  ASSERT_FALSE(owned);
+  EXPECT_EQ(owned.error().primary.kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(owned.error().primary.delivery, libtmux::DeliveryStatus::indeterminate);
+  EXPECT_FALSE(owned.error().receipt);
+  EXPECT_EQ(tmux.launches(), 1);
+  EXPECT_FALSE(server->session("after-budget"));
 }
 
 TEST_F(Lifecycle, ReceiptCommandsKeepLiteralSemicolonNames) {
