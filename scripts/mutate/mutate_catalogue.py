@@ -863,21 +863,12 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="subscription-changed-typed-ids",
         path="src/control.cpp",
-        find="  if (parsed.kind == NotificationKind::subscription_changed) {\n"
-        "    constexpr std::size_t argument_count = 6U;\n"
-        "    const auto fields = leading_fields(line, argument_count);\n"
-        "    if (fields.size() < argument_count) {\n"
-        "      return parsed;\n"
-        "    }\n"
-        "    place_argument(parsed, fields[2]);\n"
-        "    place_argument(parsed, fields[3]);\n"
-        "    place_argument(parsed, fields[5]);\n",
-        replace="  if (parsed.kind == NotificationKind::subscription_changed) {\n"
-        "    constexpr std::size_t argument_count = 6U;\n"
-        "    const auto fields = leading_fields(line, argument_count);\n"
-        "    if (fields.size() < argument_count) {\n"
-        "      return parsed;\n"
-        "    }\n",
+        find=(
+            "    parsed.session = identity(fields[2], '$');\n"
+            "    parsed.window = identity(fields[3], '@');\n"
+            "    parsed.pane = identity(fields[5], '%');\n"
+        ),
+        replace="",
         target="libtmux_control_parser_test",
         test_regex=(
             r"^libtmux[.]control[.]parser[.]NotificationParse[.]"
