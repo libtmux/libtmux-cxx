@@ -65,6 +65,131 @@ CATALOGUE: t.Final = (
         "is refused",
     ),
     Mutation(
+        mutation_id="buffer-new-file-mode",
+        path="src/server.cpp",
+        find="O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600",
+        replace="O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644",
+        target="libtmux_buffer_test",
+        test_regex=(
+            r"^libtmux[.]buffer[.]Buffers[.]"
+            r"(SavingCreatesOwnerOnlyFilesWithUsualUmask"
+            r"|SavingCreatesThePrivateFileBeforeCallingTheExecutor)$"
+        ),
+        guards="new buffer files are owner-only before tmux starts writing",
+    ),
+    Mutation(
+        mutation_id="buffer-existing-file-mode",
+        path="src/server.cpp",
+        find=(
+            "    file.descriptor =\n"
+            "        ::open(destination.c_str(), "
+            "O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);"
+        ),
+        replace=(
+            "    file.descriptor =\n"
+            "        ::open(destination.c_str(), "
+            "O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);\n"
+            "    if (file.descriptor >= 0) { ::fchmod(file.descriptor, 0600); }"
+        ),
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"SavingPreservesTheExistingFileMode$",
+        guards="saving a buffer preserves an existing regular file mode",
+    ),
+    Mutation(
+        mutation_id="buffer-created-file-cleanup",
+        path="src/server.cpp",
+        find="    if (created && ::fstat(file.descriptor, &held) == 0 &&",
+        replace="    if (static_cast<void>(created); "
+        "::fstat(file.descriptor, &held) == 0 &&",
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"AFailedSaveRemovesOnlyTheFileItCreated$",
+        guards="a failed save keeps a file that the caller already owned",
+    ),
+    Mutation(
+        mutation_id="buffer-definite-failure-cleanup",
+        path="src/server.cpp",
+        find=(
+            "  if (!saved.has_value() && "
+            "(saved.error().delivery == DeliveryStatus::not_started ||\n"
+            "                             "
+            "saved.error().delivery == DeliveryStatus::replied)) {\n"
+            "    discard_created();\n"
+            "  }"
+        ),
+        replace=(
+            "  if (!saved.has_value() && "
+            "(saved.error().delivery == DeliveryStatus::not_started ||\n"
+            "                             "
+            "saved.error().delivery == DeliveryStatus::replied)) {\n"
+            "    static_cast<void>(discard_created);\n"
+            "  }"
+        ),
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"AFailedSaveRemovesOnlyTheFileItCreated$",
+        guards="a completed failed save removes its new private placeholder",
+    ),
+    Mutation(
+        mutation_id="buffer-cleanup-file-identity",
+        path="src/server.cpp",
+        find=(
+            "        ::lstat(destination.c_str(), &present) == 0 && "
+            "held.st_dev == present.st_dev &&\n"
+            "        held.st_ino == present.st_ino) {"
+        ),
+        replace="        ::lstat(destination.c_str(), &present) == 0) {",
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"AFailedSaveKeepsAReplacementAtTheDestination$",
+        guards="failure cleanup preserves a replacement at the destination",
+    ),
+    Mutation(
+        mutation_id="buffer-uncertain-delivery",
+        path="src/server.cpp",
+        find=(
+            "  if (!saved.has_value() && "
+            "(saved.error().delivery == DeliveryStatus::not_started ||\n"
+            "                             "
+            "saved.error().delivery == DeliveryStatus::replied)) {\n"
+            "    discard_created();\n"
+            "  }"
+        ),
+        replace="  if (!saved.has_value()) {\n    discard_created();\n  }",
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"AnUncertainSaveRetainsItsPrivateFile$",
+        guards="a late tmux write cannot recreate an unlinked private destination",
+    ),
+    Mutation(
+        mutation_id="buffer-literal-path",
+        path="src/server.cpp",
+        find="escape_literal(destination.string())",
+        replace="destination.string()",
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]SavingUsesLiteralLocalPaths$",
+        guards="tmux writes the literal local path reserved by the library",
+    ),
+    Mutation(
+        mutation_id="buffer-local-open-failure",
+        path="src/server.cpp",
+        find=(
+            '    return refuse("could not open the buffer destination: " +\n'
+            "                  "
+            "std::error_code{errno, std::generic_category()}.message());"
+        ),
+        replace=(
+            '    return applied(run({"save-buffer", "-b", std::string{name}, '
+            '"--", destination.string()}));'
+        ),
+        target="libtmux_buffer_test",
+        test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
+        r"SavingRejectsUnprotectableLocalPathsBeforeDispatch$",
+        guards="a destination that cannot be protected locally is refused "
+        "before dispatch",
+    ),
+    Mutation(
         mutation_id="control-options-use-server-route",
         path="src/server.cpp",
         find="  options.socket_path = std::move(socket_path);",

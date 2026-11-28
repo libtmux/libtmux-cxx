@@ -56,7 +56,21 @@ was recorded as it landed.
   After:  `server.run_batch(batch)` with the two commands added to a
   `CommandBatch`
 
+- `Server::save_buffer` now resolves a literal path on this process's
+  filesystem. The tmux client or custom executor must see the same file.
+  Local open failures and non-regular destinations fail before dispatch;
+  `-` is refused. Behaviour-breaking; source- and ABI-compatible. (#174)
+
+  Before: `server.save_buffer("copy", "~/copy.txt")`
+  After: `server.save_buffer("copy", home / "copy.txt")`, with `home` expanded
+  by the caller as an absolute `std::filesystem::path`.
+
 ### Server
+
+- `Server::save_buffer` creates a new POSIX file with mode `0600`, reduced
+  by the umask. An existing file keeps its mode. A completed failed save
+  removes only a file this call created at that path; after uncertain
+  delivery the private file stays in place for tmux to finish writing. (#174)
 
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
   handle reaches provides a feature. `ServerFeature::control_mode` is `false`
