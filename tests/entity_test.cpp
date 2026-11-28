@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <ranges>
@@ -877,6 +878,10 @@ TEST(Entity, NumericFieldsCompareAsNumbersNotAsText) {
   // The same comparison as text would have said "10" < "2".
   EXPECT_TRUE((window::index == 10)(windows.back()));
   EXPECT_FALSE((window::index <= 2)(windows.back()));
+  EXPECT_TRUE((window::index == std::uint8_t{10})(windows.back()));
+  EXPECT_TRUE((window::width == 200U)(windows.back()));
+  EXPECT_TRUE((window::active == false)(windows.back()));
+  EXPECT_FALSE((window::active == false)(windows.front()));
 
   // A handle projects as well as compares, and a number projects as a number:
   // ordering on the text tmux rendered would put index 10 ahead of index 2.

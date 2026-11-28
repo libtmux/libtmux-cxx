@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <type_traits>
@@ -117,9 +118,13 @@ static_assert(!ComparesEqual<PaneWidth, char16_t>);
 static_assert(!ComparesEqual<PaneWidth, char32_t>);
 static_assert(!ComparesEqual<PaneWidth, wchar_t>);
 static_assert(!ComparesEqual<PaneWidth, char8_t>);
-static_assert(!ComparesEqual<PaneWidth, unsigned long>);
+static_assert(ComparesEqual<PaneWidth, unsigned long> ==
+              (std::numeric_limits<unsigned long>::digits <=
+               std::numeric_limits<long long>::digits));
 static_assert(!ComparesEqual<PaneWidth, unsigned long long>);
-static_assert(!ComparesEqual<PaneWidth, std::size_t>);
+static_assert(ComparesEqual<PaneWidth, std::size_t> ==
+              (std::numeric_limits<std::size_t>::digits <=
+               std::numeric_limits<long long>::digits));
 static_assert(!ComparesAbove<PaneWidth, double>);
 static_assert(!ComparesEqual<PaneWidth, const char*>);
 
