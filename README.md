@@ -497,8 +497,8 @@ if (!panes.has_value()) {
   std::cerr << std::format("{}\n", panes.error());
   return 1;
 }
-auto addressed =
-    *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().value());
+const auto first_id = panes->at(0).id().value();
+auto addressed = *panes | libtmux::matching(libtmux::pane::id == first_id);
 
 if (const auto one = libtmux::exactly_one(addressed); one.has_value()) {
   std::cout << std::format("exactly one: {}\n", one->get());
@@ -649,7 +649,8 @@ if (!gone.has_value()) {
     std::cout << "this backend cannot provide the operation safely\n";
     break;
   case libtmux::FailureKind::refused:
-    std::cout << std::format("tmux refused it: {}\n", gone.error().diagnostic);
+    std::cout << std::format("tmux refused it: {}\n",
+                             gone.error().diagnostic);
     break;
   case libtmux::FailureKind::timeout:
     std::cout << "tmux did not answer in time\n";
@@ -689,13 +690,15 @@ when the last one answered, and the first failure is what comes out:
 
 ```cpp
 // Given: const libtmux::Server& server; const libtmux::Session& session
-// One failure type covers the whole surface, so calls chain without nesting:
-// each step runs only when the last one answered, and the first failure is
-// what comes out.
+// One failure type covers the whole surface, so calls compose rather than
+// nest: each step runs only when the last one answered, and the first
+// failure is what comes out.
+const auto active_pane = [](const libtmux::Session& found) {
+  return found.active_pane();
+};
+const auto width = [](const libtmux::Pane& active) { return active.width(); };
 const auto columns =
-    server.session(session.name())
-        .and_then([](const libtmux::Session& s) { return s.active_pane(); })
-        .transform([](const libtmux::Pane& p) { return p.width(); });
+    server.session(session.name()).and_then(active_pane).transform(width);
 std::cout << std::format("the active pane is {} columns wide\n",
                          columns.value_or(-1));
 ```
@@ -720,9 +723,10 @@ if (running.has_value()) {
   std::cout << std::format("running {}\n", *running);
 }
 
-// Or run a command and read its output; tmux's answer ends in a newline.
+// Or run a command and read its output.
 const auto answer = server.run({"display-message", "-p", "#{version}"});
 if (answer.has_value()) {
+  // tmux's answer ends in a newline.
   std::cout << std::format("tmux {}", *answer);
 }
 ```
@@ -969,7 +973,8 @@ suite that left a stray directory:
 ```cpp
 // A private tmux for a suite of your own, gone when the scope ends.
 auto fixture = libtmux::test::ScopedTmuxServer::start(
-    {.socket_namespace = libtmux::test::SocketNamespace::consumer("my-suite")});
+    {.socket_namespace =
+         libtmux::test::SocketNamespace::consumer("my-suite")});
 if (!fixture.has_value()) {
   std::cerr << std::format("{}\n", fixture.error());
   return 1;
@@ -1054,7 +1059,8 @@ teardown did, including anything it could not clean up:
   const auto report = std::make_shared<libtmux::test::TeardownReport>();
   {
     auto scoped = libtmux::test::ScopedTmuxServer::start({
-        .socket_namespace = libtmux::test::SocketNamespace::consumer("report"),
+        .socket_namespace =
+            libtmux::test::SocketNamespace::consumer("report"),
         .teardown_report = report,
     });
     if (!scoped.has_value()) {
@@ -1203,15 +1209,15 @@ To check a build, run the native smoke from a Developer PowerShell in a
 Windows-path checkout, with a psmux `tmux.exe` on `PATH`:
 
 ```console
-$ cmake --preset windows-psmux
+PS> cmake --preset windows-psmux
 ```
 
 ```console
-$ cmake --build --preset windows-psmux
+PS> cmake --build --preset windows-psmux
 ```
 
 ```console
-$ ctest --preset windows-psmux --no-tests=error
+PS> ctest --preset windows-psmux --no-tests=error
 ```
 
 ## AI policy

@@ -30,8 +30,9 @@ This file routes; it does not restate. Read the policy that governs the change
 being made:
 
 - Documentation and user-facing prose — `README.md`, `CHANGELOG.md`, release
-  notes, commit messages, CLI and help text, API documentation, and source
-  comments: [`.github/WRITING.md`](.github/WRITING.md)
+  notes, commit messages, CLI and help text, API documentation, source comments,
+  and code examples: [`.github/WRITING.md`](.github/WRITING.md), including its
+  [Examples](.github/WRITING.md#examples) section
 - Support scripts: what may stay, their language, layout and checks:
   [`.github/SCRIPTS.md`](.github/SCRIPTS.md). [`scripts/README.md`](scripts/README.md)
   maps the directories. After changing a script, run `uv run --project scripts

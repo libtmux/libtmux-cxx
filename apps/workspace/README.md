@@ -206,7 +206,8 @@ $ source <(tmux-workspace --generate-completion bash)
 For Zsh, initialise its completion system first:
 
 ```console
-$ autoload -Uz compinit && compinit && source <(tmux-workspace --generate-completion zsh)
+$ autoload -Uz compinit && compinit \
+    && source <(tmux-workspace --generate-completion zsh)
 ```
 
 For Fish:

@@ -18,7 +18,10 @@ $ uv run scripts/docs/api_index.py --include include/libtmux --output docs/api.m
 tmux fixture installed alongside the library:
 
 ```console
-$ uv run scripts/docs/api_index.py --include include/libtmux/testing --output docs/api-testing.md --page testing
+$ uv run scripts/docs/api_index.py \
+    --include include/libtmux/testing \
+    --output docs/api-testing.md \
+    --page testing
 ```
 
 ## The MCP server

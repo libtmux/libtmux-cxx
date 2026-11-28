@@ -22,7 +22,11 @@ native example through the fixture. The runner uses only the Python standard
 library:
 
 ```console
-$ uv run scripts/psmux/psmux_example.py --example build/windows-psmux/examples/windows/Debug/libtmux_example_07_windows_psmux.exe
+PS> & {
+    $dir = "build/windows-psmux/examples/windows/Debug"
+    uv run scripts/psmux/psmux_example.py `
+        --example "$dir/libtmux_example_07_windows_psmux.exe"
+}
 ```
 
 The same fixture can host the MCP server. This invocation passes the generated
@@ -30,7 +34,8 @@ selector explicitly as `--socket-name`; stdin and stdout remain the MCP
 transport, and cleanup runs after the client closes stdin:
 
 ```console
-$ uv run scripts/psmux/psmux_example.py --mcp-server build/windows-psmux/apps/mcp/Debug/libtmux-mcp-server.exe
+PS> uv run scripts/psmux/psmux_example.py `
+    --mcp-server build/windows-psmux/apps/mcp/Debug/libtmux-mcp-server.exe
 ```
 
 An MCP client can use that command directly. Resolve both paths first: MCP

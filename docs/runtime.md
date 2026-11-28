@@ -24,28 +24,30 @@ excerpt continues from the `server` created there:
 // Given: const libtmux::Server& server
 std::size_t observed = 0U;
 auto async_server = libtmux::Server::at_socket_path(
-    server.socket_path(), [&observed](const libtmux::CommandReport&) { ++observed; });
+    server.socket_path(),
+    [&observed](const libtmux::CommandReport&) { ++observed; });
 if (!async_server.has_value()) {
   std::cerr << std::format("{}\n", async_server.error());
   return 1;
 }
 
-auto started_runtime =
-    libtmux::CommandRuntime::start(libtmux::CommandRuntimeConfig{.capacity = 1U});
+auto started_runtime = libtmux::CommandRuntime::start(
+    libtmux::CommandRuntimeConfig{.capacity = 1U});
 if (!started_runtime.has_value()) {
   std::cerr << std::format("{}\n", started_runtime.error());
   return 1;
 }
 auto runtime = *std::move(started_runtime);
-auto submitted =
-    async_server->try_submit(runtime, {"display-message", "-p", "async result"});
+auto submitted = async_server->try_submit(
+    runtime, {"display-message", "-p", "async result"});
 if (!submitted.has_value()) { // Refused before admission.
   std::cerr << std::format("{}\n", submitted.error());
   return 1;
 }
 const auto ready = submitted->wait_for(std::chrono::seconds{5});
 if (!ready.has_value() || !*ready) {
-  // A wait timeout keeps the command alive. Cancellation is a separate choice.
+  // A wait timeout keeps the command alive. Cancellation is a separate
+  // choice.
   static_cast<void>(submitted->request_cancel());
 }
 auto result = std::move(*submitted).wait();
@@ -53,14 +55,17 @@ if (!result.has_value()) { // Failed after admission.
   std::cerr << std::format("{}\n", result.error());
   return 1;
 }
-if (runtime.wait_ready_for(std::chrono::seconds{5}) != libtmux::ReadyStatus::ready) {
+if (runtime.wait_ready_for(std::chrono::seconds{5}) !=
+    libtmux::ReadyStatus::ready) {
   return 1;
 }
 
 const auto held = runtime.snapshot();
-std::cout << std::format("{}/{} slot(s), {} observation(s) pending\n", held.in_flight,
-                         held.capacity, held.pending_observers);
-std::cout << std::format("dispatched {} observation(s)\n", runtime.dispatch_ready());
+std::cout << std::format("{}/{} slot(s), {} observation(s) pending\n",
+                         held.in_flight, held.capacity,
+                         held.pending_observers);
+std::cout << std::format("dispatched {} observation(s)\n",
+                         runtime.dispatch_ready());
 
 auto detached =
     async_server->try_submit(runtime, {"display-message", "-p", "detached"});
@@ -69,20 +74,23 @@ if (!detached.has_value()) {
   return 1;
 }
 std::move(*detached).detach(); // Keep no result; the observation remains.
-if (runtime.wait_ready_for(std::chrono::seconds{5}) != libtmux::ReadyStatus::ready) {
+if (runtime.wait_ready_for(std::chrono::seconds{5}) !=
+    libtmux::ReadyStatus::ready) {
   return 1;
 }
-std::cout << std::format("discarded {} observation(s)\n", runtime.discard_ready());
+std::cout << std::format("discarded {} observation(s)\n",
+                         runtime.discard_ready());
 
 const auto shutdown = runtime.close();
 if (shutdown.failure.has_value()) {
   std::cerr << std::format("{}\n", *shutdown.failure);
   return 1;
 }
-std::cout << std::format("runtime stopped: {}; safe to unload: {}; observed: {}\n",
-                         shutdown.transports_stopped, shutdown.safe_to_unload,
-                         observed);
-if (!shutdown.transports_stopped || !shutdown.safe_to_unload || observed != 1U) {
+std::cout << std::format(
+    "runtime stopped: {}; safe to unload: {}; observed: {}\n",
+    shutdown.transports_stopped, shutdown.safe_to_unload, observed);
+if (!shutdown.transports_stopped || !shutdown.safe_to_unload ||
+    observed != 1U) {
   return 1;
 }
 ```

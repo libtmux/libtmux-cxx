@@ -109,7 +109,12 @@ fits under the temporary directory below.
 Run the suite under a temporary directory as long as the one macOS gives:
 
 ```console
-$ BASE=/tmp/$(printf 'm%.0s' $(seq 1 52)) && mkdir -p "$BASE" && TMPDIR="$BASE" ctest --preset cxx-dev --no-tests=error; rmdir "$BASE"
+$ BASE=/tmp/$(printf 'm%.0s' $(seq 1 52)) && \
+    mkdir -p "$BASE" && \
+    TMPDIR="$BASE" ctest \
+      --preset cxx-dev \
+      --no-tests=error; \
+  rmdir "$BASE"
 ```
 
 ## Checks that must pass
@@ -236,6 +241,14 @@ line as `// Given: <type> <name>` (repeated for more than one, separated by
 
 ```console
 $ uv run scripts/docs/check_example_isolation.py
+```
+
+Examples stay within 80 columns. The scope and any listed exceptions are in
+[`example-width.toml`](example-width.toml); this fails on a wider line, and
+`--self-test` proves it can:
+
+```console
+$ uv run scripts/docs/check_example_width.py
 ```
 
 This repository is also a vcpkg registry, and the versions database can drift

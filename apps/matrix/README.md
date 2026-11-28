@@ -30,7 +30,7 @@ $ ./build/matrix/apps/matrix/libtmux_matrix
 The compilers are named because the toolchain adds `-stdlib=libc++`, which GCC
 rejects.
 
-```
+```text
 
 building a 6-pane window, tmux 3.7d
 libtmux at 38a9fbb
