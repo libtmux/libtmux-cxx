@@ -21,6 +21,9 @@ was recorded as it landed.
 
 ### Server
 
+- `Server::panes()` now preserves newlines in pane directory paths over
+  subprocess and control transports. (#85)
+
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
   handle reaches provides a feature. `ServerFeature::control_mode` is `false`
   below the release that `Server::control`, `control_with_options`,
