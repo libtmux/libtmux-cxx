@@ -1242,6 +1242,7 @@ Server::save_buffer(std::string_view name, const std::filesystem::path& to) cons
     return unexpected(unsupported_psmux_state("buffers"));
   }
 #if defined(_WIN32)
+  static_cast<void>(to);
   return unexpected(unsupported_psmux_state("buffer files"));
 #else
   const auto refuse = [](std::string diagnostic) {
