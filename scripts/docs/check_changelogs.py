@@ -20,11 +20,13 @@ this holds each claim that can be answered from a checkout:
   directory named for the program.
 
     uv run scripts/docs/check_changelogs.py
+    uv run scripts/docs/check_changelogs.py --release-notes v0.1.0
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import pathlib
 import re
 import sys
@@ -45,21 +47,21 @@ RELEASE = re.compile(r"^## (\S.*)$")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 
-def outside_fences(markdown: str) -> list[str]:
-    """Return the lines of `markdown` that are not inside a code fence.
+def release_headings(markdown: str) -> list[tuple[int, str]]:
+    """Locate the release headings outside code fences, in file order.
 
     A fence closes on a line of the same character, at least as long, with no
     info string, so a shorter or different fence inside one does not end it.
     """
-    kept: list[str] = []
+    headings: list[tuple[int, str]] = []
     fence: str | None = None
-    for line in markdown.splitlines():
+    for index, line in enumerate(markdown.splitlines()):
         match = FENCE.match(line)
         if fence is None:
             if match:
                 fence = match.group(1)
-            else:
-                kept.append(line)
+            elif heading := RELEASE.match(line):
+                headings.append((index, heading.group(1)))
         elif (
             match
             and match.group(1)[0] == fence[0]
@@ -67,16 +69,38 @@ def outside_fences(markdown: str) -> list[str]:
             and not match.group(2).strip()
         ):
             fence = None
-    return kept
+    return headings
 
 
 def releases(markdown: str) -> list[str]:
     """Return the release headings of a changelog, in order, outside fences."""
-    return [
-        heading.group(1)
-        for line in outside_fences(markdown)
-        if (heading := RELEASE.match(line))
-    ]
+    return [name for _, name in release_headings(markdown)]
+
+
+def release_notes(root: pathlib.Path, tag: str) -> str:
+    """Collect the tagged section from each package in the checked-out tree.
+
+    Raises
+    ------
+    ValueError
+        A package lacks one nonempty section for the requested release.
+    """
+    version = tag.removeprefix("v")
+    sections: list[str] = []
+    for name, (path, _) in PACKAGES.items():
+        text = (root / path).read_text(encoding="utf-8")
+        lines = text.splitlines()
+        headings = [*release_headings(text), (len(lines), "")]
+        matches = [
+            "\n".join(lines[start + 1 : end]).strip()
+            for (start, title), (end, _) in itertools.pairwise(headings)
+            if title != "Unreleased" and title.split(maxsplit=1)[0] == version
+        ]
+        if len(matches) != 1 or not matches[0]:
+            message = f"{path}: expected one nonempty section for {tag}"
+            raise ValueError(message)
+        sections.append(f"## {name}\n\n{matches[0]}")
+    return "\n\n".join(sections)
 
 
 def installs(cmake: str, package: str) -> bool:
@@ -115,7 +139,7 @@ def failures(root: pathlib.Path) -> list[str]:
             found.append(f'{path}: does not open with "Notable changes to `{name}`."')
         elif opening.group(1) != name:
             found.append(f"{path}: is the changelog of {opening.group(1)}, not {name}")
-        if "## Unreleased" not in outside_fences(text):
+        if "Unreleased" not in releases(text):
             found.append(f'{path}: has no "## Unreleased" section')
         if cmake is not None:
             rules = root / cmake
@@ -136,13 +160,24 @@ def failures(root: pathlib.Path) -> list[str]:
 
 def main() -> int:
     """Report every failure, and exit nonzero if there is one."""
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--release-notes", metavar="TAG", help="print the changes for TAG"
+    )
+    arguments = parser.parse_args()
     problems = failures(ROOT)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
         return 1
-    print(f"every package keeps and installs a changelog: {', '.join(PACKAGES)}")
+    if arguments.release_notes is not None:
+        try:
+            print(release_notes(ROOT, arguments.release_notes))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+    else:
+        print(f"every package keeps and installs a changelog: {', '.join(PACKAGES)}")
     return 0
 
 
