@@ -21,13 +21,11 @@ was recorded as it landed.
 
 ### Breaking
 
-- `CommandReport::argv` and the failure a custom `CommandExecutor` returns no
-  longer carry an argument marked `CommandArgument::sensitive`. Each sensitive
-  part is replaced with `[REDACTED]`, as `CommandReport::command` already was,
-  and `argv` keeps one element per argument. The same text reaches the
-  observer and the caller, over `Server::over` and `Server::over_control`, and
-  in the report of an asynchronous command. Behaviour-breaking;
-  source-compatible. (#151)
+- `CommandReport::argv` masks marked argument bytes and keeps one element per
+  argument. Control and custom executor failure diagnostics also filter exact
+  byte matches of marked portions, as subprocess diagnostics already do.
+  Escaped and partial copies can remain in diagnostic text. Execution uses the
+  original arguments. Behaviour-breaking, source-compatible. (#151)
 
   Before: `report.argv.back() == "example-secret-value"`
   After:  `report.argv.back() == "[REDACTED]"`
