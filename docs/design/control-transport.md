@@ -15,9 +15,11 @@ backend.
 ## Why a guarded block is not a result
 
 tmux may write `%end` before a command that returned `CMD_RETURN_WAIT` has
-finished. A job or file callback later writes output or an error without a
-guard or request identifier, then continues the queue. `run-shell`,
-`load-buffer`, `save-buffer`, and `source-file` all have such paths.
+finished. A missing file passed to `load-buffer`, for example, produces a
+diagnostic outside the reply block. tmux 3.8 also reports a foreground
+`run-shell` failure there. With deferred guards, the same shell exit status
+appears inside the block, which still closes with `%end`.
+[Upstream change to run-shell](https://github.com/tmux/tmux/commit/e2d9d94dcf14d54db5dd0a0905795c0d6c52c51f)
 
 Local command classification cannot repair this:
 

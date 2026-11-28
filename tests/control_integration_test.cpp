@@ -2,6 +2,7 @@
 #include "libtmux/expected.hpp"
 #include "libtmux/server.hpp"
 
+#include "process.hpp"
 #include "spawn_descriptors.hpp"
 #include "support_capabilities.hpp"
 
@@ -1430,7 +1431,7 @@ TEST(ControlModeConnection, NotificationShapedCommandOutputRemainsBlockBody) {
   EXPECT_TRUE(connection.shutdown(std::chrono::steady_clock::now() + 2s).has_value());
 }
 
-TEST(ControlModeConnection, WaitCapableCommandsFinishAfterTheirGuardedBlocks) {
+TEST(ControlModeConnection, PreservesTmuxReplyPlacementForWaitingCommands) {
   LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
   auto server = start_server(unique_name("control-delayed-result"));
   ASSERT_TRUE(server.has_value()) << (server.has_value() ? "" : server.error());
@@ -1440,9 +1441,26 @@ TEST(ControlModeConnection, WaitCapableCommandsFinishAfterTheirGuardedBlocks) {
   auto connection = std::move(*connected);
   static_cast<void>(connection.take_notifications());
 
+  // Two builds reporting the same development version can guard run-shell
+  // differently. Read the daemon's own control stream before comparing ours.
+  libtmux::detail::ProcessRequest probe;
+  probe.executable = LIBTMUX_CONTROL_TMUX_PATH;
+  probe.arguments = {
+      {"-S"}, {server->socket_path().string()}, {"-C"}, {"run-shell"}, {"exit 17"}};
+  probe.timeout = 2s;
+  const auto native = libtmux::detail::run_process(probe);
+  ASSERT_TRUE(native.has_value()) << native.error().diagnostic;
+  const std::string wire = text(native->stdout_bytes);
+  const std::string diagnostic = "'exit 17' returned 17";
+  const auto output = wire.find(diagnostic + "\n");
+  const auto end = wire.find("\n%end ");
+  ASSERT_NE(output, std::string::npos) << wire;
+  ASSERT_NE(end, std::string::npos) << wire;
+  const bool shell_is_guarded = output < end;
+
   const auto shell = connection.execute(group({{"run-shell", "exit 17"}}),
                                         std::chrono::steady_clock::now() + 2s);
-  expect_exact_end(shell, "");
+  expect_exact_end(shell, shell_is_guarded ? diagnostic + "\n" : "");
 
   const std::string missing = (server->tmux_tmpdir() / "missing-buffer").string();
   const auto load =
@@ -1457,22 +1475,13 @@ TEST(ControlModeConnection, WaitCapableCommandsFinishAfterTheirGuardedBlocks) {
                          std::chrono::steady_clock::now() + 2s);
   expect_exact_end(marker, "after-delayed-work\n");
   const auto outside_blocks = connection.take_notifications();
-  const auto contains = [&outside_blocks](std::string_view wanted) {
-    return std::ranges::any_of(outside_blocks, [wanted](const Notification& event) {
+  const auto outside_count = [&outside_blocks](std::string_view wanted) {
+    return std::ranges::count_if(outside_blocks, [wanted](const Notification& event) {
       return text(event.body).find(wanted) != std::string::npos;
     });
   };
-
-  // The initial `%end` blocks said only that tmux accepted each command. The
-  // actual failures are unguarded and have no request identifier, so this raw
-  // API exposes wire evidence rather than inventing a final command result.
-  const auto running = libtmux::test::running_tmux(LIBTMUX_CONTROL_TMUX_PATH);
-  const bool reports_run_shell_failures =
-      running >= libtmux::Version{.major = 3, .minor = 5};
-  if (reports_run_shell_failures) {
-    EXPECT_TRUE(contains("returned 17"));
-  }
-  EXPECT_TRUE(contains(missing));
+  EXPECT_EQ(outside_count(diagnostic), shell_is_guarded ? 0 : 1);
+  EXPECT_EQ(outside_count(missing), 1);
   EXPECT_TRUE(connection.shutdown(std::chrono::steady_clock::now() + 2s).has_value());
 }
 
