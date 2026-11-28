@@ -334,6 +334,11 @@ public:
   /// it the command reports `truncated` rather than returning a prefix that
   /// reads like a complete answer. Unset uses the package default, which is
   /// ample for every listing and can be too small for a long scrollback.
+  ///
+  /// The version probe, control writer and command share the caller's time
+  /// budget. If the budget expires before dispatch, the call reports
+  /// `timeout` and `delivery == not_started`. A custom executor receives
+  /// the remaining time and controls how long its own work takes.
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command,
       std::optional<std::chrono::milliseconds> timeout = {},
@@ -345,8 +350,9 @@ public:
   ///
   /// Admission does not wait for a slot, but the daemon's release is asked
   /// before it. A submission to an endpoint whose daemon has not answered yet
-  /// can block the calling thread on that probe, up to the command's timeout.
-  /// An empty command is a validation error.
+  /// can block the calling thread on that probe. The probe and the command
+  /// share one deadline, read when this is called: the command's timeout is what
+  /// the probe left. An empty command is a validation error.
   [[nodiscard]] expected<CommandOperation, CommandFailure>
   try_submit(CommandRuntime& runtime, CommandRequest command,
              std::optional<std::chrono::milliseconds> timeout = {},

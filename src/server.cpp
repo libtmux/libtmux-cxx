@@ -17,6 +17,7 @@
 
 #include "acquire.hpp"
 #include "backend.hpp"
+#include "deadline.hpp"
 #include "environment.hpp"
 #include "path.hpp"
 #include "psmux.hpp"
@@ -246,6 +247,9 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
+    // One deadline for the call: the version probe is paid out of it and the
+    // command gets what is left.
+    const auto deadline = detail::Deadline::within(timeout);
     if (options_.implementation != ServerImplementation::psmux) {
       if (command.empty()) {
         return report_failure(
@@ -263,8 +267,12 @@ public:
                                                "dispatched by name"));
       }
       if (!diagnostic) {
-        if (auto checked = check_version(timeout); !checked.has_value()) {
+        if (auto checked = check_version(deadline.remaining()); !checked.has_value()) {
           return report_failure(command, std::move(checked.error()));
+        }
+        if (deadline.expired()) {
+          return report_failure(command,
+                                detail::Deadline::exhausted("the version check"));
         }
         // The executor reaches a daemon the library did not launch, and a
         // literal command meets the same gates there as on a launched one.
@@ -305,7 +313,7 @@ public:
       sent = &fenced;
     }
     const auto started = std::chrono::steady_clock::now();
-    auto answer = executor_->run(*sent, timeout, output_limit);
+    auto answer = executor_->run(*sent, deadline.remaining(), output_limit);
     if (!answer.has_value() && !fenced_token.empty() &&
         answer.error().diagnostic.find("unknown command: " + fence_marker_) !=
             std::string::npos) {
@@ -544,10 +552,12 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
+    const auto budget =
+        detail::Deadline::within(timeout.value_or(std::chrono::seconds{30}));
     const auto commands = commands_in(command);
     if (!std::ranges::all_of(
             commands, [](const auto& each) { return answered_in_block(each); })) {
-      return launching_.run(command, timeout, output_limit);
+      return launching_.run(command, budget.remaining(), output_limit);
     }
     ControlRequest request;
     for (const auto& each : commands) {
@@ -556,8 +566,7 @@ public:
     Connection& connection =
         *connections_[next_.fetch_add(1U, std::memory_order_relaxed) %
                       connections_.size()];
-    const auto deadline =
-        std::chrono::steady_clock::now() + timeout.value_or(std::chrono::seconds{30});
+    const auto deadline = budget.time_point();
     const ControlRequestResult result =
         connection.execute(std::move(request), deadline);
     if (result.connection_error.has_value()) {
@@ -565,7 +574,10 @@ public:
       // one. Past that point a mutation may have happened, and running it again
       // could do it twice.
       if (result.connection_error->delivery == DeliveryStatus::not_started) {
-        return launching_.run(command, timeout, output_limit);
+        if (budget.expired()) {
+          return unexpected(detail::Deadline::exhausted("the control writer"));
+        }
+        return launching_.run(command, budget.remaining(), output_limit);
       }
       return unexpected(CommandFailure{
           .kind = std::chrono::steady_clock::now() >= deadline ? FailureKind::timeout

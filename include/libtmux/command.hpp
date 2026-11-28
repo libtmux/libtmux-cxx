@@ -302,7 +302,8 @@ struct ExecutionPolicy {
 /// preparing an attach argv — is either psmux's problem or the library's, and
 /// freezing it here would make a private arrangement permanent. What a
 /// transport owes is an answer to one command; the library supplies the rest
-/// and asks this for the tmux version too, by running `-V` through it.
+/// and probes the daemon with `run-shell -C` unless `ExecutorOptions::version`
+/// supplies its version.
 ///
 /// `run` is const and may be called from any thread, because a `Server` is
 /// copyable across threads and shares one executor. An implementation that

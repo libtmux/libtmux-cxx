@@ -8,6 +8,7 @@
 #include <string_view>
 #include <variant>
 
+#include "deadline.hpp"
 #include "environment.hpp"
 #include "process.hpp"
 #include "psmux.hpp"
@@ -693,9 +694,11 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
                               std::optional<std::string_view> session,
                               std::optional<std::chrono::milliseconds> timeout,
                               std::optional<std::size_t> output_limit) const {
+  const auto deadline = Deadline::within(timeout);
   std::unique_lock startup_lock{startup_mutex_, std::defer_lock};
-  if (socket_missing_.load(std::memory_order_acquire)) {
-    startup_lock.lock();
+  if (socket_missing_.load(std::memory_order_acquire) &&
+      !startup_lock.try_lock_until(deadline.time_point())) {
+    return report_failure(command, Deadline::exhausted("waiting for server startup"));
   }
   const bool version_query =
       command.size() == 1U && command.arguments().front().value() == "-V";
@@ -715,7 +718,7 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
             .diagnostic =
                 "this handle predates the socket; reopen it after the server starts"});
   }
-  auto prepared = prepare_request(command, session, timeout, output_limit);
+  auto prepared = prepare_request(command, session, deadline.remaining(), output_limit);
   if (!prepared.has_value()) {
     return report_failure(command, std::move(prepared.error()));
   }
@@ -980,12 +983,18 @@ SubprocessBackend::prepare_request(const CommandRequest& command,
                                    std::optional<std::chrono::milliseconds> timeout,
                                    std::optional<std::size_t> output_limit,
                                    bool allow_noop) const {
-  auto checked = check_command(command, timeout);
+  // The version check and the command are paid out of one budget: the probe
+  // takes what it needs, and the command gets what is left.
+  const auto deadline = Deadline::within(timeout);
+  auto checked = check_command(command, deadline.remaining());
   if (!checked.has_value()) {
     return unexpected(std::move(checked.error()));
   }
-  return assemble_request(command, session, timeout, output_limit, *checked,
-                          allow_noop);
+  if (deadline.expired()) {
+    return unexpected(Deadline::exhausted("the version check"));
+  }
+  return assemble_request(command, session, deadline.remaining(), output_limit,
+                          *checked, allow_noop);
 }
 
 expected<void, CommandFailure> SubprocessBackend::check_release() const {

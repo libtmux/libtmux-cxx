@@ -1,32 +1,45 @@
 include(FetchContent)
 
-# `std::expected` is C++23. Under C++20 the package substitutes the reference
-# implementation it was modelled on, and carries that choice in its compiled
-# identity so a mismatched link fails rather than reading the wrong bytes.
-#
-# Same order as every other dependency here, and for the same reason: this one
-# used to call `FetchContent_MakeAvailable` unconditionally, so the C++20 lane
-# downloaded during a build that had said `LIBTMUX_FETCH_DEPS=OFF` and meant
-# it. It also ignored a copy the system already had, which is the packager's
-# usual complaint.
-#
-# Answers with the include directory to add, which is all a header-only
-# dependency contributes: linking the imported target would put it in this
-# package's exported link interface, where a consumer cannot resolve it.
-function(libtmux_resolve_tl_expected out_include_dir out_install_dir)
-  find_package(tl-expected 1.1 CONFIG QUIET)
+# Link an installed tl::expected target, or return the header directories to
+# build and install when C++20 uses the fetched fallback. Upstream v1.1.0
+# declares version 1.0.0, so probe its API instead of its package version.
+function(libtmux_resolve_tl_expected out_found out_include_dir out_install_dir)
+  set(${out_found} FALSE PARENT_SCOPE)
+  set(${out_include_dir} "" PARENT_SCOPE)
+  set(${out_install_dir} "" PARENT_SCOPE)
+
+  find_package(tl-expected CONFIG QUIET)
   if(TARGET tl::expected)
-    get_target_property(resolved tl::expected INTERFACE_INCLUDE_DIRECTORIES)
-    set(${out_include_dir} "${resolved}" PARENT_SCOPE)
-    # Found on the system, so it is already installed and must not be
-    # installed again under this prefix.
-    set(${out_install_dir} "" PARENT_SCOPE)
-    return()
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_REQUIRED_LIBRARIES tl::expected)
+    # The cache would otherwise keep the answer for a copy that has since been
+    # replaced.
+    unset(LIBTMUX_TL_EXPECTED_HAS_API CACHE)
+    check_cxx_source_compiles(
+      "#include <tl/expected.hpp>
+       int main() {
+         tl::expected<int, int> value{1};
+         auto chained = value
+             .and_then([](int v) { return tl::expected<int, int>{v + 1}; })
+             .transform([](int v) { return v + 1; });
+         return chained.value() == 3 ? 0 : 1;
+       }"
+      LIBTMUX_TL_EXPECTED_HAS_API)
+    if(LIBTMUX_TL_EXPECTED_HAS_API)
+      # Found on the system, so it is already installed and must not be
+      # installed again under this prefix.
+      set(${out_found} TRUE PARENT_SCOPE)
+      return()
+    endif()
+    message(STATUS
+      "tl-expected ${tl-expected_VERSION} was found but lacks and_then or "
+      "transform, which libtmux needs; it comes with v1.1.0")
   endif()
 
   if(NOT LIBTMUX_FETCH_DEPS)
     message(FATAL_ERROR
-      "tl::expected 1.1 is required to build with LIBTMUX_CXX_STANDARD=20; "
+      "tl::expected 1.1.0 or newer is required to build with LIBTMUX_CXX_STANDARD=20; "
       "install it, or set LIBTMUX_FETCH_DEPS=ON to use the pinned fallback, "
       "or build with the C++23 default which needs no dependency at all")
   endif()

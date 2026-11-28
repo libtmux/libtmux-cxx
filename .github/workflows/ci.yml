@@ -808,7 +808,7 @@ jobs:
           version: "0.12.0"
 
       - name: Configure the package build for C++${{ matrix.standard }}
-        run: cmake -S . -B build/pkg -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake -DCMAKE_BUILD_TYPE=Release -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_BUILD_WORKSPACE_CLI=ON -DLIBTMUX_BUILD_TESTING_LIBRARY=ON -DLIBTMUX_FETCH_DEPS=ON
+        run: cmake -S . -B build/pkg -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake -DCMAKE_BUILD_TYPE=Release -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_BUILD_WORKSPACE_CLI=ON -DLIBTMUX_BUILD_TESTING_LIBRARY=ON -DLIBTMUX_FETCH_DEPS=ON ${{ matrix.standard == '20' && '-DCMAKE_DISABLE_FIND_PACKAGE_tl-expected=ON' || '' }}
 
       - name: Build the package
         run: cmake --build build/pkg
@@ -833,6 +833,26 @@ jobs:
 
       - name: Run the consumer of the installed package
         run: ./build/consume/consume
+
+      - name: Consume the C++20 package with a separately installed tl::expected
+        if: matrix.standard == '20'
+        run: |
+          cmake -S build/pkg/_deps/tl_expected-src -B build/expected \
+            -DBUILD_TESTING=OFF -DEXPECTED_BUILD_PACKAGE_DEB=OFF
+          cmake --install build/expected --prefix "$RUNNER_TEMP/expected"
+          cmake -S . -B build/external -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/expected" -DLIBTMUX_CXX_STANDARD=20 \
+            -DLIBTMUX_FETCH_DEPS=OFF -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF
+          cmake --build build/external
+          cmake --install build/external --prefix "$RUNNER_TEMP/libtmux"
+          test ! -e "$RUNNER_TEMP/libtmux/include/tl/expected.hpp"
+          cmake -S examples/consume -B build/external-consumer -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/libtmux;$RUNNER_TEMP/expected"
+          cmake --build build/external-consumer
+          ./build/external-consumer/consume
 
       # The examples, built and run the way a reader would: as their own
       # project, against the install above, knowing nothing but

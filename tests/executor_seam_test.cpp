@@ -13,9 +13,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -35,6 +37,8 @@
 #include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "libtmux/wait.hpp"
+#include "support/descriptors.hpp"
+#include "support/platform.hpp"
 #include "support/standin.hpp"
 
 namespace {
@@ -552,33 +556,56 @@ TEST(ExecutorSeam, ListingsOverAControlConnectionMatchTheLaunchingPath) {
   EXPECT_EQ(after->front().name(), "gamma");
 }
 
-// A POSIX proxy that records each launch and hands off to tmux, so a test can
-// count what went over the wire by what did not launch. Named other than
-// `tmux`, so the `exec` finds the real one on `PATH`.
-struct CountedTmux {
-  std::filesystem::path proxy;
-  std::filesystem::path records;
+using libtmux::test::counted_tmux;
+using libtmux::test::CountedTmux;
 
-  [[nodiscard]] int launches() const {
-    std::ifstream file{records};
-    int lines = 0;
-    for (std::string line; std::getline(file, line);) {
-      ++lines;
-    }
-    return lines;
+TEST(ControlBackedServer, AnExpiredWriterWaitCannotLaunchTheCommand) {
+  using namespace std::chrono_literals;
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  LIBTMUX_SKIP_WITHOUT_PROCFS("the private control client's pending input");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto tmux = counted_tmux(fixture->socket_path().parent_path());
+  auto server =
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+  auto controlled = server->over_control(fixture->session_name());
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  const auto client = server->run({"list-clients", "-F", "#{client_pid}"});
+  ASSERT_TRUE(client.has_value()) << client.error().diagnostic;
+  const auto client_pid = std::stoll(*client);
+  ASSERT_TRUE(controlled->run({"display-message", "-p", "ready"}).has_value());
+  tmux.reset();
+
+  const auto daemon = fixture->server_pid();
+  ASSERT_GT(daemon, 0);
+  struct Resume {
+    int daemon;
+    ~Resume() { static_cast<void>(::kill(daemon, SIGCONT)); }
+  } resume{daemon};
+  ASSERT_EQ(::kill(daemon, SIGSTOP), 0);
+  auto holder = std::async(std::launch::async, [&] {
+    return controlled->run(
+        {"set-option", "-g", "@holding", std::string(256U * 1024U, 'x')}, 3s);
+  });
+  const auto limit = std::chrono::steady_clock::now() + 2s;
+  while (libtmux::test::queued_child_stdin_bytes(client_pid).value_or(0) == 0 &&
+         std::chrono::steady_clock::now() < limit) {
+    std::this_thread::sleep_for(1ms);
   }
+  const auto queued = libtmux::test::queued_child_stdin_bytes(client_pid);
+  const auto result =
+      controlled->run({"set-option", "-g", "@after-deadline", "changed"}, 100ms);
+  const auto fallback_launches = tmux.launches();
+  ASSERT_EQ(::kill(daemon, SIGCONT), 0);
+  holder.wait();
 
-  void reset() const { std::ofstream{records, std::ios::trunc}; }
-};
-
-CountedTmux counted_tmux(const std::filesystem::path& directory) {
-  CountedTmux counted{.proxy = directory / "counted-tmux",
-                      .records = directory / "counted-tmux.launches"};
-  EXPECT_TRUE(libtmux::test::make_standin(
-      counted.proxy,
-      {{"mode", "count"}, {"records", counted.records.string()}, {"real", "tmux"}}));
-  counted.reset();
-  return counted;
+  ASSERT_GT(queued.value_or(0), 0);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(result.error().delivery, libtmux::DeliveryStatus::not_started);
+  EXPECT_EQ(fallback_launches, 0);
+  EXPECT_FALSE(server->run({"show-options", "-gv", "@after-deadline"}).has_value());
 }
 
 // What `over_control` is for: the typed surface over held-open clients, and
