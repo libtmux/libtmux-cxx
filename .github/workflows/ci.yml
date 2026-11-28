@@ -834,25 +834,51 @@ jobs:
       - name: Run the consumer of the installed package
         run: ./build/consume/consume
 
-      - name: Consume the C++20 package with a separately installed tl::expected
+      - name: Configure upstream tl::expected for a separate install
         if: matrix.standard == '20'
-        run: |
-          cmake -S build/pkg/_deps/tl_expected-src -B build/expected \
-            -DBUILD_TESTING=OFF -DEXPECTED_BUILD_PACKAGE_DEB=OFF
-          cmake --install build/expected --prefix "$RUNNER_TEMP/expected"
-          cmake -S . -B build/external -G Ninja \
-            -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake \
-            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/expected" -DLIBTMUX_CXX_STANDARD=20 \
-            -DLIBTMUX_FETCH_DEPS=OFF -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF
-          cmake --build build/external
-          cmake --install build/external --prefix "$RUNNER_TEMP/libtmux"
-          test ! -e "$RUNNER_TEMP/libtmux/include/tl/expected.hpp"
-          cmake -S examples/consume -B build/external-consumer -G Ninja \
-            -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
-            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/libtmux;$RUNNER_TEMP/expected"
-          cmake --build build/external-consumer
-          ./build/external-consumer/consume
+        run: >-
+          cmake -S build/pkg/_deps/tl_expected-src -B build/expected
+          -DBUILD_TESTING=OFF -DEXPECTED_BUILD_PACKAGE_DEB=OFF
+
+      - name: Install upstream tl::expected in its own prefix
+        if: matrix.standard == '20'
+        run: cmake --install build/expected --prefix "$RUNNER_TEMP/expected"
+
+      - name: Configure C++20 with fetching disabled
+        if: matrix.standard == '20'
+        run: >-
+          cmake -S . -B build/external -G Ninja
+          -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake
+          -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/expected" -DLIBTMUX_CXX_STANDARD=20
+          -DLIBTMUX_FETCH_DEPS=OFF -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF
+
+      - name: Build C++20 using the external header
+        if: matrix.standard == '20'
+        run: cmake --build build/external
+
+      - name: Install the external-dependency C++20 package
+        if: matrix.standard == '20'
+        run: cmake --install build/external --prefix "$RUNNER_TEMP/libtmux"
+
+      - name: Check that libtmux did not copy the external header
+        if: matrix.standard == '20'
+        run: test ! -e "$RUNNER_TEMP/libtmux/include/tl/expected.hpp"
+
+      - name: Configure a consumer against both install prefixes
+        if: matrix.standard == '20'
+        run: >-
+          cmake -S examples/consume -B build/external-consumer -G Ninja
+          -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++
+          -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/libtmux;$RUNNER_TEMP/expected"
+
+      - name: Build the external-dependency consumer
+        if: matrix.standard == '20'
+        run: cmake --build build/external-consumer
+
+      - name: Run the external-dependency consumer
+        if: matrix.standard == '20'
+        run: ./build/external-consumer/consume
 
       # The examples, built and run the way a reader would: as their own
       # project, against the install above, knowing nothing but
