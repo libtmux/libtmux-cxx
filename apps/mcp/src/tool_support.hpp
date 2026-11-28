@@ -156,7 +156,12 @@ struct ShellCommandCompletion {
   std::size_t record_begin{};
 };
 
-enum class PaneInputScope { effective_cohort, target_only, singular_posix_shell };
+enum class PaneInputScope {
+  effective_cohort,
+  target_only,
+  singular_target,
+  singular_posix_shell
+};
 
 enum class PaneInputCallerRelation { detached, foreign, selected };
 
