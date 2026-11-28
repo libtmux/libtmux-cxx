@@ -7,7 +7,11 @@
 // name nobody else chose broke reads of everything.
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -16,6 +20,7 @@
 #include "libtmux/entities.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/snapshot.hpp"
+#include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 
 namespace {
@@ -78,6 +83,78 @@ TEST(SnapshotFraming, APaneTitleCarriesEitherMarker) {
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   ASSERT_FALSE(after->empty());
   EXPECT_EQ(after->front().title(), title);
+}
+
+class SnapshotFramingTransport : public ::testing::TestWithParam<bool> {};
+
+TEST_P(SnapshotFramingTransport, PaneListingsPreserveNewlinesInADirectory) {
+  if (GetParam()) {
+    LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  }
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server subprocess = connect(*fixture);
+  auto selected = GetParam()
+                      ? subprocess.over_control(fixture->session_name())
+                      : libtmux::expected<Server, libtmux::ProtocolError>{subprocess};
+  ASSERT_TRUE(selected.has_value()) << selected.error().message;
+  const Server& server = *selected;
+
+  const auto before = server.panes();
+  ASSERT_TRUE(before.has_value()) << before.error().diagnostic;
+  const auto directory =
+      fixture->tmux_tmpdir() / ("\nline\nbreak" + kSeparator + kEscape + "E\n");
+  ASSERT_TRUE(std::filesystem::create_directory(directory));
+  const std::string expected_path = std::filesystem::canonical(directory).string();
+  const auto created =
+      server.run({"new-window", "-d", "-c", directory.string(), "exec cat"});
+  ASSERT_TRUE(created.has_value()) << created.error().diagnostic;
+
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{3};
+  do {
+    const auto panes = server.panes();
+    ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
+    ASSERT_EQ(panes->size(), before->size() + 1U);
+    if (std::ranges::any_of(*panes, [&](const libtmux::Pane& pane) {
+          return pane.path() == expected_path;
+        })) {
+      return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{10});
+  } while (std::chrono::steady_clock::now() < deadline);
+  FAIL() << "the pane directory did not round-trip";
+}
+
+INSTANTIATE_TEST_SUITE_P(SubprocessAndControl, SnapshotFramingTransport,
+                         ::testing::Bool());
+
+TEST(SnapshotFraming, NewlinesInsideRecordedValuesDoNotEndTheRow) {
+  constexpr std::array<std::string_view, 2> fields{"first", "last"};
+  const std::string output = "\nhead\n" + kEscape + "S" + kSeparator + "\ntail\n" +
+                             kEscape + "E" + kSeparator + "\nnext" + kSeparator +
+                             kSeparator;
+  for (const std::string_view terminator : {"", "\n"}) {
+    const auto snapshot =
+        libtmux::Snapshot::from_recording(fields, output + std::string{terminator});
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->rows().size(), 2U);
+    EXPECT_EQ(snapshot->rows()[0][0], "\nhead\n" + kSeparator);
+    EXPECT_EQ(snapshot->rows()[0][1], "\ntail\n" + kEscape);
+    EXPECT_EQ(snapshot->rows()[1][0], "next");
+    EXPECT_TRUE(snapshot->rows()[1][1].empty());
+  }
+}
+
+TEST(SnapshotFraming, RejectsIncompleteRecordsAndBytesAfterTheLastField) {
+  constexpr std::array<std::string_view, 2> fields{"first", "last"};
+  for (const std::string& output :
+       {"head" + kSeparator + "\n", "head" + kSeparator + "tail" + kSeparator + "extra",
+        "head" + kSeparator + "tail" + kSeparator + kSeparator + "\n",
+        "head" + kSeparator + "tail" + kSeparator + "\nshort" + kSeparator + "\n"}) {
+    EXPECT_EQ(libtmux::Snapshot::from_recording(fields, output), nullptr);
+  }
+  EXPECT_NE(libtmux::Snapshot::from_recording(fields, ""), nullptr);
+  EXPECT_EQ(libtmux::Snapshot::from_recording({}, "value"), nullptr);
 }
 
 // The encode and decode halves, without tmux: every value has to survive the

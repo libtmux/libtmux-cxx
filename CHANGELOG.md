@@ -72,6 +72,9 @@ was recorded as it landed.
   removes only a file this call created at that path; after uncertain
   delivery the private file stays in place for tmux to finish writing. (#174)
 
+- `Server::panes()` now preserves newlines in pane directory paths over
+  subprocess and control transports. (#85)
+
 - Add `Server::available(ServerFeature)`, which answers whether the tmux a
   handle reaches provides a feature. `ServerFeature::control_mode` is `false`
   below the release that `Server::control`, `control_with_options`,
@@ -85,6 +88,13 @@ was recorded as it landed.
   longer takes up to 300 ms on a handle whose daemon has not answered yet. A
   probe that uses the budget fails the call as `timeout` with
   `delivery == not_started`, and a custom executor receives what is left. (#146)
+
+### Control mode
+
+- `parse(Notification)` now reads IDs from each notification's grammar.
+  Names such as `@42` stay in `text`, and `client_session_changed` fills
+  `session` after the client name. Unknown kinds retain their argument
+  body in `text` and leave identity fields empty. (#86)
 
 ### Build
 

@@ -1162,6 +1162,42 @@ TEST(ControlModeConnection, ParsesTheNotificationsARealServerEmits) {
   EXPECT_TRUE(connection.shutdown(std::chrono::steady_clock::now() + 2s).has_value());
 }
 
+TEST(ControlModeConnection, RenameNamesThatLookLikeIdsPreserveTheWindowId) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  auto fixture = start_server(unique_name("id-names"));
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  auto server = libtmux::Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  const auto windows = server->windows();
+  ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
+  ASSERT_EQ(windows->size(), 1U);
+  const std::string window_id{windows->front().id().value()};
+  auto connected = connect_to(*fixture);
+  ASSERT_TRUE(connected.has_value()) << connected.error().message;
+  auto connection = std::move(*connected);
+
+  for (const std::string_view name : {"%2", "@42", "$42", "@42 two words"}) {
+    const auto renamed = server->run({"rename-window", "-t", window_id, name});
+    ASSERT_TRUE(renamed.has_value()) << renamed.error().diagnostic;
+    bool found = false;
+    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (std::chrono::steady_clock::now() < deadline && !found) {
+      for (const auto& notification : connection.wait_for_notifications(deadline)) {
+        const auto parsed = libtmux::parse(notification);
+        if (parsed.kind == libtmux::NotificationKind::window_renamed) {
+          EXPECT_EQ(parsed.window, window_id);
+          EXPECT_TRUE(parsed.session.empty());
+          EXPECT_TRUE(parsed.pane.empty());
+          EXPECT_EQ(parsed.text, name);
+          found = true;
+        }
+      }
+    }
+    ASSERT_TRUE(found) << name;
+  }
+  EXPECT_TRUE(connection.shutdown(std::chrono::steady_clock::now() + 2s).has_value());
+}
+
 // The descriptor, used the way it exists to be used: one `poll` over tmux and
 // something else, on one thread, with nothing blocked on the connection.
 TEST(ControlModeConnection, NotificationFdPollsBesideAnotherDescriptor) {
