@@ -1075,6 +1075,23 @@ foreach(
       RESOURCE_LOCK build_tree)
 endforeach()
 
+# The 0.1.0 declaration must compile, then fail at the link to this library.
+add_executable(libtmux_abi_v2_client EXCLUDE_FROM_ALL compile/abi_v2_client.cpp)
+target_link_libraries(
+  libtmux_abi_v2_client PRIVATE libtmux_build_options libtmux::libtmux)
+add_test(
+  NAME libtmux.link.rejects_v2_client
+  COMMAND
+    "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+    libtmux_abi_v2_client --config $<CONFIG>)
+set_tests_properties(
+  libtmux.link.rejects_v2_client
+  PROPERTIES
+    PASS_REGULAR_EXPRESSION "libtmux::v2_cxx${LIBTMUX_CXX_STANDARD}::library_version\\("
+    LABELS "libtmux;package"
+    RESOURCE_LOCK build_tree
+    TIMEOUT 120)
+
 # What ships carries no way to break itself.
 #
 # The fault-injection seams are entry points and process-wide mutable state

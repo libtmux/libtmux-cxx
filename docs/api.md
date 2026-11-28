@@ -8671,7 +8671,7 @@ Binary identity.  The C++20 and C++23 builds are not ABI-compatible: every type 
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v2_cxx20
+#define LIBTMUX_ABI_NAMESPACE v3_cxx20
 ```
 Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 
@@ -8679,7 +8679,7 @@ Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v2_cxx23
+#define LIBTMUX_ABI_NAMESPACE v3_cxx23
 ```
 Available when `!(defined(LIBTMUX_USE_TL_EXPECTED))`.
 
