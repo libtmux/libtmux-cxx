@@ -32,6 +32,13 @@ was recorded as it landed.
   so it still answers `true` for control mode on an older tmux. Source- and
   ABI-compatible. (#169)
 
+### Control mode
+
+- `parse(Notification)` now reads IDs from each notification's grammar.
+  Names such as `@42` stay in `text`, and `client_session_changed` fills
+  `session` after the client name. Unknown kinds retain their argument
+  body in `text` and leave identity fields empty. (#86)
+
 ### Build
 
 - The support scripts moved from `tools/` and `apps/*/tools/` to `scripts/` as
