@@ -29,6 +29,11 @@ was recorded as it landed.
 
   After: `if (const auto* row = first(rows)) use(row->name());`
 
+### Borrowed views
+
+- `capture_lines`, `parse`, `children_of` and `parent_of` name the input to keep
+  alive when a C++26 compiler with deletion reasons rejects a temporary. (#57)
+
 ### Command runtime
 
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.
