@@ -11,19 +11,27 @@ group and the settings that `ruff`, `ty` and `pytest` apply to every script in
 CI:
 
 ```console
-$ uv run --project scripts --locked ruff format --check scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ruff format \
+  --config scripts/pyproject.toml \
+  --check scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked ruff check scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ruff check \
+  --config scripts/pyproject.toml scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked ty check --project scripts scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ty check \
+  --project scripts \
+  --error-on-warning scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked pytest scripts
+$ uv run --project scripts --locked --python 3.10 pytest scripts
 ```
 
 | Directory | What it answers | Run by |

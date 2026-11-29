@@ -24,6 +24,11 @@ was recorded as it landed.
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.
   Admitted commands leave the scheduler worker available for other work. (#61)
 
+### Development
+
+- CI type-checks the support scripts and the Sphinx configuration together on
+  Python 3.10. (#198)
+
 ## 0.1.1 (2026-11-28)
 
 Rebuild downstream C++ objects when upgrading from 0.1.0. Both the C++20 and

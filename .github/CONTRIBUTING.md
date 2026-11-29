@@ -160,24 +160,31 @@ $ git ls-files '*.cpp' '*.hpp' | xargs clang-format -i
 ```
 
 The support scripts under [`scripts/`](../scripts/README.md) are typed Python.
-CI runs `ruff format`, `ruff check`, `ty check` and `pytest` over them, as
-configured in [`scripts/pyproject.toml`](../scripts/pyproject.toml); this runs
-the same four:
+CI runs Ruff and ty over these scripts and the Sphinx configuration on
+Python 3.10. Pytest runs the scripts’ tests and doctests.
 
 ```console
-$ uv run --project scripts --locked ruff format --check scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ruff format \
+  --config scripts/pyproject.toml \
+  --check scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked ruff check scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ruff check \
+  --config scripts/pyproject.toml scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked ty check --project scripts scripts
+$ uv run --project scripts --locked \
+  --python 3.10 ty check \
+  --project scripts \
+  --error-on-warning scripts docs/conf.py
 ```
 
 ```console
-$ uv run --project scripts --locked pytest scripts
+$ uv run --project scripts --locked --python 3.10 pytest scripts
 ```
 
 [`SCRIPTS.md`](SCRIPTS.md) says what may stay under `scripts/`.

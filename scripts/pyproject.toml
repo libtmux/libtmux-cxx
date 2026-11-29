@@ -14,8 +14,8 @@ dev = [
   "jsonschema==4.26.0",
   "pytest==9.2.0",
   "pytest-asyncio==1.5.0",
-  "ruff==0.17.4",
-  "ty==0.0.101",
+  "ruff==0.17.6",
+  "ty==0.0.113",
 ]
 
 [tool.uv]
@@ -24,6 +24,9 @@ package = false
 # contributor's own uv configuration, so `uv lock --check` gives the same
 # answer on every machine.
 exclude-newer = "3 days"
+
+[tool.uv.exclude-newer-package]
+ty = false
 
 [tool.pytest.ini_options]
 testpaths = ["."]

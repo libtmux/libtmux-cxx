@@ -40,7 +40,6 @@ install_manifest.txt
 __pycache__/
 *.py[cod]
 *.egg-info/
-.mypy_cache/
 .pytest_cache/
 .ruff_cache/
 .venv/
