@@ -71,9 +71,8 @@ generic one.
 ## Open
 
 **Cardinality could dangle on a temporary pipeline.** Fixed by taking an
-lvalue. `first(...)` and `exactly_one(...)` return a reference into the range
-they were given, so an owning temporary left that reference dangling at the
-semicolon. `borrowed_range` was the wrong tool: `filter_view` is not borrowed,
+lvalue. `first(...)` and `exactly_one(...)` borrow elements from that range.
+An owning temporary would destroy the borrowed storage at the semicolon. `borrowed_range` was the wrong tool: `filter_view` is not borrowed,
 so it would have rejected the safe named-list case too.
 
 Requiring an lvalue costs one named variable per call and rejects the whole
