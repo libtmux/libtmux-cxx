@@ -336,19 +336,26 @@ constexpr auto kNotificationNames = std::to_array<KindName>({
     {"%message", NotificationKind::message},
 });
 
-// The arguments before any free text or payload, split on single spaces. Only
-// the leading region is tokenised: an output payload is already unescaped, so
-// it may hold spaces and newlines that are data rather than separators.
-std::vector<std::string_view> leading_fields(std::string_view line, std::size_t limit) {
-  std::vector<std::string_view> fields;
+constexpr std::size_t kSubscriptionFieldCount = 6U;
+
+struct LeadingFields {
+  std::array<std::string_view, kSubscriptionFieldCount> values{};
+  std::size_t count = 0;
+};
+
+// Pane output is already unescaped, so spaces and newlines past the prefix
+// are payload bytes.
+LeadingFields leading_fields(std::string_view line, std::size_t limit) {
+  LeadingFields fields;
+  const auto capacity = std::min(limit, fields.values.size());
   std::size_t index = 0;
-  while (index < line.size() && fields.size() < limit) {
+  while (index < line.size() && fields.count < capacity) {
     const auto space = line.find(' ', index);
     if (space == std::string_view::npos) {
-      fields.push_back(line.substr(index));
+      fields.values[fields.count++] = line.substr(index);
       break;
     }
-    fields.push_back(line.substr(index, space - index));
+    fields.values[fields.count++] = line.substr(index, space - index);
     index = space + 1U;
   }
   return fields;
@@ -392,8 +399,8 @@ ParsedNotification parse(const Notification& notification) {
   // `%output` has one field before its byte payload.
   if (parsed.kind == NotificationKind::output) {
     constexpr std::size_t argument_count = 2U;
-    const auto fields = leading_fields(line, argument_count);
-    if (fields.size() < argument_count) {
+    const auto [fields, field_count] = leading_fields(line, argument_count);
+    if (field_count < argument_count) {
       return parsed;
     }
     parsed.pane = identity(fields[1], '%');
@@ -409,8 +416,9 @@ ParsedNotification parse(const Notification& notification) {
   // Extended output may grow fields before the delimiter; tmux requires
   // callers to ignore them.
   if (parsed.kind == NotificationKind::extended_output) {
-    const auto fields = leading_fields(line, 3U);
-    if (fields.size() < 3U) {
+    constexpr std::size_t argument_count = 3U;
+    const auto [fields, field_count] = leading_fields(line, argument_count);
+    if (field_count < argument_count) {
       return parsed;
     }
     parsed.pane = identity(fields[1], '%');
@@ -431,9 +439,8 @@ ParsedNotification parse(const Notification& notification) {
   }
   parsed.text = line.substr(first_space + 1U);
   if (parsed.kind == NotificationKind::subscription_changed) {
-    constexpr std::size_t argument_count = 6U;
-    const auto fields = leading_fields(line, argument_count);
-    if (fields.size() < argument_count) {
+    const auto [fields, field_count] = leading_fields(line, kSubscriptionFieldCount);
+    if (field_count < kSubscriptionFieldCount) {
       return parsed;
     }
     parsed.session = identity(fields[2], '$');

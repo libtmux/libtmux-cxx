@@ -1009,6 +1009,29 @@ CATALOGUE: t.Final = (
         "the first argument",
     ),
     Mutation(
+        mutation_id="notification-fields-allocate",
+        path="src/control.cpp",
+        find="  std::array<std::string_view, kSubscriptionFieldCount> values{};",
+        replace="  std::vector<std::string_view> values{kSubscriptionFieldCount};",
+        target="libtmux_control_allocation_test",
+        test_regex=r"^libtmux[.]control[.]NotificationParseDoesNotAllocate$",
+        guards="parsing prebuilt notifications makes no allocations for "
+        "temporary fields",
+    ),
+    Mutation(
+        mutation_id="extended-output-needs-delimiter",
+        path="src/control.cpp",
+        find='        " : ", static_cast<std::size_t>(digits.data() - line.data())',
+        replace='        " :", static_cast<std::size_t>(digits.data() - line.data())',
+        target="libtmux_control_parser_test",
+        test_regex=(
+            r"^libtmux[.]control[.]parser[.]NotificationParse[.]"
+            r"LeavesPayloadEmptyWithoutItsSeparator$"
+        ),
+        guards="the payload of an extended output notification begins only "
+        "after the complete delimiter",
+    ),
+    Mutation(
         mutation_id="rendered-command-utf8-boundary",
         path="src/backend.cpp",
         find="      rendered.resize(utf8_safe_cut(rendered, maximum));",
