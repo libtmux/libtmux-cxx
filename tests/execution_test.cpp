@@ -6,9 +6,11 @@
 #include <condition_variable>
 #include <exception>
 #include <exec/static_thread_pool.hpp>
+#include <future>
 #include <gtest/gtest.h>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace {
@@ -65,6 +67,55 @@ TEST_F(Execution, TwoWorkersCanSignalAWaitingCommand) {
   ASSERT_TRUE(std::get<1>(*result));
   EXPECT_TRUE(std::get<0>(*result)->empty());
   EXPECT_TRUE(std::get<1>(*result)->empty());
+}
+
+TEST_F(Execution, OneCallerCanSubmitAnAdmittedWaitAndItsSignal) {
+  using namespace std::chrono_literals;
+  libtmux::CommandBatch barrier;
+  barrier.add({"wait-for", "-S", "entered"});
+  barrier.add({"wait-for", "release"});
+  auto waiter = server->try_submit(*runtime, barrier.request(), 1500ms);
+  ASSERT_TRUE(waiter);
+  ASSERT_TRUE(server->wait_for("entered", 1500ms));
+
+  auto signal = server->try_submit(*runtime, {"wait-for", "-S", "release"}, 1500ms);
+  ASSERT_TRUE(signal);
+  ASSERT_TRUE(std::move(*signal).wait());
+  EXPECT_TRUE(std::move(*waiter).wait());
+}
+
+TEST_F(Execution, AnAdmittedWaitNeedsAFreeWorkerForItsSignal) {
+  using namespace std::chrono_literals;
+  auto bounded = libtmux::Server::at_socket_path(fixture->socket_path().string(), {},
+                                                 {.timeout = 1500ms});
+  ASSERT_TRUE(bounded);
+  for (const auto workers : {1U, 2U}) {
+    SCOPED_TRACE(workers);
+    exec::static_thread_pool pool{workers};
+    const std::string channel = "release-" + std::to_string(workers);
+    libtmux::CommandBatch barrier;
+    barrier.add({"wait-for", "-S", "entered"});
+    barrier.add({"wait-for", channel});
+    auto waiter = std::async(std::launch::async, [&] {
+      return stdexec::sync_wait(libtmux::command_sender(
+          pool.get_scheduler_on_thread(0U), *bounded, *runtime, barrier.request()));
+    });
+    ASSERT_TRUE(server->wait_for("entered", 1500ms));
+
+    auto signal = stdexec::sync_wait(
+        libtmux::command_sender(pool.get_scheduler_on_thread(workers - 1U), *server,
+                                *runtime, {"wait-for", "-S", channel}));
+    ASSERT_TRUE(signal && std::get<0>(*signal));
+    auto waited = waiter.get();
+    ASSERT_TRUE(waited);
+    const auto& result = std::get<0>(*waited);
+    if (workers == 1U) {
+      ASSERT_FALSE(result);
+      EXPECT_EQ(result.error().kind, libtmux::FailureKind::timeout);
+    } else {
+      EXPECT_TRUE(result);
+    }
+  }
 }
 
 TEST_F(Execution, TheSenderOwnsItsServerHandle) {
