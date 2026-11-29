@@ -1,12 +1,17 @@
 #include "schema.hpp"
 
+#include <concepts>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
 #include "libtmux/version.hpp"
+#include "row_fields.hpp"
 #include "tool_support.hpp"
 
 namespace libtmux::mcp::server {
@@ -75,48 +80,35 @@ template <class... Functions> struct Overloaded : Functions... {
               {"additionalProperties", false}};
 }
 
-[[nodiscard]] json session_schema() {
-  return closed_object(
-      {{"attached", {{"type", "boolean"}}},
-       {"client_count", {{"type", "integer"}, {"minimum", 0}}},
-       {"id", {{"type", "string"}, {"pattern", R"(^\$[0-9]+$)"}}},
-       {"name", {{"type", "string"}}},
-       {"path", {{"type", "string"}}},
-       {"window_count", {{"type", "integer"}, {"minimum", 0}}}},
-      {"attached", "client_count", "id", "name", "path", "window_count"});
-}
-
-[[nodiscard]] json window_schema() {
-  return closed_object(
-      {{"active", {{"type", "boolean"}}},
-       {"height", {{"type", "integer"}, {"minimum", 0}}},
-       {"id", {{"type", "string"}, {"pattern", R"(^@[0-9]+$)"}}},
-       {"index", {{"type", "integer"}}},
-       {"layout", {{"type", "string"}}},
-       {"name", {{"type", "string"}}},
-       {"pane_count", {{"type", "integer"}, {"minimum", 0}}},
-       {"session_id", {{"type", "string"}, {"pattern", R"(^\$[0-9]+$)"}}},
-       {"width", {{"type", "integer"}, {"minimum", 0}}}},
-      {"active", "height", "id", "index", "layout", "name", "pane_count", "session_id",
-       "width"});
-}
-
-[[nodiscard]] json pane_schema() {
-  return closed_object(
-      {{"active", {{"type", "boolean"}}},
-       {"command", {{"type", "string"}}},
-       {"dead", {{"type", "boolean"}}},
-       {"height", {{"type", "integer"}, {"minimum", 0}}},
-       {"id", {{"type", "string"}, {"pattern", R"(^%[0-9]+$)"}}},
-       {"index", {{"type", "integer"}, {"minimum", 0}}},
-       {"path", {{"type", "string"}}},
-       {"pid", {{"type", "integer"}, {"minimum", 0}}},
-       {"session_id", {{"type", "string"}, {"pattern", R"(^\$[0-9]+$)"}}},
-       {"title", {{"type", "string"}}},
-       {"width", {{"type", "integer"}, {"minimum", 0}}},
-       {"window_id", {{"type", "string"}, {"pattern", R"(^@[0-9]+$)"}}}},
-      {"active", "command", "dead", "height", "id", "index", "path", "pid",
-       "session_id", "title", "width", "window_id"});
+template <typename Row, typename Fields> json row_schema(const Fields& fields) {
+  json properties = json::object();
+  json required = json::array();
+  const auto add = [&](const auto& field) {
+    using Value =
+        std::remove_cvref_t<std::invoke_result_t<decltype(field.read), const Row&>>;
+    json property;
+    if constexpr (std::same_as<Value, bool>) {
+      property = {{"type", "boolean"}};
+    } else if constexpr (std::integral<Value>) {
+      property = {{"type", "integer"}};
+      if (field.minimum == detail::Minimum::zero)
+        property["minimum"] = 0;
+    } else {
+      property = {{"type", "string"}};
+      if constexpr (std::same_as<Value, SessionId>)
+        property["pattern"] = R"(^\$[0-9]+$)";
+      else if constexpr (std::same_as<Value, WindowId>)
+        property["pattern"] = "^@[0-9]+$";
+      else if constexpr (std::same_as<Value, PaneId>)
+        property["pattern"] = "^%[0-9]+$";
+      else
+        static_assert(std::same_as<Value, std::string_view>);
+    }
+    properties[field.name] = std::move(property);
+    required.push_back(field.name);
+  };
+  std::apply([&](const auto&... field) { (add(field), ...); }, fields);
+  return closed_object(std::move(properties), std::move(required));
 }
 
 [[nodiscard]] json array_property(json items) {
@@ -126,17 +118,23 @@ template <class... Functions> struct Overloaded : Functions... {
 [[nodiscard]] json output_schema(OutputShape shape) {
   switch (shape) {
   case OutputShape::overview:
-    return closed_object({{"panes", array_property(pane_schema())},
-                          {"sessions", array_property(session_schema())},
-                          {"windows", array_property(window_schema())}},
-                         {"panes", "sessions", "windows"});
+    return closed_object(
+        {{"panes", array_property(row_schema<Pane>(detail::pane_fields))},
+         {"sessions",
+          array_property(row_schema<detail::SessionRow>(detail::session_fields))},
+         {"windows", array_property(row_schema<Window>(detail::window_fields))}},
+        {"panes", "sessions", "windows"});
   case OutputShape::sessions:
-    return closed_object({{"sessions", array_property(session_schema())}},
+    return closed_object({{"sessions", array_property(row_schema<detail::SessionRow>(
+                                           detail::session_fields))}},
                          {"sessions"});
   case OutputShape::windows:
-    return closed_object({{"windows", array_property(window_schema())}}, {"windows"});
+    return closed_object(
+        {{"windows", array_property(row_schema<Window>(detail::window_fields))}},
+        {"windows"});
   case OutputShape::panes:
-    return closed_object({{"panes", array_property(pane_schema())}}, {"panes"});
+    return closed_object(
+        {{"panes", array_property(row_schema<Pane>(detail::pane_fields))}}, {"panes"});
   case OutputShape::pane_text:
     return closed_object(
         {{"pane_id", {{"type", "string"}, {"pattern", R"(^%[0-9]+$)"}}},
