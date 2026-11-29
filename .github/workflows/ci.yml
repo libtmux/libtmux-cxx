@@ -321,7 +321,7 @@ jobs:
           version: "0.12.0"
 
       - name: Check Windows registry tooling
-        run: uv run --project scripts --locked pytest scripts/vcpkg/tests/test_vcpkg_probe.py scripts/vcpkg/tests/test_vcpkg_release.py
+        run: uv run --project scripts --locked --python 3.10 pytest scripts/vcpkg/tests/test_vcpkg_probe.py scripts/vcpkg/tests/test_vcpkg_release.py
 
       # Nothing here starts psmux: this lane builds and installs, and runs the
       # steps that need no tmux. The psmux tests are run by hand.
@@ -761,19 +761,19 @@ jobs:
         run: uv run --no-project --with sphinx --with breathe==4.36.0 --with furo sphinx-build -q -W -b dirhtml -D breathe_projects.cxx="${{ runner.temp }}/doxygen/xml" -d "${{ runner.temp }}/doctrees" . "${{ runner.temp }}/reference"
 
       - name: Sync the script environment
-        run: uv sync --project scripts --locked
+        run: uv sync --project scripts --locked --python 3.10
 
       - name: Check Python formatting
-        run: uv run --project scripts --locked ruff format --check scripts
+        run: uv run --project scripts --locked --python 3.10 ruff format --config scripts/pyproject.toml --check scripts docs/conf.py
 
       - name: Lint Python
-        run: uv run --project scripts --locked ruff check scripts
+        run: uv run --project scripts --locked --python 3.10 ruff check --config scripts/pyproject.toml scripts docs/conf.py
 
       - name: Type-check the scripts
-        run: uv run --project scripts --locked ty check --project scripts scripts
+        run: uv run --project scripts --locked --python 3.10 ty check --project scripts --error-on-warning scripts docs/conf.py
 
       - name: Test the scripts
-        run: uv run --project scripts --locked pytest scripts
+        run: uv run --project scripts --locked --python 3.10 pytest scripts
 
       # The tmux versions CI runs come from scripts/ci_plan/tmux_matrix.json.
       # This fails when the README, the compatibility page or CONTRIBUTING say
