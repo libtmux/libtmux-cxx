@@ -1,5 +1,6 @@
 #include "environment_value.hpp"
 #include "libtmux_consumers/mcp.hpp"
+#include "row_fields.hpp"
 #include "tool_support.hpp"
 
 #include <algorithm>
@@ -1174,18 +1175,17 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
 // Only queried when tmux's own raw count found somebody - a session nobody
 // has touched costs no extra round trip - and only the pids this process
 // itself is not currently observing through count as really attached.
-StructuredValue::Object attached_state(const Server& server, const Session& session) {
+long long external_client_count(const Server& server, const Session& session) {
   const long long raw_count = session.client_count();
   if (raw_count == 0) {
-    return StructuredValue::Object{{"attached", false}, {"client_count", 0LL}};
+    return 0;
   }
   const auto clients = server.run(
       {"list-clients", "-t", std::string{session.id().value()}, "-F", "#{client_pid}"});
   if (!clients.has_value()) {
     // A failed query is not evidence nobody is attached; fall back to
     // tmux's own raw count rather than report a confident-looking zero.
-    return StructuredValue::Object{{"attached", session.attached()},
-                                   {"client_count", raw_count}};
+    return raw_count;
   }
   long long external = 0;
   std::size_t start = 0;
@@ -1210,45 +1210,19 @@ StructuredValue::Object attached_state(const Server& server, const Session& sess
     }
     start = newline + 1U;
   }
-  return StructuredValue::Object{{"attached", external != 0},
-                                 {"client_count", external}};
+  return external;
 }
 
 StructuredValue session_value(const Server& server, const Session& session) {
-  StructuredValue::Object result = attached_state(server, session);
-  result.emplace("id", session.id().value());
-  result.emplace("name", session.name());
-  result.emplace("path", session.path());
-  result.emplace("window_count", session.window_count());
-  return StructuredValue{std::move(result)};
+  return encode_row(SessionRow{session, external_client_count(server, session)},
+                    session_fields);
 }
 
 StructuredValue window_value(const Window& window) {
-  return StructuredValue::Object{
-      {"active", window.active()},         {"height", window.height()},
-      {"id", window.id().value()},         {"index", window.index()},
-      {"layout", window.layout()},         {"name", window.name()},
-      {"pane_count", window.pane_count()}, {"session_id", window.session_id().value()},
-      {"width", window.width()},
-  };
+  return encode_row(window, window_fields);
 }
 
-StructuredValue pane_value(const Pane& pane) {
-  return StructuredValue::Object{
-      {"active", pane.active()},
-      {"command", pane.command()},
-      {"dead", pane.dead()},
-      {"height", pane.height()},
-      {"id", pane.id().value()},
-      {"index", pane.index()},
-      {"path", pane.path()},
-      {"pid", pane.pid()},
-      {"session_id", pane.session_id().value()},
-      {"title", pane.title()},
-      {"width", pane.width()},
-      {"window_id", pane.window_id().value()},
-  };
-}
+StructuredValue pane_value(const Pane& pane) { return encode_row(pane, pane_fields); }
 
 libtmux::expected<BoundedRegex, std::string>
 BoundedRegex::compile(std::string_view pattern) {
