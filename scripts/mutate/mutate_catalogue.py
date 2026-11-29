@@ -968,7 +968,7 @@ CATALOGUE: t.Final = (
         "method's index entry",
         python_test=(
             "scripts/docs/tests/test_api_index.py::ApiIndexTest::"
-            "test_default_argument_calls_are_not_method_names"
+            "test_method_names_survive_defaults_and_deleted_function_reasons"
         ),
     ),
     Mutation(
