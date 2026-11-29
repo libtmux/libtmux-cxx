@@ -5224,6 +5224,7 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
 - [`Free symbols`](#libtmux-relations-hpp-free-symbols)
   - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of)
   - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of-2)
+  - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of-3)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of)
   - [`RelatedMany`](#libtmux-relations-hpp-free-symbols-relatedmany)
   - [`RelatedOne`](#libtmux-relations-hpp-free-symbols-relatedone)
@@ -5233,6 +5234,7 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
   - [`none_of`](#libtmux-relations-hpp-free-symbols-none-of)
   - [`is`](#libtmux-relations-hpp-free-symbols-is)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-2)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-3)
 
 <a id="libtmux-relations-hpp-quantifier"></a>
 ### `Quantifier`
@@ -5270,9 +5272,17 @@ Join two listings on the id one of them carries.  A relation predicate has to re
 #### `children_of`
 
 ```cpp
+template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete("keep the child listing alive while using the relation");
+```
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
+
+<a id="libtmux-relations-hpp-free-symbols-children-of-3"></a>
+#### `children_of`
+
+```cpp
 template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete;
 ```
-The rows are borrowed, so a listing that dies at the semicolon is refused here rather than dangling inside the predicate later.
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of"></a>
 #### `parent_of`
@@ -5280,7 +5290,7 @@ The rows are borrowed, so a listing that dies at the semicolon is refused here r
 ```cpp
 template <typename Child, typename Parent> [[nodiscard]] auto parent_of(const std::vector<Parent>& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
 ```
-The same join read the other way: the one row a child points at, or none.
+The same join read the other way: the one row a child points at, or none. Keep `rows` alive while using the lookup or a row it returns.
 
 <a id="libtmux-relations-hpp-free-symbols-relatedmany"></a>
 #### `RelatedMany`
@@ -5338,8 +5348,17 @@ An absent to-one link never satisfies `is`: a window with no active pane is not 
 #### `parent_of`
 
 ```cpp
+template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete("keep the parent listing alive while using the lookup or its result");
+```
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-3"></a>
+#### `parent_of`
+
+```cpp
 template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete;
 ```
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
 
 <a id="libtmux-cardinality-hpp"></a>
 ## `libtmux/cardinality.hpp`
@@ -6906,6 +6925,8 @@ Events tmux emits outside guarded control reply blocks.  Most are protocol notif
   - [`parse`](#libtmux-notification-hpp-free-symbols-parse)
   - [`parse`](#libtmux-notification-hpp-free-symbols-parse-2)
   - [`parse`](#libtmux-notification-hpp-free-symbols-parse-3)
+  - [`parse`](#libtmux-notification-hpp-free-symbols-parse-4)
+  - [`parse`](#libtmux-notification-hpp-free-symbols-parse-5)
   - [`layout_contains_pane`](#libtmux-notification-hpp-free-symbols-layout-contains-pane)
 
 <a id="libtmux-notification-hpp-notification"></a>
@@ -7182,15 +7203,33 @@ Events evicted before this watch took them, excluding events consumed by other c
 #### `parse`
 
 ```cpp
-ParsedNotification parse(Notification&&) = delete;
+ParsedNotification parse(Notification&&) = delete("keep the notification alive while using its parsed views");
 ```
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
 
 <a id="libtmux-notification-hpp-free-symbols-parse-3"></a>
 #### `parse`
 
 ```cpp
+ParsedNotification parse(const Notification&&) = delete("keep the notification alive while using its parsed views");
+```
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
+
+<a id="libtmux-notification-hpp-free-symbols-parse-4"></a>
+#### `parse`
+
+```cpp
+ParsedNotification parse(Notification&&) = delete;
+```
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
+
+<a id="libtmux-notification-hpp-free-symbols-parse-5"></a>
+#### `parse`
+
+```cpp
 ParsedNotification parse(const Notification&&) = delete;
 ```
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
 
 <a id="libtmux-notification-hpp-free-symbols-layout-contains-pane"></a>
 #### `layout_contains_pane`
@@ -7455,6 +7494,7 @@ Split `capture-pane -p` output into lines.  Every captured line is newline-termi
 - [`Free symbols`](#libtmux-capture-hpp-free-symbols)
   - [`capture_lines`](#libtmux-capture-hpp-free-symbols-capture-lines)
   - [`capture_lines`](#libtmux-capture-hpp-free-symbols-capture-lines-2)
+  - [`capture_lines`](#libtmux-capture-hpp-free-symbols-capture-lines-3)
   - [`without_trailing_blanks`](#libtmux-capture-hpp-free-symbols-without-trailing-blanks)
   - [`output_confirms`](#libtmux-capture-hpp-free-symbols-output-confirms)
 
@@ -7465,16 +7505,25 @@ Split `capture-pane -p` output into lines.  Every captured line is newline-termi
 #### `capture_lines`
 
 ```cpp
-template <typename Text> requires std::same_as<std::remove_cvref_t<Text>, std::string> && (!std::is_lvalue_reference_v<Text>) std::vector<std::string_view> capture_lines(Text&&) = delete;
+template <typename Text> requires std::same_as<std::remove_cvref_t<Text>, std::string> && (!std::is_lvalue_reference_v<Text>) std::vector<std::string_view> capture_lines(Text&&) = delete("keep the input string alive while using the line views");
 ```
-The lines are views into the text, so text that dies at the semicolon takes them with it — and `pane.capture()` returns its output by value, which makes `capture_lines(*pane.capture())` the natural thing to write and a use-after-free to run. Deleted for an rvalue string only: an lvalue string converts as before, and so does a literal.
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
 
 <a id="libtmux-capture-hpp-free-symbols-capture-lines-2"></a>
 #### `capture_lines`
 
 ```cpp
+template <typename Text> requires std::same_as<std::remove_cvref_t<Text>, std::string> && (!std::is_lvalue_reference_v<Text>) std::vector<std::string_view> capture_lines(Text&&) = delete;
+```
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
+
+<a id="libtmux-capture-hpp-free-symbols-capture-lines-3"></a>
+#### `capture_lines`
+
+```cpp
 [[nodiscard]] inline std::vector<std::string_view> capture_lines(std::string_view output);
 ```
+Keep `output`'s string alive while using the returned line views. Store the result of `Pane::capture()` in a named variable before splitting it.
 
 <a id="libtmux-capture-hpp-free-symbols-without-trailing-blanks"></a>
 #### `without_trailing_blanks`

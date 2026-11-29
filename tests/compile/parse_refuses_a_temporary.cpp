@@ -3,6 +3,10 @@
 
 #include <libtmux/libtmux.hpp>
 
+#ifdef LIBTMUX_TEST_CONST_NOTIFICATION
+const libtmux::Notification made();
+#else
 libtmux::Notification made();
+#endif
 
 auto rejected() { return libtmux::parse(made()); }

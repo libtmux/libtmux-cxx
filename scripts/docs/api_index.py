@@ -284,7 +284,7 @@ def _function_symbol(signature: str) -> str | None:
     ]
     if not names:
         return None
-    ignored = {"decltype", "noexcept", "requires", "sizeof"}
+    ignored = {"decltype", "delete", "noexcept", "requires", "sizeof"}
     for match in reversed(names):
         if match.group("name") not in ignored:
             return match.group("name")

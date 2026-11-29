@@ -47,6 +47,10 @@ struct Options {
 struct Waiter {
   void wait_ready(std::chrono::steady_clock::time_point deadline =
                       std::chrono::steady_clock::time_point::max());
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+  /// The input must outlive the borrowed view.
+  void borrow(int&&) = delete("keep the input alive");
+#endif
 };
 
 /// A templated public value wrapper.

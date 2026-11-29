@@ -20,16 +20,21 @@
 
 LIBTMUX_NAMESPACE_BEGIN
 
-/// The lines are views into the text, so text that dies at the semicolon takes
-/// them with it — and `pane.capture()` returns its output by value, which makes
-/// `capture_lines(*pane.capture())` the natural thing to write and a
-/// use-after-free to run. Deleted for an rvalue string only: an lvalue string
-/// converts as before, and so does a literal.
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+template <typename Text>
+  requires std::same_as<std::remove_cvref_t<Text>, std::string> &&
+               (!std::is_lvalue_reference_v<Text>)
+std::vector<std::string_view> capture_lines(Text&&) =
+    delete("keep the input string alive while using the line views");
+#else
 template <typename Text>
   requires std::same_as<std::remove_cvref_t<Text>, std::string> &&
                (!std::is_lvalue_reference_v<Text>)
 std::vector<std::string_view> capture_lines(Text&&) = delete;
+#endif
 
+/// Keep `output`'s string alive while using the returned line views. Store the
+/// result of `Pane::capture()` in a named variable before splitting it.
 [[nodiscard]] inline std::vector<std::string_view>
 capture_lines(std::string_view output) {
   std::vector<std::string_view> lines;

@@ -95,8 +95,15 @@ struct ParsedNotification {
 };
 
 [[nodiscard]] ParsedNotification parse(const Notification& notification);
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+ParsedNotification parse(Notification&&) =
+    delete("keep the notification alive while using its parsed views");
+ParsedNotification parse(const Notification&&) =
+    delete("keep the notification alive while using its parsed views");
+#else
 ParsedNotification parse(Notification&&) = delete;
 ParsedNotification parse(const Notification&&) = delete;
+#endif
 
 /// Whether `pane_id` (<code>\%N</code>) is still part of a window's arrangement,
 /// reading a `layout_change` notification's own `text` — `window_layout` followed by
