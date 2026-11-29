@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -546,7 +547,7 @@ int run(std::vector<std::string> arguments, std::istream& input, std::ostream& o
       }
     };
     execution = request.command == "load" || request.command == "shell"
-                    ? with_interrupts(operation)
+                    ? with_interrupts(std::ref(operation))
                     : operation();
     const auto& result = execution.value;
     // --ndjson carried each one as it happened; the other modes say them here,
