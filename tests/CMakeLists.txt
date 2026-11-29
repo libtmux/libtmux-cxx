@@ -1073,10 +1073,23 @@ foreach(
   cardinality_refuses_a_produced_element
   capture_lines_refuses_a_temporary
   parse_refuses_a_temporary
+  parse_refuses_a_const_temporary
   relation_join_refuses_a_temporary
+  parent_join_refuses_a_temporary
   entity_ids_do_not_mix
   no_implicit_submit)
-  add_library(libtmux_compile_${probe} OBJECT EXCLUDE_FROM_ALL compile/${probe}.cpp)
+  set(probe_source "${probe}")
+  set(probe_definition "")
+  if(probe STREQUAL "parse_refuses_a_const_temporary")
+    set(probe_source parse_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_CONST_NOTIFICATION)
+  elseif(probe STREQUAL "parent_join_refuses_a_temporary")
+    set(probe_source relation_join_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PARENT_JOIN)
+  endif()
+  add_library(libtmux_compile_${probe} OBJECT EXCLUDE_FROM_ALL
+              compile/${probe_source}.cpp)
+  target_compile_definitions(libtmux_compile_${probe} PRIVATE ${probe_definition})
   target_link_libraries(
     libtmux_compile_${probe} PRIVATE libtmux_build_options libtmux::libtmux)
 

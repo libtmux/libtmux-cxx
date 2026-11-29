@@ -44,13 +44,19 @@ template <typename Parent, typename Child>
   };
 }
 
-/// The rows are borrowed, so a listing that dies at the semicolon is refused
-/// here rather than dangling inside the predicate later.
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+template <typename Parent, typename Child>
+auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>,
+                 StringFieldHandle<Parent>) =
+    delete("keep the child listing alive while using the relation");
+#else
 template <typename Parent, typename Child>
 auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>,
                  StringFieldHandle<Parent>) = delete;
+#endif
 
 /// The same join read the other way: the one row a child points at, or none.
+/// Keep `rows` alive while using the lookup or a row it returns.
 template <typename Child, typename Parent>
 [[nodiscard]] auto parent_of(const std::vector<Parent>& rows,
                              StringFieldHandle<Child> foreign_key,
@@ -137,8 +143,15 @@ template <typename Entity>
       collector.take()}};
 }
 
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+template <typename Child, typename Parent>
+auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>,
+               StringFieldHandle<Parent>) =
+    delete("keep the parent listing alive while using the lookup or its result");
+#else
 template <typename Child, typename Parent>
 auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>,
                StringFieldHandle<Parent>) = delete;
+#endif
 
 LIBTMUX_NAMESPACE_END
