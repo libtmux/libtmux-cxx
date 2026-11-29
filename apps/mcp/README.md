@@ -149,6 +149,10 @@ keep the stable IDs they return. These are the common workflows:
 | [`search_panes`][tool-search_panes] | `pattern` | Matching pane IDs and matching lines |
 | [`call_read_tools_batch`][tool-call_read_tools_batch] | `operations`, `onError?` | Ordered nested results, counters, and explicit truncation state |
 
+On tmux, `list_sessions` and `get_session_info` exclude this MCP process's
+wait observers from `client_count` when they can list clients. Otherwise they
+use tmux's `session_attached` count. `attached` is true for a positive count.
+
 ### What to know before an agent drives it
 
 - Read terminal text without changing pane modes: [`capture_pane`][tool-capture_pane]
