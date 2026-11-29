@@ -1155,7 +1155,7 @@ Requests withdrawal; false means no live transport cancellation remains. The eve
 <a id="libtmux-execution-hpp"></a>
 ## `libtmux/execution.hpp`
 
-Submits lazily and waits on the supplied scheduler's worker. Owns a Server copy. Runtime, scheduler and an explicit stop source must outlive the connected operation. Each pending command occupies one scheduler worker; dependent wait/signal commands need enough workers to make progress. The value channel carries expected<string, CommandFailure>, including cancellation and its delivery information. The explicit stop token requests transport cancellation; receiver stop requests may stop scheduling before command admission. Other exceptions use the error channel. Global observers remain subject to CommandRuntime::dispatch_ready.
+Optional NVIDIA stdexec adapter for commands admitted by CommandRuntime. Pending commands leave the supplied scheduler available for other work.
 
 **Symbols:**
 
@@ -1171,7 +1171,7 @@ Submits lazily and waits on the supplied scheduler's worker. Owns a Server copy.
 ```cpp
 template <stdexec::scheduler Scheduler> [[nodiscard]] auto command_sender(Scheduler scheduler, const Server& server, CommandRuntime& runtime, CommandRequest request, stdexec::inplace_stop_token stop = {});
 ```
-Submits lazily and waits on the supplied scheduler's worker. Owns a Server copy. Runtime, scheduler and an explicit stop source must outlive the connected operation. Each pending command occupies one scheduler worker; dependent wait/signal commands need enough workers to make progress. The value channel carries expected<string, CommandFailure>, including cancellation and its delivery information. The explicit stop token requests transport cancellation; receiver stop requests may stop scheduling before command admission. Other exceptions use the error channel. Global observers remain subject to CommandRuntime::dispatch_ready.
+Schedules admission and receiver completion on the supplied scheduler. A scheduler that dispatches on another thread must return from posting the work without waiting for the receiver. Inline completion is supported. The runtime hands off an admitted result from its completion thread. An inline scheduler can run a receiver on that thread. Receivers running there must return promptly and arrange runtime shutdown on another thread.  Owns the server and request. The connected operation owns the receiver. Keep the operation state alive until receiver completion begins. Keep the runtime, scheduler and explicit stop source alive through completion, even if `CommandRuntime::close` has already returned.  The value channel carries the output string. The error channel carries `CommandFailure`, including delivery information, or `std::exception_ptr`. The scheduler can also stop admission or delivery. Admission forwards scheduler errors. Delivery scheduling errors use `std::exception_ptr`. Receiver stop can stop admission or request transport cancellation after admission. The optional explicit token also requests transport cancellation. Global observers still require `CommandRuntime::dispatch_ready`.
 
 <a id="libtmux-capabilities-hpp"></a>
 ## `libtmux/capabilities.hpp`

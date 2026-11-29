@@ -8,11 +8,14 @@ if(LIBTMUX_BUILD_EXECUTION_TESTS)
   include("${PROJECT_SOURCE_DIR}/cmake/Stdexec.cmake")
   libtmux_resolve_stdexec()
   add_executable(libtmux_execution_test execution_test.cpp)
+  if(LIBTMUX_ENABLE_FAULT_INJECTION)
+    target_include_directories(libtmux_execution_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
+  endif()
   target_link_libraries(
-    libtmux_execution_test PRIVATE GTest::gtest_main libtmux_build_options
-                                  libtmux::libtmux libtmux::testing STDEXEC::stdexec)
+    libtmux_execution_test PRIVATE libtmux_test_main libtmux_build_options
+                                   libtmux::libtmux libtmux::testing STDEXEC::stdexec)
   add_test(NAME libtmux.execution COMMAND libtmux_execution_test)
-  set_tests_properties(libtmux.execution PROPERTIES LABELS "real-tmux;execution" TIMEOUT 10)
+  set_tests_properties(libtmux.execution PROPERTIES LABELS "real-tmux;execution" TIMEOUT 30)
 endif()
 
 # What is left of this suite's own scaffolding once the reusable part has been

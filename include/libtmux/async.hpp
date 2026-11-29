@@ -24,9 +24,10 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 class Server;
+
 namespace detail {
-struct CommandCancellationAccess;
-}
+class CommandCompletion;
+} // namespace detail
 
 enum class ReadyStatus : std::uint8_t { ready, timeout, closed };
 
@@ -137,6 +138,7 @@ private:
   struct State;
   explicit CommandRuntime(std::unique_ptr<State> state) noexcept;
   friend class Server;
+  friend class detail::CommandCompletion;
 
   std::unique_ptr<State> state_;
 };
@@ -207,7 +209,6 @@ private:
   [[nodiscard]] std::function<void()> cancellation_callback() const;
   friend class CommandRuntime;
   friend class Server;
-  friend struct detail::CommandCancellationAccess;
 
   std::unique_ptr<State> state_;
 };

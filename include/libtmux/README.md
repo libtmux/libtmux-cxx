@@ -97,9 +97,9 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`keys.hpp`](keys.hpp) | Key names, kept apart from the text a pane is sent |
 | [`options.hpp`](options.hpp) | Options at the scope that holds them, and what "inherited" means |
 
-Include [`execution.hpp`](execution.hpp) and the NVIDIA stdexec headers to use
-a command sender. Each pending command occupies one scheduler worker. The
-[adapter contract](../../docs/execution.md) covers results and cancellation.
+Command senders release the scheduler worker after admission. The adapter
+needs [`execution.hpp`](execution.hpp) and the NVIDIA stdexec headers. See the
+[adapter contract](../../docs/execution.md) for delivery and cancellation.
 
 ### Machinery
 

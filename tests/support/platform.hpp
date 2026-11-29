@@ -11,12 +11,24 @@
 
 #include <gtest/gtest.h>
 
+#if defined(__linux__)
+#include <cstddef>
+#include <filesystem>
+#include <iterator>
+#endif
+
 namespace libtmux::test {
 
 // `/proc` — the Linux process filesystem. Tests use it to read what a process
 // was really started with, rather than what tmux says it was.
 #if defined(__linux__)
 inline constexpr bool kHasProcfs = true;
+
+[[nodiscard]] inline std::size_t thread_count() {
+  return static_cast<std::size_t>(
+      std::distance(std::filesystem::directory_iterator{"/proc/self/task"},
+                    std::filesystem::directory_iterator{}));
+}
 #else
 inline constexpr bool kHasProcfs = false;
 #endif

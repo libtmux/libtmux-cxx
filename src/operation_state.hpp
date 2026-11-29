@@ -425,6 +425,10 @@ template <typename T> class OperationCancellation final {
 public:
   OperationCancellation() noexcept = default;
 
+  [[nodiscard]] std::shared_ptr<OperationRelay> relay() const noexcept {
+    return relay_;
+  }
+
   [[nodiscard]] bool request_cancel() const {
     return relay_ && relay_->request_cancel();
   }
@@ -573,6 +577,9 @@ public:
   }
 
   [[nodiscard]] bool registered() const noexcept { return token_.has_value(); }
+
+  // Leave the registered one-shot record owned by its completion queue.
+  void release_to_queue() noexcept { token_.reset(); }
 
   void detach() noexcept {
     if (token_) {

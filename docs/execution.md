@@ -4,28 +4,51 @@
 explicitly and supply stdexec headers alongside the installed libtmux target.
 The normal umbrella header and core CMake target do not require stdexec.
 
-`command_sender(scheduler, server, runtime, request, stop)` submits only after
-the connected sender starts on the supplied scheduler. It owns the request and
-a copy of the server handle. Keep the runtime, scheduler and any explicit stop
-source alive until completion. The optional stop argument is a
-`stdexec::inplace_stop_token`.
+`command_sender(scheduler, server, runtime, request, stop)` starts admission on
+the supplied scheduler. Admission can wait for the daemon's version probe.
+Once admitted, the command uses the runtime's transport and the scheduler
+worker can start other work, including the command that releases a pending
+`wait-for`. The adapter creates no threads.
 
-The value channel carries `expected<std::string, CommandFailure>`. A failed
-command or explicit cancellation remains a value with its delivery status;
-allocation exceptions use the sender error channel. A receiver stop request
-can stop scheduling before admission. Pass the explicit token to request
-transport cancellation after admission. Cancellation cannot undo tmux work.
-Global command observers still require `CommandRuntime::dispatch_ready`.
+The sender owns the request and a copy of `Server`. The connected operation
+owns its receiver and must live until completion begins. Keep the runtime,
+scheduler and any explicit stop source alive through completion, including
+when `CommandRuntime::close` has returned with delivery still queued.
 
-Each pending command blocks one scheduler worker. A wait and the command that
-signals it need at least two available workers. `when_all` composes these
-operations, but does not change the supplied scheduler's capacity. The adapter
-adds no worker threads of its own.
+The runtime's completion thread passes results to the supplied scheduler. For
+an inline scheduler the receiver can run on the runtime's completion thread.
+Receivers on that thread must return promptly and arrange runtime shutdown on
+another thread. A scheduler that dispatches on another thread must return from
+posting the work without waiting for the receiver. The adapter completes the
+receiver after posting has finished, so a pool may leave scope after
+`sync_wait`, including when `sync_wait` throws a command error.
+
+When `CommandRuntime::close` returns, the runtime has handed off the results
+of commands it admitted. The scheduler may still have receiver work queued.
+The shutdown report's `safe_to_unload` flag covers the runtime's own work.
+Drain scheduler deliveries and receivers before unloading code they use.
+Global command observers require `CommandRuntime::dispatch_ready` or
+`CommandRuntime::discard_ready` to release their obligations.
+
+Output arrives as a `std::string` value. Admission refusal, tmux failure and
+transport cancellation reach `set_error` as `CommandFailure`, including their
+delivery status. `stdexec::upon_error` can inspect or recover from that error.
+Exceptions reach the error channel as `std::exception_ptr`. The scheduler can
+stop admission or delivery. Admission forwards the scheduler's errors, and
+delivery scheduling errors use `std::exception_ptr`.
+
+The receiver's stop token applies to both scheduling and transport. If it stops
+admission, the sender completes with `set_stopped`. After admission it requests
+cancellation and the receiver sees the transport outcome. `when_all` uses this
+token to cancel siblings after an error. A call can also pass a separate
+`stdexec::inplace_stop_token`. If that token is stopped before admission, the
+sender reports `CommandFailure` with `cancelled` and `not_started`.
 
 The pinned test dependency is stdexec commit
 [`34fa94719f97f49a553811423fa1200172f22a0e`](https://github.com/NVIDIA/stdexec/tree/34fa94719f97f49a553811423fa1200172f22a0e).
-Tests cover lazy admission, composed replies, a wait/signal pair, failure
-delivery and explicit cancellation before and after transport admission.
+The real-tmux suite covers one-worker wait and signal progress, sixteen pending
+commands in a fixed worker pool, typed refusal and failure, explicit
+cancellation and shutdown racing with start and observer dispatch.
 
 Configure the optional suite:
 
@@ -33,6 +56,9 @@ Configure the optional suite:
 $ cmake --preset cxx-dev \
     -DLIBTMUX_BUILD_EXECUTION_TESTS=ON
 ```
+
+To use a stdexec checkout, set `LIBTMUX_STDEXEC_INCLUDE_DIR` to its `include`
+directory when configuring.
 
 ```console
 $ cmake --build --preset cxx-dev \
@@ -45,8 +71,3 @@ $ ctest --preset cxx-dev \
     --output-on-failure \
     --no-tests=error
 ```
-
-A nonblocking callback adapter remains separate work. The callback prototype
-executes on GCC, while its Clang code generation exceeds the bounded checks.
-This scheduler adapter establishes a portable composition path; it does not
-claim callback completion or native `std::execution` availability.
