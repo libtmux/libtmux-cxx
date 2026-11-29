@@ -1067,17 +1067,16 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="startable-keeps-bootstrap-selector",
         path="src/backend.cpp",
-        find="    endpoint->connection = selector;",
-        replace='    endpoint->connection = {"-S", *resolved};',
+        find="    endpoint->connection = connection;",
+        replace='    endpoint->connection = {"-S", selected->launch};',
         target="libtmux_server_identity_test",
         test_regex=(
             r"^libtmux[.]server[.]identity[.]ServerIdentity[.]"
             r"StartableAtSocketNameSucceedsUnderAFreshTmuxTmpdir$"
         ),
-        guards="a startable server's first command keeps the caller's own "
-        "-L/default selector, so tmux creates the tmux-<uid> directory a "
-        "fresh socket lives under; pinning that first command to a bare "
-        "-S <path> of our own skips the step that creates it",
+        guards="ordinary startup retains the captured -L/default selector for "
+        "its probe and creation command, so tmux prepares the fresh "
+        "named-socket directory",
     ),
     Mutation(
         mutation_id="wait-for-text-defers-active-row-match",

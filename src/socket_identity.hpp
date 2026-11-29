@@ -35,9 +35,19 @@
 LIBTMUX_NAMESPACE_BEGIN
 namespace detail {
 
+struct SocketPath {
+  std::string selected;
+  std::string launch;
+  bool named{};
+};
+
 // Empty when the selector is not understood or its Unix path cannot resolve.
-[[nodiscard]] std::optional<std::string>
-resolved_socket_path(const std::vector<std::string>& selector);
+[[nodiscard]] std::optional<SocketPath>
+resolved_socket_path(const std::vector<std::string>& selector,
+                     const std::vector<std::string>& environment = {});
+
+[[nodiscard]] expected<void, std::string>
+prepare_socket_directory(const std::string& directory, bool create = true);
 
 // Owns a private hard link to one socket inode.
 class SocketAlias final {

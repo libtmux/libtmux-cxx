@@ -29,6 +29,11 @@ as `pane::width > 80.9`.
 
 ### Breaking
 
+- `ExecutionPolicy` and `ConnectionOptions` gain `child_environment`, an
+  optional complete child environment. Omitting it captures the host values
+  when the handle is constructed. Rebuild C++20 and C++23 consumers because
+  the layout of both types has changed. (#44)
+
 - `CommandReport::argv` masks marked argument bytes and keeps one element per
   argument. Control and custom executor failure diagnostics also filter exact
   byte matches of marked portions, as subprocess diagnostics already do.
@@ -73,6 +78,28 @@ as `pane::width > 80.9`.
   Before: `server.save_buffer("copy", "~/copy.txt")`
   After: `server.save_buffer("copy", home / "copy.txt")`, with `home` expanded
   by the caller as an absolute `std::filesystem::path`.
+
+### Ownership
+
+- `LifecycleOptions::timeout` now covers version discovery and receipt
+  dispatch together. A slow probe leaves only the remaining time for the
+  command. (#44)
+
+- `own_server`, `own_session`, `own_window` and `own_pane` return move-only
+  owners for resources created through the POSIX subprocess backend. Explicit
+  `adopt` accepts destruction responsibility for an existing object. `close()`
+  checks the daemon generation and object ID. A retained `cleanup()` handle
+  reports the result after scope exit and allows a failed cleanup to be
+  retried. (#44)
+- `with_owned` reports failures from both the body and cleanup. A failed
+  creation with a receipt can roll back the object it created. An incomplete
+  receipt can leave the result uncertain. (#44)
+- `find_or_create_*` returns an owner on creation and a borrowed handle on
+  reuse. Calls coordinate inside the process. `discover_servers` probes a
+  bounded set of socket directories and reports failures and truncation. (#44)
+- `ScopedTmuxServer` keeps its private directory when teardown cannot observe
+  the owned daemon's exit. (#44)
+
 
 ### Server
 

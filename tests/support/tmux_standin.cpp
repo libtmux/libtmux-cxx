@@ -11,9 +11,9 @@
 //              stdout as a pre-3.2 client does, exit with `status`
 //   reporting  answer the version probe as a daemon of `release` does, and
 //              find no server for anything else
-//   log        append each argument and then `--` to `log`; with
-//              LIBTMUX_TEST_REWRITE_FENCE set, rewrite the version fence of a
-//              format to 9.9z; run `real`
+//   log        append each argument and then `--` to `log`. If the optional
+//              `rewrite-fence` file exists, rewrite the version fence to 9.9z.
+//              Run `real`.
 //   canary     append the arguments and whether TMUX, TMUX_PANE and TMUX_TMPDIR
 //              arrived to `trace`, as words, never values; `sandbox` is the
 //              TMUX_TMPDIR that counts as the sandbox
@@ -189,8 +189,8 @@ bool contains(const Arguments& arguments, std::string_view word) {
     entry += argument + "\n";
   }
   append(need(config, "log"), entry + "--\n");
-  const auto rewrite = environment("LIBTMUX_TEST_REWRITE_FENCE");
-  if (rewrite.has_value() && !rewrite->empty()) {
+  const auto rewrite = config.find("rewrite-fence");
+  if (rewrite != config.end() && ::access(rewrite->second.c_str(), F_OK) == 0) {
     constexpr std::string_view fence = "#{==:#{version},";
     for (auto& argument : arguments) {
       if (std::string_view{argument}.starts_with(fence)) {

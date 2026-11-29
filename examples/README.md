@@ -19,10 +19,12 @@ Or run them all the way CI does:
 $ ctest --preset cxx-dev -R example
 ```
 
-Each starts a private server through
-[`scratch_server.hpp`](scratch_server.hpp) and kills it on the way out, so your
-own tmux is untouched. The header is four lines over `libtmux::testing`;
-[`tests/`](tests/README.md) shows using it from outside the package.
+The tour and its companion programs use a private server from
+[`scratch_server.hpp`](scratch_server.hpp). The lifecycle example starts a
+private server with `own_server`. The selected-server example requires both an
+explicit socket environment variable and `--use-selected-server`. It owns the
+session it creates on that server. The [example tests](tests/README.md) run
+it against a fixture.
 
 These also build as their own project, against an install:
 
@@ -46,6 +48,8 @@ and error handling and can be built against an installed package.
 | [`04-errors.cpp`](04-errors.cpp) | What failure looks like | Every way a call can fail and what each one tells you. Nothing throws. |
 | [`05-readme.cpp`](05-readme.cpp) | The README, compiled | Every C++ sample in the top-level README lives here. |
 | [`06-streaming.cpp`](06-streaming.cpp) | Watching instead of asking | A control connection held open, tmux's events read as they happen, and pane output as it is printed. Then the same stream from a program that owns its event loop, through the descriptor that goes readable when a take would return something. |
+| [`07-default.cpp`](07-default.cpp) | Borrow a selected server | Create a session, use it and check its cleanup. |
+| [`08-lifecycle.cpp`](08-lifecycle.cpp) | Own a private server | Check creation, reuse, explicit adoption and scope cleanup. |
 | [`07-windows-psmux.cpp`](07-windows-psmux.cpp) | The Windows preview | Connect to an existing session and make exact, read-only entity queries. Its [native runner](windows/README.md) also wraps the MCP server in an isolated fixture. |
 | [`08-quickstart.cpp`](08-quickstart.cpp) | The README's quick start | A whole program on a private server: start a session, type a command, wait for its answer. Its output is compared with [`08-quickstart.out`](08-quickstart.out). |
 
