@@ -72,8 +72,9 @@ generic one.
 
 **Cardinality could dangle on a temporary pipeline.** Fixed by taking an
 lvalue. `first(...)` and `exactly_one(...)` borrow elements from that range.
-An owning temporary would destroy the borrowed storage at the semicolon. `borrowed_range` was the wrong tool: `filter_view` is not borrowed,
-so it would have rejected the safe named-list case too.
+An owning temporary would destroy the borrowed storage at the semicolon.
+Requiring `borrowed_range` would also reject the safe named-list case
+because `filter_view` does not satisfy that concept.
 
 Requiring an lvalue costs one named variable per call and rejects the whole
 class at compile time, including the safe uses. That trade was taken

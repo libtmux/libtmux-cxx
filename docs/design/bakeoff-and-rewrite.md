@@ -378,28 +378,20 @@ reference type is `const T&`. They take ordinary predicates; they require a
 `FilterExpr<T>` only when inspecting or translating its AST. Compile probes
 prevent generic APIs from imposing either `Snapshot<T>` or `FilterExpr<T>`.
 
-`cardinality_result<T>` is the package-selected expected type with
-`CardinalityError` as its error value.
+The borrowing lookups take a named forward range whose iterators yield
+stable lvalue references. Bind a filtered view to a local variable before
+calling either lookup. A temporary range or a view that produces values is
+rejected at compile time.
 
-Reference-returning cardinality helpers additionally require a
-`std::ranges::forward_range` with stable `const T&` references. `first` returns
-a nullable `const T*`. Erasure or reallocation can invalidate it.
-`exactly_one` returns `cardinality_result<std::reference_wrapper<const T>>`; its
-`CardinalityError` distinguishes `NoMatch` from `Multiple`, and it examines at
-most two elements. The stronger iterator category is required because advancing
-a single-pass iterator may invalidate its first reference. This is a safety
-adaptation to the requested reference signature and requires approval in the
-written-spec review.
+`first` returns a pointer to the first element, or null for an empty range.
+`exactly_one` returns a reference wrapper on success. Its error value is
+`CardinalityError::none_matched` or `CardinalityError::several_matched`.
+Both results borrow the row's storage. Erasure or reallocation can invalidate
+the borrow.
 
-For a general input range, `first_value` returns
-`std::optional<std::ranges::range_value_t<R>>`, and `exactly_one_value` returns
-`cardinality_result<std::ranges::range_value_t<R>>`. These owning overloads
-preserve single-pass range support without claiming unsafe reference lifetime.
-
-Reference-returning helpers accept lvalue ranges and explicitly borrowed
-rvalues. They reject temporary owning snapshots, containers, and unsafe
-prvalue-producing ranges at compile time. A caller binds an ordinary filtered
-view before requesting a reference from it.
+`first_owned` and `exactly_one_owned` materialize the row and accept
+single-pass and temporary ranges. The first returns an optional and the second
+returns an expected value with the same cardinality errors.
 
 ### Edge parser and serialization
 
