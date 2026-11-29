@@ -12,6 +12,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iomanip>
 #include <random>
@@ -2057,9 +2058,10 @@ static Execution execute_impl(const Request& request, const EventSink& event,
 }
 Execution execute(const Request& request, const EventSink& event,
                   const PromptSink& prompt) {
+  const auto operation = [&] { return execute_impl(request, event, prompt); };
   if (request.command == "load" || request.command == "shell")
-    return with_interrupts([&] { return execute_impl(request, event, prompt); });
-  return execute_impl(request, event, prompt);
+    return with_interrupts(std::ref(operation));
+  return operation();
 }
 
 std::string human_result(const Request& request, const Json& result, bool colour) {
