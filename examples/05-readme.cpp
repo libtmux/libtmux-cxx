@@ -155,8 +155,8 @@ int main() {
         *panes | libtmux::matching(libtmux::pane::command.starts_with("nv") &&
                                    libtmux::pane::active);
 
-    if (auto pane = libtmux::first(editing)) {
-      (void)pane->get().send_key("Escape");
+    if (const auto* pane = libtmux::first(editing)) {
+      (void)pane->send_key("Escape");
     }
   }
   // #endregion intro

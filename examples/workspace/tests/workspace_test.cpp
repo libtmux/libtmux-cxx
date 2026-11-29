@@ -45,8 +45,8 @@ TEST(WorkspaceBuilder, BuildsEveryWindowAndPaneDescribed) {
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
   auto editors = *windows | matching(window::name == "editor");
   auto logs = *windows | matching(window::name == "logs");
-  EXPECT_TRUE(first(editors).has_value());
-  EXPECT_TRUE(first(logs).has_value());
+  EXPECT_NE(first(editors), nullptr);
+  EXPECT_NE(first(logs), nullptr);
 
   const auto panes = server.panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;

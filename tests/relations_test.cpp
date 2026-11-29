@@ -75,15 +75,15 @@ TEST(Relations, ASessionIsSelectedByTheWindowsItHolds) {
   auto editing =
       listings.sessions |
       matching(any_of<Session>("windows", windows_of, window::name == "editor"));
-  const auto found = first(editing);
-  ASSERT_TRUE(found.has_value());
-  EXPECT_EQ(found->get().window_count(), 3);
+  const auto* found = first(editing);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->window_count(), 3);
 
   auto quiet = listings.sessions | matching(none_of<Session>("windows", windows_of,
                                                              window::name == "editor"));
-  const auto other = first(quiet);
-  ASSERT_TRUE(other.has_value());
-  EXPECT_EQ(other->get().name(), "quiet");
+  const auto* other = first(quiet);
+  ASSERT_NE(other, nullptr);
+  EXPECT_EQ(other->name(), "quiet");
 }
 
 TEST(Relations, AWindowIsSelectedByTheSessionHoldingIt) {
