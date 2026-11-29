@@ -27,7 +27,8 @@ template <typename Result> bool failed(const Result& result, const char* doing) 
 } // namespace
 
 int main() {
-  const example::ScratchServer scratch = example::ScratchServer::open();
+  const example::ScratchServer scratch =
+      example::ScratchServer::open_or_borrow_arena("cpp-workspace");
   const libtmux::Server& server = scratch.get();
 
   const std::array layouts{libtmux::LayoutRequest{"even-horizontal", 2}};
@@ -172,6 +173,9 @@ int main() {
   // last.
   if (failed(windows->front().select(), "selecting the first window")) {
     return 1;
+  }
+  if (scratch.borrows_server()) {
+    return scratch.print_arena_evidence("cpp-workspace");
   }
   return 0;
 }
