@@ -565,11 +565,14 @@ TEST(NotificationParse, KeepsFreeTextWholeIncludingItsSpaces) {
 // hold the spaces and newlines that would otherwise separate fields. Only the
 // prefix is tokenised.
 TEST(NotificationParse, TakesOutputPayloadWholeAfterItsPane) {
-  const auto held = notification_of("%output %2 two words\nand a newline");
+  using namespace std::string_view_literals;
+  constexpr std::string_view prefix = "%output %2 ";
+  const auto held = notification_of("%output %2  two words\nand a\0byte"sv);
   const auto parsed = libtmux::parse(held);
   EXPECT_EQ(parsed.kind, libtmux::NotificationKind::output);
   EXPECT_EQ(parsed.pane, "%2");
-  EXPECT_EQ(as_text(parsed.payload), "two words\nand a newline");
+  EXPECT_EQ(as_text(parsed.payload), " two words\nand a\0byte"sv);
+  EXPECT_EQ(parsed.payload.data(), held.body.data() + prefix.size());
 }
 
 TEST(NotificationParse, ReadsTheAgeOfExtendedOutput) {
@@ -583,14 +586,29 @@ TEST(NotificationParse, ReadsTheAgeOfExtendedOutput) {
 }
 
 TEST(NotificationParse, IgnoresFutureExtendedOutputFieldsBeforeTheDelimiter) {
+  constexpr std::string_view prefix = "%extended-output %5 1234 @42 %7 : ";
   const auto held =
-      notification_of("%extended-output %5 1234 future fields : late bytes");
+      notification_of("%extended-output %5 1234 @42 %7 :  late : bytes\n");
   const auto parsed = libtmux::parse(held);
   EXPECT_EQ(parsed.kind, libtmux::NotificationKind::extended_output);
   EXPECT_EQ(parsed.pane, "%5");
   ASSERT_TRUE(parsed.age.has_value());
   EXPECT_EQ(*parsed.age, 1234U);
-  EXPECT_EQ(as_text(parsed.payload), "late bytes");
+  EXPECT_EQ(as_text(parsed.payload), " late : bytes\n");
+  EXPECT_EQ(parsed.payload.data(), held.body.data() + prefix.size());
+}
+
+TEST(NotificationParse, LeavesPayloadEmptyWithoutItsSeparator) {
+  const auto output = notification_of("%output %2");
+  const auto parsed_output = libtmux::parse(output);
+  EXPECT_EQ(parsed_output.pane, "%2");
+  EXPECT_TRUE(parsed_output.payload.empty());
+
+  const auto extended = notification_of("%extended-output %5 1234 :incomplete");
+  const auto parsed_extended = libtmux::parse(extended);
+  EXPECT_EQ(parsed_extended.pane, "%5");
+  EXPECT_EQ(parsed_extended.age, 1234U);
+  EXPECT_TRUE(parsed_extended.payload.empty());
 }
 
 TEST(NotificationParse, RejectsAnExtendedOutputAgeWithTrailingText) {
