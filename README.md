@@ -519,11 +519,14 @@ if (const auto none = libtmux::exactly_one(absent); !none.has_value()) {
 ```
 
 This prints `exactly one:` with the pane, then `not one:` with the reason.
-[`first`][ref-first] returns a pointer into the named range, or null if it is empty.
+
+[`first`][ref-first] returns a pointer into the named range, or null for an
+empty range.
 Erasing the row or reallocating its vector invalidates the pointer.
-`exactly_one` also borrows from a named range.
-[`first_owned`][ref-first_owned] and [`exactly_one_owned`][ref-exactly_one_owned]
-take ownership instead.
+
+`exactly_one` also borrows from a named range. Use
+[`first_owned`][ref-first_owned] or [`exactly_one_owned`][ref-exactly_one_owned]
+when the result must outlive the range.
 
 ### Fields refuse the wrong question
 
