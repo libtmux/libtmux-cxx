@@ -45,10 +45,19 @@ struct PreparedAttach {
   std::shared_ptr<const SocketAlias> route;
 };
 
+// The words tmux parses: a data argument that is `;` or ends in one carries
+// the backslash tmux needs, and only a batch's separator stays bare. What the
+// gates in `support::commands` read, since they follow tmux's own parse.
+[[nodiscard]] std::vector<std::string> wire_argv(const CommandRequest& command);
+
 // The command as one line, which is what a person reads in a log or in a
 // diagnostic. Bounded: a format request is long, and a caller wanting all of
 // it has the argv already.
 [[nodiscard]] std::string rendered_command(const CommandRequest& command);
+
+// The command's arguments, one element each, with every sensitive part
+// replaced as `rendered_command` replaces it: what a report may carry.
+[[nodiscard]] std::vector<std::string> redacted_argv(const CommandRequest& command);
 
 class Backend {
 public:
@@ -451,7 +460,7 @@ private:
   mutable std::shared_ptr<const PublishedEndpoint> started_endpoint_;
   bool startable_{};
   std::optional<std::string> startup_configuration_;
-  mutable std::mutex startup_mutex_;
+  mutable std::timed_mutex startup_mutex_;
   // `tmux -V` asks the executable, and the policy fixes which executable this
   // handle runs for its lifetime, so the answer cannot change under it.
   // Probing once keeps a version check — `select_layout` takes one to resolve

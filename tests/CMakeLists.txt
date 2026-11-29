@@ -1053,6 +1053,11 @@ foreach(
   probe
   flag_field_has_no_string_operations
   numeric_field_has_no_string_operations
+  flag_field_rejects_a_pointer_operand
+  number_field_rejects_a_fractional_operand
+  number_field_rejects_a_character_operand
+  number_field_rejects_a_wide_unsigned_operand
+  number_field_rejects_a_bool_operand
   string_field_has_no_ordering
   cardinality_refuses_a_temporary
   cardinality_refuses_a_produced_element
@@ -1080,6 +1085,23 @@ foreach(
       # parallel CTest run.
       RESOURCE_LOCK build_tree)
 endforeach()
+
+# The 0.1.0 declaration must compile, then fail at the link to this library.
+add_executable(libtmux_abi_v2_client EXCLUDE_FROM_ALL compile/abi_v2_client.cpp)
+target_link_libraries(
+  libtmux_abi_v2_client PRIVATE libtmux_build_options libtmux::libtmux)
+add_test(
+  NAME libtmux.link.rejects_v2_client
+  COMMAND
+    "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+    libtmux_abi_v2_client --config $<CONFIG>)
+set_tests_properties(
+  libtmux.link.rejects_v2_client
+  PROPERTIES
+    PASS_REGULAR_EXPRESSION "libtmux::v2_cxx${LIBTMUX_CXX_STANDARD}::library_version\\("
+    LABELS "libtmux;package"
+    RESOURCE_LOCK build_tree
+    TIMEOUT 120)
 
 # What ships carries no way to break itself.
 #
@@ -1127,6 +1149,7 @@ foreach(
         libtmux_support_versions_test
         libtmux_socket_default_test
         libtmux_control_integration_test
+        libtmux_server_contract_test
         libtmux_executor_seam_test)
   if(TARGET ${standin_test})
     target_compile_definitions(
@@ -1135,3 +1158,36 @@ foreach(
     add_dependencies(${standin_test} libtmux_tmux_standin)
   endif()
 endforeach()
+
+# The tl::expected API check in cmake/TlExpected.cmake must answer for the copy
+# it is given now, not the one a build directory saw before. The script
+# configures one build directory twice against two fake packages. It compiles
+# two one-line programs, so it is fast, and it needs no network and no tmux.
+add_test(
+  NAME libtmux.cmake.tl_expected_api_check_is_not_cached
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tl_expected_stale_cache"
+    "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tl_expected_stale_cache.cmake")
+set_tests_properties(
+  libtmux.cmake.tl_expected_api_check_is_not_cached PROPERTIES LABELS "libtmux;cmake"
+                                                                 TIMEOUT 120)
+
+# The same script against the module with its `unset` removed must fail, or the
+# test above could not tell a stale cache from a fresh one. It passes only when
+# the script prints the STALE_CACHE_REUSED message: any other failure (a
+# missing compiler, a configure error) does not match, so it cannot pass for the
+# wrong reason. The regular expression replaces the exit status, so there is no
+# WILL_FAIL here.
+add_test(
+  NAME libtmux.cmake.tl_expected_api_check_is_not_cached.detects_a_stale_cache
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tl_expected_stale_cache_mutated"
+    "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}" -DDROP_UNSET=ON -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tl_expected_stale_cache.cmake")
+set_tests_properties(
+  libtmux.cmake.tl_expected_api_check_is_not_cached.detects_a_stale_cache
+  PROPERTIES LABELS "libtmux;cmake" TIMEOUT 120 PASS_REGULAR_EXPRESSION
+             "STALE_CACHE_REUSED")

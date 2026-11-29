@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -47,6 +49,36 @@ using StandInSetting = std::pair<std::string_view, std::string_view>;
   }
   file.close();
   return static_cast<bool>(file);
+}
+
+struct CountedTmux {
+  std::filesystem::path proxy;
+  std::filesystem::path records;
+
+  [[nodiscard]] int launches() const {
+    std::ifstream file{records};
+    int lines = 0;
+    for (std::string line; std::getline(file, line);) {
+      ++lines;
+    }
+    return lines;
+  }
+
+  void reset() const { std::ofstream{records, std::ios::trunc}; }
+};
+
+[[nodiscard]] inline CountedTmux counted_tmux(const std::filesystem::path& directory,
+                                              std::chrono::milliseconds delay = {}) {
+  CountedTmux counted{.proxy = directory / "counted-tmux",
+                      .records = directory / "counted-tmux.launches"};
+  if (!make_standin(counted.proxy, {{"mode", "count"},
+                                    {"records", counted.records.string()},
+                                    {"delay_ms", std::to_string(delay.count())},
+                                    {"real", "tmux"}})) {
+    throw std::runtime_error{"could not install the counting tmux stand-in"};
+  }
+  counted.reset();
+  return counted;
 }
 
 } // namespace libtmux::test

@@ -6,6 +6,7 @@
 #include <random>
 #include <string_view>
 
+#include "deadline.hpp"
 #include "process.hpp"
 
 LIBTMUX_NAMESPACE_BEGIN
@@ -222,10 +223,11 @@ expected<EndpointVersion, CommandFailure>
 query_endpoint(const std::filesystem::path& binary,
                const std::vector<std::string>& selectors,
                std::optional<std::chrono::milliseconds> timeout) {
+  const auto deadline = Deadline::within(timeout);
   const std::string marker = version_marker() + "-";
   ProcessRequest probe;
   probe.executable = binary;
-  probe.timeout = timeout;
+  probe.timeout = deadline.remaining();
   probe.capture_limit = 64U * 1024U;
   for (const std::string& selector : selectors) {
     probe.arguments.push_back(Argument{selector});
@@ -251,7 +253,10 @@ query_endpoint(const std::filesystem::path& binary,
   if (endpoint_is_absent(error_text)) {
     ProcessRequest version;
     version.executable = binary;
-    version.timeout = timeout;
+    if (deadline.expired()) {
+      return unexpected(Deadline::exhausted("the daemon version probe"));
+    }
+    version.timeout = deadline.remaining();
     version.capture_limit = 64U * 1024U;
     version.arguments.push_back(Argument{"-V"});
     auto printed = run_process(version);

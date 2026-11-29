@@ -8,6 +8,7 @@
 #include <string_view>
 #include <variant>
 
+#include "deadline.hpp"
 #include "environment.hpp"
 #include "process.hpp"
 #include "psmux.hpp"
@@ -43,15 +44,14 @@ FailureKind kind_of(ProcessError::Kind kind) noexcept {
   return FailureKind::spawn;
 }
 
-// tmux reads a trailing `;` on an argument as a command separator, so an
-// argument that ends in one arrives truncated — and, in a batch, whatever
-// followed it becomes the next command. A backslash escapes the separator,
-// and any backslashes already in front of it have to be doubled or they
-// escape the escape instead. The batch separator is the one argument that
-// means it. The control transport quotes its arguments and needs none of
-// this, which is why the two transports disagreed.
-std::string escaped_argument(const std::string& argument) {
-  if (argument == kCommandSeparator || argument.empty() || argument.back() != ';') {
+// tmux reads a trailing `;` on an argument as a command separator, so a data
+// argument that ends in one, a lone `;` included, arrives truncated and, in a
+// batch, whatever followed it becomes the next command. A backslash escapes
+// it. Only the separator a batch marked as one is left bare. The control
+// transport quotes its arguments and needs none of this.
+std::string escaped_argument(const CommandArgument& data) {
+  const std::string& argument = data.value();
+  if (data.is_separator() || argument.empty() || argument.back() != ';') {
     return argument;
   }
   // Exactly one backslash. tmux strips the one immediately before a trailing
@@ -84,14 +84,11 @@ std::vector<std::string_view> sensitive_parts(const CommandRequest& command) {
   return parts;
 }
 
-std::string redacted_text(std::string_view text,
-                          const std::vector<std::string_view>& parts) {
-  std::string_view marker{"[REDACTED]"};
-  if (std::ranges::any_of(parts, [marker](const std::string_view part) {
-        return marker.find(part) != std::string_view::npos;
-      })) {
-    marker = {};
-  }
+constexpr std::string_view redaction_marker{"[REDACTED]"};
+
+std::string replace_sensitive_parts(std::string_view text,
+                                    const std::vector<std::string_view>& parts,
+                                    std::string_view marker) {
   std::string result;
   result.reserve(text.size());
   std::size_t cursor = 0U;
@@ -113,6 +110,18 @@ std::string redacted_text(std::string_view text,
     result.append(marker);
     cursor = match + length;
   }
+  return result;
+}
+
+std::string redacted_text(std::string_view text,
+                          const std::vector<std::string_view>& parts) {
+  std::string_view marker = redaction_marker;
+  if (std::ranges::any_of(parts, [](std::string_view part) {
+        return redaction_marker.find(part) != std::string_view::npos;
+      })) {
+    marker = {};
+  }
+  auto result = replace_sensitive_parts(text, parts, marker);
   if (std::ranges::any_of(parts, [&result](const std::string_view part) {
         return result.find(part) != std::string::npos;
       })) {
@@ -159,6 +168,15 @@ std::size_t utf8_safe_cut(std::string_view text, std::size_t maximum) {
 
 } // namespace
 
+std::vector<std::string> wire_argv(const CommandRequest& command) {
+  std::vector<std::string> argv;
+  argv.reserve(command.size());
+  for (const CommandArgument& argument : command.arguments()) {
+    argv.push_back(escaped_argument(argument));
+  }
+  return argv;
+}
+
 std::string rendered_command(const CommandRequest& command) {
   constexpr std::size_t maximum = 300U;
   const std::vector<std::string_view> parts = sensitive_parts(command);
@@ -181,6 +199,18 @@ std::string rendered_command(const CommandRequest& command) {
     }
   }
   return rendered;
+}
+
+std::vector<std::string> redacted_argv(const CommandRequest& command) {
+  const std::vector<std::string_view> parts = sensitive_parts(command);
+  std::vector<std::string> argv;
+  argv.reserve(command.size());
+  for (const CommandArgument& argument : command.arguments()) {
+    argv.push_back(parts.empty() ? argument.value()
+                                 : replace_sensitive_parts(argument.value(), parts,
+                                                           redaction_marker));
+  }
+  return argv;
 }
 
 namespace {
@@ -207,7 +237,7 @@ void Backend::observe(const CommandRequest& command, const CommandFailure* failu
   if (!observer_) {
     return;
   }
-  const std::vector<std::string> argv = command.argv();
+  const std::vector<std::string> argv = redacted_argv(command);
   // `not_started` is this library's own word for nothing having been
   // dispatched, so there is no duration to report however far into the
   // dispatch the refusal happened.
@@ -608,9 +638,8 @@ ProcessRequest SubprocessBackend::build_request(
     }
   }
   for (const CommandArgument& argument : command.arguments()) {
-    request.arguments.push_back(
-        Argument{escaped_argument(argument.value()),
-                 static_cast<Sensitivity>(argument.sensitivity())});
+    request.arguments.push_back(Argument{
+        escaped_argument(argument), static_cast<Sensitivity>(argument.sensitivity())});
   }
 
   return request;
@@ -665,9 +694,11 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
                               std::optional<std::string_view> session,
                               std::optional<std::chrono::milliseconds> timeout,
                               std::optional<std::size_t> output_limit) const {
+  const auto deadline = Deadline::within(timeout);
   std::unique_lock startup_lock{startup_mutex_, std::defer_lock};
-  if (socket_missing_.load(std::memory_order_acquire)) {
-    startup_lock.lock();
+  if (socket_missing_.load(std::memory_order_acquire) &&
+      !startup_lock.try_lock_until(deadline.time_point())) {
+    return report_failure(command, Deadline::exhausted("waiting for server startup"));
   }
   const bool version_query =
       command.size() == 1U && command.arguments().front().value() == "-V";
@@ -687,7 +718,7 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
             .diagnostic =
                 "this handle predates the socket; reopen it after the server starts"});
   }
-  auto prepared = prepare_request(command, session, timeout, output_limit);
+  auto prepared = prepare_request(command, session, deadline.remaining(), output_limit);
   if (!prepared.has_value()) {
     return report_failure(command, std::move(prepared.error()));
   }
@@ -921,8 +952,8 @@ SubprocessBackend::check_command(
   }
   // A command written by hand meets the gates the typed calls meet, before the
   // call, and in whatever spelling and position tmux would accept it.
-  if (auto refusal = support::commands::refuse_literal(command.argv(), checked->version,
-                                                       checked->live)) {
+  if (auto refusal = support::commands::refuse_literal(
+          wire_argv(command), checked->version, checked->live)) {
     return unexpected(std::move(*refusal));
   }
   return std::optional<EndpointVersion>{*std::move(checked)};
@@ -952,12 +983,18 @@ SubprocessBackend::prepare_request(const CommandRequest& command,
                                    std::optional<std::chrono::milliseconds> timeout,
                                    std::optional<std::size_t> output_limit,
                                    bool allow_noop) const {
-  auto checked = check_command(command, timeout);
+  // The version check and the command are paid out of one budget: the probe
+  // takes what it needs, and the command gets what is left.
+  const auto deadline = Deadline::within(timeout);
+  auto checked = check_command(command, deadline.remaining());
   if (!checked.has_value()) {
     return unexpected(std::move(checked.error()));
   }
-  return assemble_request(command, session, timeout, output_limit, *checked,
-                          allow_noop);
+  if (deadline.expired()) {
+    return unexpected(Deadline::exhausted("the version check"));
+  }
+  return assemble_request(command, session, deadline.remaining(), output_limit,
+                          *checked, allow_noop);
 }
 
 expected<void, CommandFailure> SubprocessBackend::check_release() const {

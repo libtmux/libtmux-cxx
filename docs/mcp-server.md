@@ -50,12 +50,17 @@ malformed, or inconsistent caller identity fails closed.
 `run_shell_command` also requires one configured target running a supported
 POSIX foreground shell; disable `synchronize-panes` or address a source whose
 effective value is off. This prevents a singular result from hiding execution
-in peer panes. Its child subshell inherits the pane shell's working state and
-options, including Bash and Zsh error/debug traps, without changing the parent
-shell. Trap declarations larger than 64 KiB fail with status 125 before the
-authored command runs. `paste_text` requires only its explicit target to pass
-the same guards because buffers do not fan out. Optional Enter travels in that
-same target-only buffer, while empty text without Enter is a buffer-free no-op.
+in peer panes. A blank pane still reporting `tmux` gets up to 500 ms for its
+shell to start, capped by `timeoutMs`; this wait sends no input and honours
+cancellation. A nonblank pane or another unsupported foreground program is
+refused. The grace bounds foreground polling; tmux lookups and input checks
+retain their per-command timeouts. `timeoutMs` remains the completion timeout
+starting after dispatch. Its child subshell inherits the pane shell's working
+state and options, including Bash and Zsh error/debug traps, without changing
+the parent shell. Trap declarations larger than 64 KiB fail with status 125
+before the authored command runs. `paste_text` requires only its explicit target
+to pass the same guards because buffers do not fan out. Optional Enter travels in
+the same target-only buffer, while empty text without Enter is a buffer-free no-op.
 
 The MCP reserves each endpoint and pane while an input operation is active, so
 overlapping runs, keys, and pastes fail instead of interleaving. A timed-out or

@@ -3,13 +3,22 @@
 // Behavior evidence for the buffer capabilities, one case each.
 
 #include <algorithm>
+#include <cstddef>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <chrono>
 #include <gtest/gtest.h>
 #include <thread>
+
+#include <sys/stat.h>
 
 #include "libtmux/entities.hpp"
 #include "libtmux/server.hpp"
@@ -231,6 +240,259 @@ TEST(Buffers, AFileRoundTripsThroughABufferUnchanged) {
   const std::string written{std::istreambuf_iterator<char>{reading},
                             std::istreambuf_iterator<char>{}};
   EXPECT_EQ(written, original);
+}
+
+class ScopedUmask final {
+public:
+  explicit ScopedUmask(mode_t mask) : previous_{::umask(mask)} {}
+  ~ScopedUmask() { ::umask(previous_); }
+  ScopedUmask(const ScopedUmask&) = delete;
+  ScopedUmask& operator=(const ScopedUmask&) = delete;
+
+private:
+  mode_t previous_;
+};
+
+class BufferExecutor final : public libtmux::CommandExecutor {
+public:
+  using Execute = std::function<libtmux::expected<std::string, libtmux::CommandFailure>(
+      const libtmux::CommandRequest&)>;
+  explicit BufferExecutor(Execute execute) : execute_{std::move(execute)} {}
+
+  libtmux::expected<std::string, libtmux::CommandFailure>
+  run(const libtmux::CommandRequest& command, std::optional<std::chrono::milliseconds>,
+      std::optional<std::size_t>) const override {
+    return execute_(command);
+  }
+
+private:
+  Execute execute_;
+};
+
+TEST(Buffers, SavingCreatesOwnerOnlyFilesWithUsualUmask) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  ASSERT_TRUE(server.set_buffer("mode", "sample buffer").has_value());
+  std::vector<Server> routes{server};
+  const auto supported = server.available(libtmux::ServerFeature::control_mode);
+  ASSERT_TRUE(supported.has_value()) << supported.error().diagnostic;
+  if (*supported) {
+    const auto controlled = server.over_control(fixture->session_name());
+    ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+    routes.push_back(*controlled);
+  }
+
+  const ScopedUmask usual{0022};
+  for (std::size_t index = 0; index < routes.size(); ++index) {
+    SCOPED_TRACE(index);
+    const auto out = fixture->tmux_tmpdir() / (std::to_string(index) + ".txt");
+    const auto saved = routes[index].save_buffer("mode", out);
+    ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
+    struct stat metadata {};
+    ASSERT_EQ(::stat(out.c_str(), &metadata), 0);
+    EXPECT_EQ(metadata.st_mode & 0777, 0600);
+    std::ifstream reading{out, std::ios::binary};
+    EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                           std::istreambuf_iterator<char>{}}),
+              "sample buffer");
+  }
+}
+
+TEST(Buffers, SavingPreservesTheExistingFileMode) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  ASSERT_TRUE(server.set_buffer("mode", "replacement").has_value());
+  const auto out = fixture->tmux_tmpdir() / "existing.txt";
+  {
+    std::ofstream writing{out};
+    writing << "old";
+  }
+  ASSERT_EQ(::chmod(out.c_str(), 0640), 0);
+
+  const auto saved = server.save_buffer("mode", out);
+  ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
+  struct stat metadata {};
+  ASSERT_EQ(::stat(out.c_str(), &metadata), 0);
+  EXPECT_EQ(metadata.st_mode & 0777, 0640);
+  std::ifstream reading{out, std::ios::binary};
+  EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                         std::istreambuf_iterator<char>{}}),
+            "replacement");
+}
+
+TEST(Buffers, AFailedSaveRemovesOnlyTheFileItCreated) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const auto fresh = fixture->tmux_tmpdir() / "failed.txt";
+  const auto failed = server.save_buffer("absent", fresh);
+  ASSERT_FALSE(failed.has_value());
+  EXPECT_FALSE(std::filesystem::exists(fresh));
+
+  const auto existing = fixture->tmux_tmpdir() / "kept.txt";
+  {
+    std::ofstream writing{existing};
+    writing << "keep me";
+  }
+  ASSERT_EQ(::chmod(existing.c_str(), 0640), 0);
+  EXPECT_FALSE(server.save_buffer("absent", existing).has_value());
+  struct stat metadata {};
+  ASSERT_EQ(::stat(existing.c_str(), &metadata), 0);
+  EXPECT_EQ(metadata.st_mode & 0777, 0640);
+  std::ifstream reading{existing, std::ios::binary};
+  EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                         std::istreambuf_iterator<char>{}}),
+            "keep me");
+}
+
+TEST(Buffers, SavingUsesLiteralLocalPaths) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  ASSERT_TRUE(server.set_buffer("literal", "sample").has_value());
+  std::vector<Server> routes{server};
+  const auto supported = server.available(libtmux::ServerFeature::control_mode);
+  ASSERT_TRUE(supported.has_value()) << supported.error().diagnostic;
+  if (*supported) {
+    const auto controlled = server.over_control(fixture->session_name());
+    ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+    routes.push_back(*controlled);
+  }
+
+  for (std::size_t index = 0; index < routes.size(); ++index) {
+    SCOPED_TRACE(index);
+    const auto out =
+        fixture->tmux_tmpdir() / (std::to_string(index) + "-#{session_name}.txt");
+    const auto relative = std::filesystem::relative(out);
+    const auto saved = routes[index].save_buffer("literal", relative);
+    ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
+    std::ifstream reading{out, std::ios::binary};
+    EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                           std::istreambuf_iterator<char>{}}),
+              "sample");
+  }
+}
+
+TEST(Buffers, SavingCreatesThePrivateFileBeforeCallingTheExecutor) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server fallback = connect(*fixture);
+  ASSERT_TRUE(fallback.set_buffer("mode", "sample").has_value());
+  const auto out = fixture->tmux_tmpdir() / "before.txt";
+  bool dispatched = false;
+  const auto executor =
+      std::make_shared<BufferExecutor>([&](const libtmux::CommandRequest& command) {
+        if (command.argv().front() == "save-buffer") {
+          dispatched = true;
+          struct stat metadata {};
+          EXPECT_EQ(::stat(out.c_str(), &metadata), 0);
+          EXPECT_EQ(metadata.st_mode & 0777, 0600);
+          EXPECT_EQ(metadata.st_size, 0);
+        }
+        return fallback.run(command);
+      });
+  auto server =
+      Server::over(executor, {.implementation = libtmux::ServerImplementation::tmux,
+                              .version = libtmux::Version{.major = 3, .minor = 8}});
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  const ScopedUmask usual{0022};
+  const auto saved = server->save_buffer("mode", out);
+  ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
+  EXPECT_TRUE(dispatched);
+  std::ifstream reading{out, std::ios::binary};
+  EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                         std::istreambuf_iterator<char>{}}),
+            "sample");
+}
+
+TEST(Buffers, AnUncertainSaveRetainsItsPrivateFile) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  for (const auto delivery :
+       {libtmux::DeliveryStatus::written, libtmux::DeliveryStatus::indeterminate}) {
+    const auto executor = std::make_shared<BufferExecutor>(
+        [delivery](const libtmux::CommandRequest&)
+            -> libtmux::expected<std::string, libtmux::CommandFailure> {
+          return libtmux::unexpected(
+              libtmux::CommandFailure{.kind = libtmux::FailureKind::timeout,
+                                      .delivery = delivery,
+                                      .exit_code = 0,
+                                      .diagnostic = "the write may still be pending"});
+        });
+    auto server =
+        Server::over(executor, {.implementation = libtmux::ServerImplementation::tmux,
+                                .version = libtmux::Version{.major = 3, .minor = 8}});
+    ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+    const auto out = fixture->tmux_tmpdir() / std::string{libtmux::to_string(delivery)};
+    const auto saved = server->save_buffer("mode", out);
+    ASSERT_FALSE(saved.has_value());
+    EXPECT_EQ(saved.error().delivery, delivery);
+    struct stat metadata {};
+    ASSERT_EQ(::stat(out.c_str(), &metadata), 0);
+    EXPECT_EQ(metadata.st_mode & 0777, 0600);
+  }
+}
+
+TEST(Buffers, AFailedSaveKeepsAReplacementAtTheDestination) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto out = fixture->tmux_tmpdir() / "replaced.txt";
+  const auto executor = std::make_shared<BufferExecutor>(
+      [&](const libtmux::CommandRequest&)
+          -> libtmux::expected<std::string, libtmux::CommandFailure> {
+        std::filesystem::remove(out);
+        {
+          std::ofstream writing{out};
+          writing << "replacement";
+        }
+        return libtmux::unexpected(
+            libtmux::CommandFailure{.kind = libtmux::FailureKind::refused,
+                                    .delivery = libtmux::DeliveryStatus::replied,
+                                    .exit_code = 1,
+                                    .diagnostic = "the save was refused"});
+      });
+  auto server =
+      Server::over(executor, {.implementation = libtmux::ServerImplementation::tmux,
+                              .version = libtmux::Version{.major = 3, .minor = 8}});
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  EXPECT_FALSE(server->save_buffer("mode", out).has_value());
+  std::ifstream reading{out, std::ios::binary};
+  EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
+                         std::istreambuf_iterator<char>{}}),
+            "replacement");
+}
+
+TEST(Buffers, SavingRejectsUnprotectableLocalPathsBeforeDispatch) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  int calls = 0;
+  const auto executor = std::make_shared<BufferExecutor>(
+      [&](const libtmux::CommandRequest&)
+          -> libtmux::expected<std::string, libtmux::CommandFailure> {
+        ++calls;
+        return std::string{};
+      });
+  auto server =
+      Server::over(executor, {.implementation = libtmux::ServerImplementation::tmux,
+                              .version = libtmux::Version{.major = 3, .minor = 8}});
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  const auto missing = fixture->tmux_tmpdir() / "absent" / "file.txt";
+  const auto link = fixture->tmux_tmpdir() / "symlink";
+  std::filesystem::create_symlink(fixture->tmux_tmpdir() / "target.txt", link);
+  const auto nul = fixture->tmux_tmpdir() / std::string{"embedded\0nul", 12};
+  for (const auto& path : {std::filesystem::path{}, std::filesystem::path{"-"}, missing,
+                           link, fixture->tmux_tmpdir(), nul}) {
+    const auto saved = server->save_buffer("mode", path);
+    ASSERT_FALSE(saved.has_value()) << path;
+    EXPECT_EQ(saved.error().kind, libtmux::FailureKind::validation);
+    EXPECT_EQ(saved.error().delivery, libtmux::DeliveryStatus::not_started);
+  }
+  EXPECT_EQ(calls, 0);
+  EXPECT_FALSE(std::filesystem::exists(fixture->tmux_tmpdir() / "target.txt"));
 }
 
 TEST(Buffers, LoadingSaysWhenTheFileIsNotThere) {

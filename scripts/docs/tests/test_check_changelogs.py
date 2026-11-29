@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pathlib
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -52,6 +54,51 @@ class TheRepository(unittest.TestCase):
     def test_passes(self) -> None:
         """The repository keeps and installs every changelog."""
         self.assertEqual(changelogs.failures(ROOT), [])
+
+
+class ReleaseNotes(Copy):
+    """Run the command used by the release job against a private checkout."""
+
+    def notes(self, tag: str) -> subprocess.CompletedProcess[str]:
+        """Return the release notes and the status the workflow would see."""
+        script = self.root / "scripts/docs/check_changelogs.py"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(changelogs.__file__, script)
+        return subprocess.run(
+            [sys.executable, str(script), "--release-notes", tag],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_prints_only_the_tagged_section_of_each_package(self) -> None:
+        """Keep Markdown and fenced headings, and omit neighbouring releases."""
+        example = "```md\n## a heading inside an example\n```"
+        for name, (path, _) in changelogs.PACKAGES.items():
+            self.edit(
+                path,
+                "## Unreleased\n",
+                "## Unreleased\n\nFuture changes\n\n## 9.1.0-alpha.2 (2026-01-01)"
+                f"\n\n{name} change\n\n{example}\n\n"
+                "## 9.1.0-alpha.1\n\nOlder changes\n",
+            )
+        result = self.notes("v9.1.0-alpha.2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip(),
+            "\n\n".join(
+                f"## {name}\n\n{name} change\n\n{example}"
+                for name in changelogs.PACKAGES
+            ),
+        )
+
+    def test_missing_release_produces_no_publishable_notes(self) -> None:
+        """A similar prerelease name does not supply a missing section."""
+        result = self.notes("v0.1.0-alpha")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("0.1.0-alpha", result.stderr)
+        self.assertIn("CHANGELOG.md", result.stderr)
+        self.assertEqual(result.stdout, "")
 
 
 class Policy(Copy):

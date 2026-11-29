@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 
@@ -62,11 +62,8 @@ jobs:
       - name: The tag and VERSION agree
         run: uv run scripts/release/release_steps.py tag-version
 
-      # The MCP server is the one program published compiled, and its users read
-      # its changelog rather than the library's. This stops a release whose
-      # program lost its changelog, then names the file for the release page.
-      - name: Every package has its changelog
-        run: uv run scripts/docs/check_changelogs.py
+      - name: Every package has notes for this tag
+        run: uv run scripts/docs/check_changelogs.py --release-notes "$GITHUB_REF_NAME" > /dev/null
 
       - name: Name the server's changelog for the release
         run: cp apps/mcp/CHANGELOG.md "CHANGELOG-libtmux-mcp-server-${GITHUB_REF_NAME#v}.md"
@@ -166,7 +163,7 @@ jobs:
         run: cmake --build build/rel
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 
@@ -203,7 +200,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 
@@ -292,7 +289,7 @@ jobs:
           persist-credentials: false
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 
@@ -316,7 +313,7 @@ jobs:
         run: ls -l artifacts
 
       - name: Describe what is in the archive
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: spdx-json
@@ -327,17 +324,12 @@ jobs:
         with:
           subject-path: artifacts/*
 
-      - name: Publish
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          files: artifacts/*
-          draft: true
-          # A semantic version carries its prerelease tag after a hyphen, and
-          # nothing else in a `v*` tag has one — so the tag itself decides,
-          # rather than someone remembering to tick a box.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
-          body: |
+      - name: Collect the changes for this tag
+        run: uv run scripts/docs/check_changelogs.py --release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Add installation instructions and checksums
+        env:
+          INSTALLATION: |
             ## Installing
 
             A C++ library is published as source: there is no ABI shared
@@ -399,6 +391,18 @@ jobs:
             ```
             ${{ needs.source.outputs.port_sha512 }}
             ```
+        run: printf '\n%s\n' "$INSTALLATION" >> "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          files: artifacts/*
+          draft: false
+          # A semantic version carries its prerelease tag after a hyphen, and
+          # nothing else in a `v*` tag has one — so the tag itself decides,
+          # rather than someone remembering to tick a box.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: ${{ runner.temp }}/release-notes.md
 
   registry:
     # The port fetches its source archive by hash, and that hash cannot exist
@@ -426,7 +430,7 @@ jobs:
           path: build/validated-port
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 
@@ -502,7 +506,7 @@ jobs:
           ref: ${{ needs.registry.outputs.baseline }}
 
       - name: Install the pinned Python tool runner
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
 

@@ -121,7 +121,7 @@ format_request(std::span<const std::string_view> fields) {
   return write;
 }
 
-/// Split one tmux output line into its field values.
+/// Split one complete tmux record into its field values.
 ///
 /// The trailing separator emitted by `format_request` produces one empty tail
 /// element, which is dropped; a short or long row is reported rather than padded
@@ -174,6 +174,7 @@ public:
   /// Output that did not come from a live server: a recording, a fixture, a
   /// test. Entities read and filter exactly as they would from a listing, and
   /// anything that would run a command reports that there is no connection.
+  /// Embedded newlines remain value bytes; the final row terminator is optional.
   /// Returns null if a row does not match the fields it claims to have.
   [[nodiscard]] static std::shared_ptr<const Snapshot>
   from_recording(std::span<const std::string_view> fields, std::string output);

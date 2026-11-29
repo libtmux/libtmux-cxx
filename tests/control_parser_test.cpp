@@ -1,4 +1,5 @@
 #include "libtmux/control.hpp"
+#include "libtmux/snapshot.hpp"
 
 #include <algorithm>
 #include <array>
@@ -185,6 +186,31 @@ TEST(ControlModeParser, ParsesEveryGoldenAtEveryByteBoundary) {
   }
 }
 
+TEST(ControlModeParser, SnapshotRecordsKeepNewlinesAtEveryByteBoundary) {
+  const auto wire = bytes("%begin 1 2 1\n\nhead\n␞tail\n␞\nnext␞␞\n%end 1 2 1\n");
+  constexpr std::array<std::string_view, 2> fields{"first", "last"};
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    SCOPED_TRACE(split);
+    Parser parser;
+    std::vector<Event> events;
+    ASSERT_TRUE(feed(parser, std::span{wire}.first(split), events));
+    ASSERT_TRUE(feed(parser, std::span{wire}.subspan(split), events));
+    ASSERT_TRUE(parser.finish().has_value());
+    ASSERT_EQ(events.size(), 1U);
+    const auto* reply = std::get_if<ControlBlock>(&events.front());
+    ASSERT_NE(reply, nullptr);
+    const auto* data = reinterpret_cast<const char*>(reply->body.data());
+    const auto snapshot = libtmux::Snapshot::from_recording(
+        fields, std::string{data, reply->body.size()});
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->rows().size(), 2U);
+    EXPECT_EQ(snapshot->rows()[0][0], "\nhead\n");
+    EXPECT_EQ(snapshot->rows()[0][1], "tail\n");
+    EXPECT_EQ(snapshot->rows()[1][0], "next");
+    EXPECT_TRUE(snapshot->rows()[1][1].empty());
+  }
+}
+
 TEST(ControlModeParser, ParsesEveryGoldenOneByteAtATime) {
   for (const auto& golden : goldens()) {
     SCOPED_TRACE(golden.id);
@@ -356,12 +382,7 @@ TEST(ControlModeParser, TreatsZeroAsUnbounded) {
 
 } // namespace
 
-// Reading a notification's name and arguments.
-//
-// tmux types its arguments by prefix, so the grammar is the same for every
-// notification: `%name` then `$session`, `@window`, `%pane` in whatever
-// combination that one carries, then any free text. The shapes below are the
-// ones tmux writes, taken from its source across 3.2a to master.
+// Notification grammars from tmux's control-notify.c and control.c.
 
 namespace {
 
@@ -424,7 +445,7 @@ TEST(NotificationParse, KnowsEveryNotificationInTheSupportedProtocol) {
   }
 }
 
-TEST(NotificationParse, PutsEachIdInTheFieldItsPrefixNames) {
+TEST(NotificationParse, ReadsIdsFromTheirGrammarPositions) {
   const auto session = notification_of("%session-window-changed $2 @7");
   const auto parsed = libtmux::parse(session);
   EXPECT_EQ(parsed.session, "$2");
@@ -438,11 +459,6 @@ TEST(NotificationParse, PutsEachIdInTheFieldItsPrefixNames) {
   EXPECT_TRUE(pane_parsed.session.empty());
 }
 
-// tmux's grammar for this one (control.c) is fixed-position rather than
-// id-then-text: `%subscription-changed <name> <session> <window-or-'-'>
-// <index-or-'-'> <pane-or-'-'> : <value>`. Its own subscription name is
-// never an id, so the generic id-scan below would stop right there and
-// never place the ids that follow it — the defect this pins.
 TEST(NotificationParse, TypesTheIdsInASubscriptionChangedNotification) {
   const auto session_scope =
       notification_of("%subscription-changed subwin $0 - - - : 3");
@@ -466,6 +482,75 @@ TEST(NotificationParse, TypesTheIdsInASubscriptionChangedNotification) {
   EXPECT_EQ(pane_parsed.session, "$0");
   EXPECT_EQ(pane_parsed.window, "@1");
   EXPECT_EQ(pane_parsed.pane, "%2");
+}
+
+TEST(NotificationParse, NamesThatLookLikeIdsKeepTheirGrammarRoles) {
+  struct Case {
+    std::string_view line;
+    std::string_view session;
+    std::string_view window;
+    std::string_view pane;
+    std::string_view text;
+  };
+  constexpr auto cases = std::to_array<Case>({
+      {"%pause %0", "", "", "%0", ""},
+      {"%continue %1", "", "", "%1", ""},
+      {"%pane-mode-changed %2", "", "", "%2", ""},
+      {"%window-add @0", "", "@0", "", ""},
+      {"%window-close @1", "", "@1", "", ""},
+      {"%unlinked-window-add @2", "", "@2", "", ""},
+      {"%unlinked-window-close @3", "", "@3", "", ""},
+      {"%session-changed $0 $42", "$0", "", "", "$42"},
+      {"%session-renamed $0 @42", "$0", "", "", "@42"},
+      {"%session-renamed $0 $42", "$0", "", "", "$42"},
+      {"%session-renamed $0 %2", "$0", "", "", "%2"},
+      {"%window-renamed @0 @42", "", "@0", "", "@42"},
+      {"%window-renamed @0 %2", "", "@0", "", "%2"},
+      {"%unlinked-window-renamed @0 $42", "", "@0", "", "$42"},
+      {"%paste-buffer-changed %2", "", "", "", "%2"},
+      {"%paste-buffer-deleted @42", "", "", "", "@42"},
+      {"%client-detached $42", "", "", "", "$42"},
+      {"%client-session-changed client $1 normal", "$1", "", "", "client $1 normal"},
+      {"%client-session-changed @42 $1 %2 name", "$1", "", "", "@42 $1 %2 name"},
+      {"%subscription-changed %2 $0 @1 0 %3 : @42 value", "$0", "@1", "%3",
+       "%2 $0 @1 0 %3 : @42 value"},
+      {"%config-error $42 @1 %2", "", "", "", "$42 @1 %2"},
+      {"%exit @42", "", "", "", "@42"},
+      {"%message %2", "", "", "", "%2"},
+      {"%sessions-changed @42", "", "", "", "@42"},
+      {"%window-add @0 @42", "", "@0", "", "@42"},
+      {"%session-window-changed $0 @1 %2", "$0", "@1", "", "%2"},
+      {"%layout-change @1 @42 %2 flags", "", "@1", "", "@42 %2 flags"},
+      {"%window-renamed @3  name  ", "", "@3", "", " name  "},
+      {"%window-renamed @3 ", "", "@3", "", ""},
+  });
+  for (const auto& one : cases) {
+    SCOPED_TRACE(one.line);
+    const auto held = notification_of(one.line);
+    const auto parsed = libtmux::parse(held);
+    EXPECT_EQ(parsed.session, one.session);
+    EXPECT_EQ(parsed.window, one.window);
+    EXPECT_EQ(parsed.pane, one.pane);
+    EXPECT_EQ(parsed.text, one.text);
+    EXPECT_EQ(as_text(held.body), one.line);
+  }
+}
+
+TEST(NotificationParse, OnlyDecimalIdsInTheExpectedSlotBecomeIdentities) {
+  for (const std::string_view line :
+       {"%session-renamed $bad name", "%window-add @", "%pause %oops", "%continue %-1",
+        "%pane-mode-changed %1x", "%window-close $1", "%session-window-changed @1 $2",
+        "%window-pane-changed %1 @2", "%client-session-changed $3 @1 name",
+        "%subscription-changed name @0 %1 0 $2 : value", "%output @1 bytes",
+        "%extended-output $1 5 : bytes"}) {
+    SCOPED_TRACE(line);
+    const auto held = notification_of(line);
+    const auto parsed = libtmux::parse(held);
+    EXPECT_TRUE(parsed.session.empty());
+    EXPECT_TRUE(parsed.window.empty());
+    EXPECT_TRUE(parsed.pane.empty());
+    EXPECT_EQ(as_text(held.body), line);
+  }
 }
 
 TEST(NotificationParse, KeepsFreeTextWholeIncludingItsSpaces) {
@@ -523,7 +608,11 @@ TEST(NotificationParse, ReportsAnUnknownNameWithoutLosingIt) {
   const auto parsed = libtmux::parse(held);
   EXPECT_EQ(parsed.kind, libtmux::NotificationKind::unknown);
   EXPECT_EQ(parsed.name, "%something-tmux-added-later");
-  EXPECT_EQ(parsed.window, "@9");
+  EXPECT_TRUE(parsed.session.empty());
+  EXPECT_TRUE(parsed.window.empty());
+  EXPECT_TRUE(parsed.pane.empty());
+  EXPECT_EQ(parsed.text, "@9 detail");
+  EXPECT_EQ(as_text(held.body), "%something-tmux-added-later @9 detail");
   EXPECT_EQ(libtmux::to_string(libtmux::NotificationKind::unknown), "unknown");
 }
 

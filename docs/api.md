@@ -156,7 +156,7 @@ The tmux this transport speaks to. Absent asks the executor by running `-V`, whi
 <a id="libtmux-server-hpp-server"></a>
 ### `Server`
 
-One tmux server, addressed by the socket it listens on.  The entry point: sessions, windows and panes are read from here and carry the server with them. Constructing a handle sends no command. Only a startable handle may create an absent daemon; ordinary handles never do.  A Server is a handle. Copying one costs a reference count, and every entity read from it keeps the same connection alive, so a listing outlives the Server value that produced it. The connection is fixed at construction, which is what makes a Server safe to copy between threads. Apart from `is_alive()`, which answers `bool`, a call that reaches tmux returns an `expected`, and the library does not throw to report a tmux failure.  # What is on here  The members fall into a few groups.  **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when the caller names none, and `from_env()` reads the server this process is already inside. `startable_at_socket_path()`, `startable_at_socket_name()` and `startable_at_default()` build handles that may create an absent server, and `over()` builds a handle over a transport you supply. `is_alive()` and `check_alive()` answer whether anything is listening, the second keeping the reason when nothing is. `capabilities()` says what the handle may rely on and runs no command; on psmux that is exact inspection and namespace cleanup only. Most typed calls outside it report `FailureKind::unsupported` there; `control()` and `over_control()` report a `ProtocolError` instead, and the environment calls and raw commands are not checked. `available()` adds the tmux release to that answer for a feature that needs one. `tmux_version()` reports the tmux release, and `socket_path()` reports the resolved socket. `control()` and `control_with_options()` open a control-mode connection to one session, and `over_control()` returns a Server whose commands travel over held-open control clients.  `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`, `startable_at_socket_path()`, `startable_at_socket_name()`, `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`, `capabilities()`, `available()`, `control()`, `over_control()`, `tmux_version()`, `socket_path()` and `control_with_options()`  **Finding one thing.** Look up a session, window or pane by a target, such as an id or a `session:window` path. The lookup resolves the target the way tmux does: a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve comes back as a `FailureKind::missing` failure.  `session()`, `window()` and `pane()`  **Listing everything.** Each listing is one snapshot: iterating or filtering it never reaches tmux again, and a current view needs a fresh call. The window and pane listings span every session.  `sessions()`, `windows()`, `panes()` and `clients()`  **Querying things and getting around.** A listing already in memory is filtered without tmux: `matching()` takes a `FilterExpr` built from an entity's typed fields, and `exactly_one()` takes the single match, borrowing it from the listing, where `exactly_one_owned()` takes a copy. Both report `CardinalityError::none_matched` or `CardinalityError::several_matched` otherwise. `children_of()` and `parent_of()` join two listings on an id so a filter can ask about related rows. To move between levels, go down with `Session::windows()`, `Session::panes()` and `Window::panes()`, up with `Pane::window()`, `Pane::session()`, `Window::session()` and `Client::session()`, and across to the active window or pane with `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`. Each of those asks tmux, so each can fail.  `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`, `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`, `Pane::window()`, `Pane::session()`, `Window::session()`, `Client::session()`, `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`  **Changing things.** `new_session()` creates a session detached and returns it, and `kill()` ends the server and everything in it.  `new_session()` and `kill()`  **Options and hooks.** `options()`, `server_options()`, `global_options()`, `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook set globally is read back, since `hooks()` without a target does not report it; `set_server_option()`, `set_global_option()` and `set_global_hook()` write them. The environment every new process starts with is `environment()`, with `set_environment()` to bind a name, `unset_environment()` to forget it, and `remove_environment()` to keep the name but take it out of what a process inherits.  `options()`, `server_options()`, `global_options()`, `hooks()`, `global_hooks()`, `set_server_option()`, `set_global_option()`, `set_global_hook()`, `environment()`, `set_environment()`, `unset_environment()` and `remove_environment()`  **Everything else tmux keeps.** Paste buffers: `buffers()` lists them, `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one to and from a file the tmux server reads or writes. Key bindings: `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux understands, `expand()` expands a format against the server alone, `source_file()` runs a configuration file and `check_file()` reports what tmux would refuse in it without running any, and `validate_layouts()` checks saved layouts without applying them. `run_shell()` reports whether a shell command ran, not what it printed, and `show_message()` puts a message on every attached client's status line. `wait_for()` blocks until `signal()` releases a channel, and with no timeout never gives up; `wait_for_text()` waits for the pane a target names to produce some text.  `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`, `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`, `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`  **Things that need a terminal.** None are here: every command this library runs talks to tmux through pipes. `Session::attach_command()` returns the argv for a terminal you own to run.  `Session::attach_command()`  **Running a command.** Anything tmux can do that is not here is reachable through `run()`, which runs one command; `run_batch()` and `run_chain()` run several, and `try_submit()` admits one to a `CommandRuntime` without waiting for it.  `run()`, `run_batch()`, `run_chain()` and `try_submit()`
+One tmux server, addressed by the socket it listens on.  The entry point: sessions, windows and panes are read from here and carry the server with them. Constructing a handle sends no command. Only a startable handle may create an absent daemon; ordinary handles never do.  A Server is a handle. Copying one costs a reference count, and every entity read from it keeps the same connection alive, so a listing outlives the Server value that produced it. The connection is fixed at construction, which is what makes a Server safe to copy between threads. Apart from `is_alive()`, which answers `bool`, a call that reaches tmux returns an `expected`, and the library does not throw to report a tmux failure.  # What is on here  The members fall into a few groups.  **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when the caller names none, and `from_env()` reads the server this process is already inside. `startable_at_socket_path()`, `startable_at_socket_name()` and `startable_at_default()` build handles that may create an absent server, and `over()` builds a handle over a transport you supply. `is_alive()` and `check_alive()` answer whether anything is listening, the second keeping the reason when nothing is. `capabilities()` says what the handle may rely on and runs no command; on psmux that is exact inspection and namespace cleanup only. Most typed calls outside it report `FailureKind::unsupported` there; `control()` and `over_control()` report a `ProtocolError` instead, and the environment calls and raw commands are not checked. `available()` adds the tmux release to that answer for a feature that needs one. `tmux_version()` reports the tmux release, and `socket_path()` reports the resolved socket. `control()` and `control_with_options()` open a control-mode connection to one session, and `over_control()` returns a Server whose commands travel over held-open control clients.  `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`, `startable_at_socket_path()`, `startable_at_socket_name()`, `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`, `capabilities()`, `available()`, `control()`, `over_control()`, `tmux_version()`, `socket_path()` and `control_with_options()`  **Finding one thing.** Look up a session, window or pane by a target, such as an id or a `session:window` path. The lookup resolves the target the way tmux does: a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve comes back as a `FailureKind::missing` failure.  `session()`, `window()` and `pane()`  **Listing everything.** Each listing is one snapshot: iterating or filtering it never reaches tmux again, and a current view needs a fresh call. The window and pane listings span every session.  `sessions()`, `windows()`, `panes()` and `clients()`  **Querying things and getting around.** A listing already in memory is filtered without tmux: `matching()` takes a `FilterExpr` built from an entity's typed fields, and `exactly_one()` takes the single match, borrowing it from the listing, where `exactly_one_owned()` takes a copy. Both report `CardinalityError::none_matched` or `CardinalityError::several_matched` otherwise. `children_of()` and `parent_of()` join two listings on an id so a filter can ask about related rows. To move between levels, go down with `Session::windows()`, `Session::panes()` and `Window::panes()`, up with `Pane::window()`, `Pane::session()`, `Window::session()` and `Client::session()`, and across to the active window or pane with `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`. Each of those asks tmux, so each can fail.  `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`, `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`, `Pane::window()`, `Pane::session()`, `Window::session()`, `Client::session()`, `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`  **Changing things.** `new_session()` creates a session detached and returns it, and `kill()` ends the server and everything in it.  `new_session()` and `kill()`  **Options and hooks.** `options()`, `server_options()`, `global_options()`, `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook set globally is read back, since `hooks()` without a target does not report it; `set_server_option()`, `set_global_option()` and `set_global_hook()` write them. The environment every new process starts with is `environment()`, with `set_environment()` to bind a name, `unset_environment()` to forget it, and `remove_environment()` to keep the name but take it out of what a process inherits.  `options()`, `server_options()`, `global_options()`, `hooks()`, `global_hooks()`, `set_server_option()`, `set_global_option()`, `set_global_hook()`, `environment()`, `set_environment()`, `unset_environment()` and `remove_environment()`  **Everything else tmux keeps.** Paste buffers: `buffers()` lists them, `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one to and from files. Key bindings: `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux understands, `expand()` expands a format against the server alone, `source_file()` runs a configuration file and `check_file()` reports what tmux would refuse in it without running any, and `validate_layouts()` checks saved layouts without applying them. `run_shell()` reports whether a shell command ran, not what it printed, and `show_message()` puts a message on every attached client's status line. `wait_for()` blocks until `signal()` releases a channel, and with no timeout never gives up; `wait_for_text()` waits for the pane a target names to produce some text.  `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`, `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`, `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`  **Things that need a terminal.** None are here: every command this library runs talks to tmux through pipes. `Session::attach_command()` returns the argv for a terminal you own to run.  `Session::attach_command()`  **Running a command.** Anything tmux can do that is not here is reachable through `run()`, which runs one command; `run_batch()` and `run_chain()` run several, and `try_submit()` admits one to a `CommandRuntime` without waiting for it.  `run()`, `run_batch()`, `run_chain()` and `try_submit()`
 
 ```cpp
 class Server;
@@ -270,7 +270,7 @@ The resolved path pinned by this handle, including a startable path whose server
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout = {}, std::optional<std::size_t> output_limit = {}) const;
 ```
-Run one command and return its standard output.  The timeout still rides on the call: how long a caller will wait is a property of what they asked for, and listing sessions does not share a deadline with attaching a client. Unset takes the server's `ExecutionPolicy`, which is thirty seconds rather than forever — a floor, not a guess at what this particular command needs. `output_limit` bounds how much of tmux's answer this call will hold. Past it the command reports `truncated` rather than returning a prefix that reads like a complete answer. Unset uses the package default, which is ample for every listing and can be too small for a long scrollback.
+Run one command and return its standard output.  The timeout still rides on the call: how long a caller will wait is a property of what they asked for, and listing sessions does not share a deadline with attaching a client. Unset takes the server's `ExecutionPolicy`, which is thirty seconds rather than forever — a floor, not a guess at what this particular command needs. `output_limit` bounds how much of tmux's answer this call will hold. Past it the command reports `truncated` rather than returning a prefix that reads like a complete answer. Unset uses the package default, which is ample for every listing and can be too small for a long scrollback.  The version probe, control writer and command share the caller's time budget. If the budget expires before dispatch, the call reports `timeout` and `delivery == not_started`. A custom executor receives the remaining time and controls how long its own work takes.
 
 <a id="libtmux-server-hpp-server-try-submit"></a>
 #### `Server::try_submit`
@@ -278,7 +278,7 @@ Run one command and return its standard output.  The timeout still rides on the 
 ```cpp
 [[nodiscard]] expected<CommandOperation, CommandFailure> try_submit(CommandRuntime& runtime, CommandRequest command, std::optional<std::chrono::milliseconds> timeout = {}, std::optional<std::size_t> output_limit = {}) const;
 ```
-Admit one command to an explicit bounded runtime without waiting for it. A refusal before admission is returned here; an admitted command carries every later transport or tmux failure in its operation.  Admission does not wait for a slot, but the daemon's release is asked before it. A submission to an endpoint whose daemon has not answered yet can block the calling thread on that probe, up to the command's timeout. An empty command is a validation error.
+Admit one command to an explicit bounded runtime without waiting for it. A refusal before admission is returned here; an admitted command carries every later transport or tmux failure in its operation.  Admission does not wait for a slot, but the daemon's release is asked before it. A submission to an endpoint whose daemon has not answered yet can block the calling thread on that probe. The probe and the command share one deadline, read when this is called: the command's timeout is what the probe left. An empty command is a validation error.
 
 <a id="libtmux-server-hpp-server-run-batch"></a>
 #### `Server::run_batch`
@@ -436,7 +436,7 @@ The server's cut buffers, newest first as tmux orders them. A server holding non
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> load_buffer(std::string_view name, const std::filesystem::path& from) const;
 ```
-Read a file into a named buffer, and write one back out.  The file is read and written by the tmux server, so the path is the server's to resolve — which matters when it is not on this machine. The bytes are not interpreted: a buffer round-tripped through a file comes back identical.
+Read a file into a named buffer without interpreting its bytes.  tmux resolves `from`, including format expressions, `~/` and relative paths. The transport determines which tmux client or server opens it.
 
 <a id="libtmux-server-hpp-server-save-buffer"></a>
 #### `Server::save_buffer`
@@ -444,6 +444,7 @@ Read a file into a named buffer, and write one back out.  The file is read and w
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> save_buffer(std::string_view name, const std::filesystem::path& to) const;
 ```
+Save a buffer to a literal path on this process's filesystem.  Relative paths use this process's current directory; `~` is literal. The tmux client or custom executor must see the same file, and its directory entries must remain stable during the call. POSIX only.  A new file starts with mode `0600`, reduced by the umask. An existing regular file keeps its mode and is truncated. Empty paths, `-`, embedded NULs, symlinks, non-regular destinations and local open failures return `FailureKind::validation` before dispatch.  A completed or undispatched failure removes a file this call created if it still names the same inode. After uncertain delivery the file remains private because tmux may still write it. Cleanup is best effort.
 
 <a id="libtmux-server-hpp-server-bind-key"></a>
 #### `Server::bind_key`
@@ -4362,7 +4363,7 @@ Run `request` with this entity's fields appended and parse what came back. Rows 
 ```cpp
 [[nodiscard]] static std::shared_ptr<const Snapshot> from_recording(std::span<const std::string_view> fields, std::string output);
 ```
-Output that did not come from a live server: a recording, a fixture, a test. Entities read and filter exactly as they would from a listing, and anything that would run a command reports that there is no connection. Returns null if a row does not match the fields it claims to have.
+Output that did not come from a live server: a recording, a fixture, a test. Entities read and filter exactly as they would from a listing, and anything that would run a command reports that there is no connection. Embedded newlines remain value bytes; the final row terminator is optional. Returns null if a row does not match the fields it claims to have.
 
 <a id="libtmux-snapshot-hpp-snapshot-snapshot"></a>
 #### `Snapshot::Snapshot`
@@ -4462,7 +4463,7 @@ Undo that escaping, in place.  Escaping only ever lengthens, so the decoded byte
 ```cpp
 [[nodiscard]] inline bool split_row(std::string_view line, std::size_t fields, std::vector<std::string_view>& values);
 ```
-Split one tmux output line into its field values.  The trailing separator emitted by `format_request` produces one empty tail element, which is dropped; a short or long row is reported rather than padded so a format-name typo cannot masquerade as an empty field.
+Split one complete tmux record into its field values.  The trailing separator emitted by `format_request` produces one empty tail element, which is dropped; a short or long row is reported rather than padded so a format-name typo cannot masquerade as an empty field.
 
 <a id="libtmux-filter-expr-hpp"></a>
 ## `libtmux/filter_expr.hpp`
@@ -4552,6 +4553,9 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
   - [`BoolFieldHandle::operator==`](#libtmux-filter-expr-hpp-boolfieldhandle-operator-2)
   - [`BoolFieldHandle::operator!=`](#libtmux-filter-expr-hpp-boolfieldhandle-operator-3)
 - [`Free symbols`](#libtmux-filter-expr-hpp-free-symbols)
+  - [`is_character_type_v`](#libtmux-filter-expr-hpp-free-symbols-is-character-type-v)
+  - [`FlagOperand`](#libtmux-filter-expr-hpp-free-symbols-flagoperand)
+  - [`NumberOperand`](#libtmux-filter-expr-hpp-free-symbols-numberoperand)
   - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator)
   - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-2)
   - [`operator!`](#libtmux-filter-expr-hpp-free-symbols-operator-3)
@@ -5025,42 +5029,42 @@ NumberField<Entity> field;
 #### `NumberFieldHandle::operator==`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator==(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator==(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberfieldhandle-operator-3"></a>
 #### `NumberFieldHandle::operator!=`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator!=(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator!=(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberfieldhandle-operator-4"></a>
 #### `NumberFieldHandle::operator<`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator<(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator<(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberfieldhandle-operator-5"></a>
 #### `NumberFieldHandle::operator<=`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator<=(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator<=(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberfieldhandle-operator-6"></a>
 #### `NumberFieldHandle::operator>`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator>(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator>(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberfieldhandle-operator-7"></a>
 #### `NumberFieldHandle::operator>=`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator>=(long long operand) const;
+template <NumberOperand Operand> [[nodiscard]] FilterExpr<Entity> operator>=(Operand operand) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-boolfieldhandle"></a>
@@ -5097,18 +5101,42 @@ BoolField<Entity> field;
 #### `BoolFieldHandle::operator==`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator==(bool expected) const;
+template <FlagOperand Operand> [[nodiscard]] FilterExpr<Entity> operator==(Operand expected) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-boolfieldhandle-operator-3"></a>
 #### `BoolFieldHandle::operator!=`
 
 ```cpp
-[[nodiscard]] FilterExpr<Entity> operator!=(bool expected) const;
+template <FlagOperand Operand> [[nodiscard]] FilterExpr<Entity> operator!=(Operand expected) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-free-symbols"></a>
 ### `Free symbols`
+
+<a id="libtmux-filter-expr-hpp-free-symbols-is-character-type-v"></a>
+#### `is_character_type_v`
+
+```cpp
+template <typename Type> inline constexpr bool is_character_type_v = std::same_as<Type, char> || std::same_as<Type, wchar_t> || std::same_as<Type, char8_t> || std::same_as<Type, char16_t> || std::same_as<Type, char32_t>;
+```
+Whether `Type` is a type whose purpose is to name a character. `char` is one; `signed char` and `unsigned char` (`int8_t`, `uint8_t`) are small integers and are not.
+
+<a id="libtmux-filter-expr-hpp-free-symbols-flagoperand"></a>
+#### `FlagOperand`
+
+```cpp
+template <typename Type> concept FlagOperand = std::same_as<Type, bool>;
+```
+What a flag field is compared with: a `bool`, and nothing that merely converts to one. A pointer converts to `bool`, so `field == "false"` once built a node that tested for true.
+
+<a id="libtmux-filter-expr-hpp-free-symbols-numberoperand"></a>
+#### `NumberOperand`
+
+```cpp
+template <typename Type> concept NumberOperand = std::integral<Type> && !std::same_as<Type, bool> && !is_character_type_v<Type> && std::in_range<long long>(std::numeric_limits<Type>::max()) && std::in_range<long long>(std::numeric_limits<Type>::min());
+```
+What a numeric field is compared with: an integer that is neither a `bool` nor a character type, and whose every value the field's `long long` holds. A floating-point operand would be truncated, a character would become its code, and an unsigned type as wide as `long long` could wrap to a negative number, so none of them is an operand; `std::uint8_t` and `unsigned int` are. A caller who means one of the refused types converts it first and owns the conversion.
 
 <a id="libtmux-filter-expr-hpp-free-symbols-operator"></a>
 #### `operator&&`
@@ -5620,6 +5648,7 @@ Why a tmux command produced no answer.  `refused` means tmux ran and said no; `m
   - [`CommandArgument::value`](#libtmux-command-hpp-commandargument-value)
   - [`CommandArgument::sensitivity`](#libtmux-command-hpp-commandargument-sensitivity)
   - [`CommandArgument::sensitive_parts`](#libtmux-command-hpp-commandargument-sensitive-parts)
+  - [`CommandArgument::is_separator`](#libtmux-command-hpp-commandargument-is-separator)
 - [`CommandRequest`](#libtmux-command-hpp-commandrequest)
   - [`CommandRequest::CommandRequest`](#libtmux-command-hpp-commandrequest-commandrequest)
   - [`CommandRequest::CommandRequest`](#libtmux-command-hpp-commandrequest-commandrequest-2)
@@ -5748,7 +5777,7 @@ std::string diagnostic;
 <a id="libtmux-command-hpp-argumentsensitivity"></a>
 ### `ArgumentSensitivity`
 
-Whether an argument may appear in a diagnostic, a log, or an error message.
+Whether an argument has bytes marked for redaction in reports and diagnostics.
 
 ```cpp
 enum class ArgumentSensitivity : std::uint8_t;
@@ -5763,7 +5792,7 @@ enum class ArgumentSensitivity : std::uint8_t;
 <a id="libtmux-command-hpp-commandargument"></a>
 ### `CommandArgument`
 
-One argument, carrying whether any part of it is a secret.  Implicitly constructible from the string types so building a command reads as a list of words; marking a part secret is the deliberate act.
+One command argument and the byte sequences marked for redaction.  Implicitly constructible from the string types. Marking a value affects reporting. Execution uses the original argument, which can appear in process arguments, tmux state, and command output.
 
 ```cpp
 class CommandArgument;
@@ -5803,7 +5832,7 @@ CommandArgument(std::string_view value);
 ```cpp
 [[nodiscard]] static CommandArgument sensitive_range(std::string value, std::size_t offset, std::size_t size);
 ```
-Keep a composite argument intact on the wire while treating one byte range inside it as sensitive. An invalid range hides the whole argument.
+Mark a byte range for redaction. An invalid range marks the whole argument.
 
 <a id="libtmux-command-hpp-commandargument-value"></a>
 #### `CommandArgument::value`
@@ -5826,10 +5855,18 @@ Keep a composite argument intact on the wire while treating one byte range insid
 [[nodiscard]] const std::vector<std::string>& sensitive_parts() const noexcept;
 ```
 
+<a id="libtmux-command-hpp-commandargument-is-separator"></a>
+#### `CommandArgument::is_separator`
+
+```cpp
+[[nodiscard]] bool is_separator() const noexcept;
+```
+Whether this is the `;` a `CommandBatch` puts between its commands. Every other argument, including one that is exactly `;` or ends in one, is data.
+
 <a id="libtmux-command-hpp-commandrequest"></a>
 ### `CommandRequest`
 
-One tmux command as argv, with no shell between it and tmux.  Arguments are passed as separate words, so a value holding a space, a quote or a `;` arrives whole and nothing here needs escaping.
+One tmux command as argv, with no shell between it and tmux.  Arguments are passed as separate words, so a value holding a space, a quote or a `;` arrives whole and nothing here needs escaping. That includes an argument that is exactly `;`: only the separator a `CommandBatch` adds between its commands is one, and `CommandArgument::is_separator` says which.
 
 ```cpp
 class CommandRequest;
@@ -5922,7 +5959,7 @@ void push_back(CommandArgument argument);
 <a id="libtmux-command-hpp-commandreport"></a>
 ### `CommandReport`
 
-Told about every command, as it finishes.  There is otherwise no way to see what this library ran: a caller debugging a tmux interaction has only the failures, and nothing at all when things succeed. The command is rendered as tmux received it, with any argument marked sensitive replaced.  Synchronous calls invoke it on their caller's thread. Asynchronous calls invoke it only on the thread calling `CommandRuntime::dispatch_ready`. No internal lock is held; a shared observer must synchronise itself.
+Told about every command, as it finishes.  The library masks marked argument bytes in the command description and argument list. It also filters exact byte matches from failure diagnostics. Escaped, truncated, or otherwise transformed copies can remain.  Synchronous calls invoke it on their caller's thread. Asynchronous calls invoke it only on the thread calling `CommandRuntime::dispatch_ready`. No internal lock is held; a shared observer must synchronise itself.
 
 ```cpp
 struct CommandReport;
@@ -5934,7 +5971,7 @@ struct CommandReport;
 ```cpp
 std::string_view command;
 ```
-As tmux received it, with any argument marked sensitive replaced. For a human reading a log.
+A human-readable command description with marked argument bytes masked.
 
 <a id="libtmux-command-hpp-commandreport-argv"></a>
 #### `CommandReport::argv`
@@ -5942,7 +5979,7 @@ As tmux received it, with any argument marked sensitive replaced. For a human re
 ```cpp
 std::span<const std::string> argv;
 ```
-The same command unrendered, for a caller building structured telemetry rather than a line of text. Empty when the report has no argv to give.
+One element per argument, with marked bytes replaced by `[REDACTED]`. Empty when the report has no argv to give.
 
 <a id="libtmux-command-hpp-commandreport-failure"></a>
 #### `CommandReport::failure`
@@ -5996,7 +6033,7 @@ Which tmux to run. A bare name is resolved through `PATH`, as tmux's own documen
 <a id="libtmux-command-hpp-commandexecutor"></a>
 ### `CommandExecutor`
 
-A transport a caller supplies.  `BackendKind::custom` named this possibility from the first release, but nothing implemented it: the interface a backend had to satisfy lived in the library's private headers, so the only reachable transport was the one that launches a subprocess per command. This is the seam that makes the name true.  One method, deliberately. Everything else a backend does — routing an entity command through its owning psmux session, proving a session belongs, preparing an attach argv — is either psmux's problem or the library's, and freezing it here would make a private arrangement permanent. What a transport owes is an answer to one command; the library supplies the rest and asks this for the tmux version too, by running `-V` through it.  `run` is const and may be called from any thread, because a `Server` is copyable across threads and shares one executor. An implementation that keeps a connection or a buffer synchronises itself.  Returning the command's standard output is the whole contract: a listing answers its rows, a mutation answers whatever tmux printed, and a failure answers `CommandFailure` rather than throwing.  A batch arrives here too, as one request whose argv carries `;` between the grouped commands — there is no second method to implement, but the separators must reach tmux as they are. A transport that interprets or drops them turns one fail-fast group into something else without saying so.
+A transport a caller supplies.  `BackendKind::custom` named this possibility from the first release, but nothing implemented it: the interface a backend had to satisfy lived in the library's private headers, so the only reachable transport was the one that launches a subprocess per command. This is the seam that makes the name true.  One method, deliberately. Everything else a backend does — routing an entity command through its owning psmux session, proving a session belongs, preparing an attach argv — is either psmux's problem or the library's, and freezing it here would make a private arrangement permanent. What a transport owes is an answer to one command; the library supplies the rest and probes the daemon with `run-shell -C` unless `ExecutorOptions::version` supplies its version.  `run` is const and may be called from any thread, because a `Server` is copyable across threads and shares one executor. An implementation that keeps a connection or a buffer synchronises itself.  Returning the command's standard output is the whole contract: a listing answers its rows, a mutation answers whatever tmux printed, and a failure answers `CommandFailure` rather than throwing. An executor receives the original arguments and is responsible for what it includes in its diagnostics and logs. libtmux filters only exact byte matches of marked portions from returned failure diagnostics.  A batch arrives here too, as one request whose argv carries `;` between the grouped commands — there is no second method to implement, but the separators must reach tmux as they are. A transport that interprets or drops them turns one fail-fast group into something else without saying so.  Only an argument for which `CommandArgument::is_separator` holds is a separator. A data argument that is `;` or ends in one reaches tmux with a backslash before that `;`, or tmux reads it as the end of the command, and a transport that sends `argv()` as it stands loses the character.
 
 ```cpp
 class CommandExecutor;
@@ -7000,7 +7037,7 @@ enum class NotificationKind : std::uint8_t;
 <a id="libtmux-notification-hpp-parsednotification"></a>
 ### `ParsedNotification`
 
-A notification's arguments, as views into the notification it was read from.  tmux types its arguments by prefix — `$0` a session, `@1` a window, `%2` a pane — so each lands in the field it belongs to and the others stay empty. `payload` is the pane bytes of an output notification, already unescaped; it is empty for every other kind.  `subscription_changed` is the one kind whose first argument is never an id: it is the subscription's own name (chosen by whoever called `refresh-client -B`), so `text` holds that name and the changed value together — `"<name> : <value>"` — once `session`/`window`/`pane` have taken the ids around them.  Everything here borrows. The notification must outlive it, which is why there is no overload taking a temporary.
+A notification's arguments, as views into the notification it was read from.  IDs are read only from the positions defined by each notification's grammar. Their expected `$`, `@` or `%` prefix must be followed by decimal digits; missing or malformed IDs leave the corresponding fields empty.  `text` holds the trailing text after the fixed identity arguments, including its spaces. For `client_session_changed` and `subscription_changed`, it keeps the entire argument body, including the client or subscription name and IDs. Text-only and unknown notifications also keep their entire argument body. `payload` is the pane bytes of an output notification, already unescaped; it is empty for every other kind.  Everything here borrows. The notification must outlive it, which is why there is no overload taking a temporary.
 
 ```cpp
 struct ParsedNotification;
@@ -7188,7 +7225,7 @@ Whether `pane_id` (<code>\%N</code>) is still part of a window's arrangement, re
 <a id="libtmux-batch-hpp"></a>
 ## `libtmux/batch.hpp`
 
-Build one tmux command sequence from several commands.  tmux accepts multiple commands in a single invocation separated by a `;` argument. Because the core execs argv directly and never goes through a shell, the separator is a bare `;` element — there is no backslash to escape and no quoting to get wrong.  A batch is one fail-fast group: tmux stops at the first command that errors. That is why a batch is a distinct type from a list of independent requests, which the transport runs separately and attributes individually.
+Build one tmux command sequence from several commands.  tmux accepts multiple commands in a single invocation separated by a `;` argument. Because the core execs argv directly and never goes through a shell, the separator is a bare `;` element, marked as one so a data argument that is also `;` is never mistaken for it.  A batch is one fail-fast group: tmux stops at the first command that errors. That is why a batch is a distinct type from a list of independent requests, which the transport runs separately and attributes individually.
 
 **Symbols:**
 
@@ -7205,7 +7242,7 @@ Build one tmux command sequence from several commands.  tmux accepts multiple co
 <a id="libtmux-batch-hpp-commandbatch"></a>
 ### `CommandBatch`
 
-The argv a chain becomes: commands joined by tmux's separator.  An empty command is rejected rather than emitted, because tmux reads two adjacent separators as the next command's first argument.
+The argv a chain becomes: commands joined by tmux's separator.  A `;` inside a command is data, however it is spelled, and never ends it.  An empty command is rejected rather than emitted, because tmux reads two adjacent separators as the next command's first argument.
 
 ```cpp
 class CommandBatch;
@@ -8211,14 +8248,14 @@ The same version, available to the preprocessor.  `library_version()` answers wh
 #### `LIBTMUX_VERSION_PATCH`
 
 ```cpp
-#define LIBTMUX_VERSION_PATCH 0
+#define LIBTMUX_VERSION_PATCH 1
 ```
 
 <a id="libtmux-version-hpp-free-symbols-libtmux-version-string"></a>
 #### `LIBTMUX_VERSION_STRING`
 
 ```cpp
-#define LIBTMUX_VERSION_STRING "0.1.0"
+#define LIBTMUX_VERSION_STRING "0.1.1"
 ```
 
 <a id="libtmux-lowering-hpp"></a>
@@ -8656,7 +8693,7 @@ Binary identity.  The C++20 and C++23 builds are not ABI-compatible: every type 
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v2_cxx20
+#define LIBTMUX_ABI_NAMESPACE v3_cxx20
 ```
 Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 
@@ -8664,7 +8701,7 @@ Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v2_cxx23
+#define LIBTMUX_ABI_NAMESPACE v3_cxx23
 ```
 Available when `!(defined(LIBTMUX_USE_TL_EXPECTED))`.
 

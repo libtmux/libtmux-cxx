@@ -13,14 +13,17 @@
 
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -34,6 +37,8 @@
 #include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "libtmux/wait.hpp"
+#include "support/descriptors.hpp"
+#include "support/platform.hpp"
 #include "support/standin.hpp"
 
 namespace {
@@ -43,6 +48,47 @@ using libtmux::CommandRequest;
 using libtmux::FailureKind;
 using libtmux::Server;
 using libtmux::Version;
+
+// Echoes its last argument back in the failure it returns, as a transport that
+// quotes the command it could not run does.
+class EchoingExecutor final : public libtmux::CommandExecutor {
+public:
+  explicit EchoingExecutor(bool fail) : fail_{fail} {}
+
+  [[nodiscard]] libtmux::expected<std::string, CommandFailure>
+  run(const CommandRequest& command, std::optional<std::chrono::milliseconds>,
+      std::optional<std::size_t>) const override {
+    if (!fail_) {
+      return std::string{};
+    }
+    return libtmux::unexpected(
+        CommandFailure{.kind = FailureKind::refused,
+                       .delivery = libtmux::DeliveryStatus::replied,
+                       .exit_code = 1,
+                       .diagnostic = "executor says bad arg " + command.argv().back()});
+  }
+
+private:
+  bool fail_;
+};
+
+// What an observer wrote down about one command.
+struct Observed {
+  std::string command;
+  std::vector<std::string> argv;
+  std::optional<std::string> failure;
+};
+
+[[nodiscard]] libtmux::CommandObserver record(std::vector<Observed>& into) {
+  return [&into](const libtmux::CommandReport& report) {
+    into.push_back(Observed{
+        .command = std::string{report.command},
+        .argv = {report.argv.begin(), report.argv.end()},
+        .failure = report.failure == nullptr
+                       ? std::nullopt
+                       : std::optional<std::string>{report.failure->diagnostic}});
+  };
+}
 
 // Answers a fixed script, so the seam can be tested without any tmux at all.
 class ScriptedExecutor final : public libtmux::CommandExecutor {
@@ -404,6 +450,58 @@ TEST(ExecutorSeam, NoExecutorIsRefusedRatherThanDereferenced) {
   EXPECT_EQ(server.error().delivery, libtmux::DeliveryStatus::not_started);
 }
 
+TEST(ExecutorSeam, AnArgumentMarkedSensitiveIsRedactedFromWhatAFailureReports) {
+  constexpr std::string_view secret = "example-secret-value";
+  std::vector<Observed> observed;
+  auto server = Server::over(
+      std::make_shared<EchoingExecutor>(true),
+      libtmux::ExecutorOptions{.implementation = libtmux::ServerImplementation::tmux,
+                               .version = Version{3, 4, 0}},
+      record(observed));
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  CommandRequest request{"set-environment", "TOKEN"};
+  request.push_back(libtmux::CommandArgument::sensitive(std::string{secret}));
+  const auto result = server->run(request);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().diagnostic.find(secret), std::string::npos)
+      << result.error().diagnostic;
+  EXPECT_EQ(libtmux::to_string(result.error()).find(secret), std::string::npos)
+      << libtmux::to_string(result.error());
+  EXPECT_EQ(result.error().diagnostic, "executor says bad arg [REDACTED]");
+
+  ASSERT_EQ(observed.size(), 1U);
+  const Observed& report = observed.front();
+  EXPECT_EQ(report.command, "set-environment TOKEN [REDACTED]");
+  EXPECT_EQ(report.argv,
+            (std::vector<std::string>{"set-environment", "TOKEN", "[REDACTED]"}));
+  ASSERT_TRUE(report.failure.has_value());
+  EXPECT_EQ(*report.failure, result.error().diagnostic);
+}
+
+TEST(ExecutorSeam, AnArgumentMarkedSensitiveIsRedactedFromASuccessfulReport) {
+  std::vector<Observed> observed;
+  auto server = Server::over(
+      std::make_shared<EchoingExecutor>(false),
+      libtmux::ExecutorOptions{.implementation = libtmux::ServerImplementation::tmux,
+                               .version = Version{3, 4, 0}},
+      record(observed));
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  // The structured field keeps its placeholder even when it spells the value.
+  const std::string value{"NAME=RED"};
+  CommandRequest request{"set-environment", "-g"};
+  request.push_back(libtmux::CommandArgument::sensitive_range(value, 5U, 3U));
+  ASSERT_TRUE(server->run(request).has_value());
+
+  ASSERT_EQ(observed.size(), 1U);
+  // Only the marked range goes, and the argument stays one element.
+  EXPECT_EQ(observed.front().argv,
+            (std::vector<std::string>{"set-environment", "-g", "NAME=[REDACTED]"}));
+  EXPECT_FALSE(observed.front().failure.has_value());
+}
+
 TEST(ExecutorSeam, ListingsOverAControlConnectionMatchTheLaunchingPath) {
   LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
   auto fixture = libtmux::test::ScopedTmuxServer::start();
@@ -458,33 +556,56 @@ TEST(ExecutorSeam, ListingsOverAControlConnectionMatchTheLaunchingPath) {
   EXPECT_EQ(after->front().name(), "gamma");
 }
 
-// A POSIX proxy that records each launch and hands off to tmux, so a test can
-// count what went over the wire by what did not launch. Named other than
-// `tmux`, so the `exec` finds the real one on `PATH`.
-struct CountedTmux {
-  std::filesystem::path proxy;
-  std::filesystem::path records;
+using libtmux::test::counted_tmux;
+using libtmux::test::CountedTmux;
 
-  [[nodiscard]] int launches() const {
-    std::ifstream file{records};
-    int lines = 0;
-    for (std::string line; std::getline(file, line);) {
-      ++lines;
-    }
-    return lines;
+TEST(ControlBackedServer, AnExpiredWriterWaitCannotLaunchTheCommand) {
+  using namespace std::chrono_literals;
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  LIBTMUX_SKIP_WITHOUT_PROCFS("the private control client's pending input");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto tmux = counted_tmux(fixture->socket_path().parent_path());
+  auto server =
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+  auto controlled = server->over_control(fixture->session_name());
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  const auto client = server->run({"list-clients", "-F", "#{client_pid}"});
+  ASSERT_TRUE(client.has_value()) << client.error().diagnostic;
+  const auto client_pid = std::stoll(*client);
+  ASSERT_TRUE(controlled->run({"display-message", "-p", "ready"}).has_value());
+  tmux.reset();
+
+  const auto daemon = fixture->server_pid();
+  ASSERT_GT(daemon, 0);
+  struct Resume {
+    int daemon;
+    ~Resume() { static_cast<void>(::kill(daemon, SIGCONT)); }
+  } resume{daemon};
+  ASSERT_EQ(::kill(daemon, SIGSTOP), 0);
+  auto holder = std::async(std::launch::async, [&] {
+    return controlled->run(
+        {"set-option", "-g", "@holding", std::string(256U * 1024U, 'x')}, 3s);
+  });
+  const auto limit = std::chrono::steady_clock::now() + 2s;
+  while (libtmux::test::queued_child_stdin_bytes(client_pid).value_or(0) == 0 &&
+         std::chrono::steady_clock::now() < limit) {
+    std::this_thread::sleep_for(1ms);
   }
+  const auto queued = libtmux::test::queued_child_stdin_bytes(client_pid);
+  const auto result =
+      controlled->run({"set-option", "-g", "@after-deadline", "changed"}, 100ms);
+  const auto fallback_launches = tmux.launches();
+  ASSERT_EQ(::kill(daemon, SIGCONT), 0);
+  holder.wait();
 
-  void reset() const { std::ofstream{records, std::ios::trunc}; }
-};
-
-CountedTmux counted_tmux(const std::filesystem::path& directory) {
-  CountedTmux counted{.proxy = directory / "counted-tmux",
-                      .records = directory / "counted-tmux.launches"};
-  EXPECT_TRUE(libtmux::test::make_standin(
-      counted.proxy,
-      {{"mode", "count"}, {"records", counted.records.string()}, {"real", "tmux"}}));
-  counted.reset();
-  return counted;
+  ASSERT_GT(queued.value_or(0), 0);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(result.error().delivery, libtmux::DeliveryStatus::not_started);
+  EXPECT_EQ(fallback_launches, 0);
+  EXPECT_FALSE(server->run({"show-options", "-gv", "@after-deadline"}).has_value());
 }
 
 // What `over_control` is for: the typed surface over held-open clients, and
@@ -591,6 +712,56 @@ TEST(ControlBackedServer, RefusesInTheShapeALaunchDoes) {
   EXPECT_EQ(wire.error().diagnostic, launched.error().diagnostic);
 }
 
+// The control transport quotes every argument, so a `;` that is data needs no
+// escape there; what it needs is to be told apart from a batch's separator.
+TEST(ControlBackedServer, DeliversALoneSeparatorAndATrailingOneAsText) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  auto launching = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
+  auto controlled = launching->over_control(fixture->session_name());
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_EQ(controlled->capabilities().backend, libtmux::BackendKind::control);
+
+  const auto session = controlled->session(fixture->session_name());
+  ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
+  const auto window = session->new_window({.name = "echo", .shell_command = "cat"});
+  ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
+  const auto panes = window->panes();
+  ASSERT_TRUE(panes.has_value() && !panes->empty());
+  const libtmux::Pane& pane = panes->front();
+
+  for (const std::string_view text : {"C;", ";", "D"}) {
+    ASSERT_TRUE(pane.send_text(text).has_value()) << text;
+  }
+  ASSERT_TRUE(pane.send_key("Enter").has_value());
+
+  std::string captured;
+  for (int attempt = 0; attempt < 200; ++attempt) {
+    const auto text = pane.capture();
+    captured = text.has_value() ? *text : std::string{};
+    if (std::ranges::count(captured, 'D') >= 2) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{25});
+  }
+  EXPECT_NE(captured.find("C;;D"), std::string::npos) << captured;
+
+  // Two commands in one group: the data stays in its command, and the
+  // separator still splits them.
+  libtmux::CommandBatch batch;
+  ASSERT_TRUE(batch.add({"set-option", "-g", "@first", ";"}));
+  ASSERT_TRUE(batch.add({"set-option", "-g", "@second", "kept;"}));
+  ASSERT_TRUE(controlled->run_batch(batch).has_value());
+  const auto first = launching->run({"show-options", "-gv", "@first"});
+  ASSERT_TRUE(first.has_value()) << first.error().diagnostic;
+  EXPECT_EQ(*first, ";\n");
+  const auto second = launching->run({"show-options", "-gv", "@second"});
+  ASSERT_TRUE(second.has_value()) << second.error().diagnostic;
+  EXPECT_EQ(*second, "kept;\n");
+}
+
 // Each client is attached, so a caller counting clients sees them.
 TEST(ControlBackedServer, SpreadsCommandsOverTheClientsItWasAskedFor) {
   LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
@@ -607,6 +778,46 @@ TEST(ControlBackedServer, SpreadsCommandsOverTheClientsItWasAskedFor) {
     EXPECT_TRUE(controlled->sessions().has_value());
   }
   EXPECT_FALSE(launching->over_control(fixture->session_name(), 0U).has_value());
+}
+
+// tmux quotes the target it could not find, so the failure a control client
+// returns holds the value of a sensitive argument unless it is redacted.
+TEST(ControlBackedServer, RedactsASensitiveArgumentFromTheFailureAndTheReport) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  constexpr std::string_view secret = "example-secret-window";
+  std::vector<Observed> observed;
+  auto launching =
+      Server::at_socket_path(fixture->socket_path().string(), record(observed));
+  ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
+  auto controlled = launching->over_control(fixture->session_name());
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+
+  CommandRequest request{"select-window", "-t"};
+  request.push_back(libtmux::CommandArgument::sensitive(std::string{secret}));
+  const auto result = controlled->run(request);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().kind, FailureKind::refused);
+  EXPECT_NE(result.error().diagnostic.find("[REDACTED]"), std::string::npos)
+      << result.error().diagnostic;
+  EXPECT_EQ(result.error().diagnostic.find(secret), std::string::npos)
+      << result.error().diagnostic;
+  const Observed* seen = nullptr;
+  for (const Observed& each : observed) {
+    EXPECT_EQ(each.command.find(secret), std::string::npos) << each.command;
+    for (const std::string& argument : each.argv) {
+      EXPECT_NE(argument, secret);
+    }
+    if (each.failure.has_value()) {
+      EXPECT_EQ(each.failure->find(secret), std::string::npos) << *each.failure;
+      seen = &each;
+    }
+  }
+  ASSERT_NE(seen, nullptr) << "no report carried the failure";
+  EXPECT_EQ(seen->argv,
+            (std::vector<std::string>{"select-window", "-t", "[REDACTED]"}));
 }
 
 } // namespace

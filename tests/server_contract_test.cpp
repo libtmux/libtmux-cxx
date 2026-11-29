@@ -2,12 +2,15 @@
 // prototype that shares its kernel. These are the contracts a caller can
 // observe through Server, which is the only surface that survives deletion of
 // the transport spikes.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <future>
 #include <latch>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <semaphore>
@@ -27,6 +30,7 @@
 #include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "support/descriptors.hpp"
+#include "support/standin.hpp"
 #if !defined(_WIN32)
 #include "process_engine.hpp"
 #endif
@@ -1764,6 +1768,78 @@ TEST(ServerContract, AnArgumentEndingInASeparatorIsNotACommandBoundary) {
   EXPECT_EQ(*second, "kept\n");
 }
 
+// A lone `;` is one more argument of the command it follows. The library kept a
+// lone one unescaped because its own batch separator is the same string, so
+// tmux ended the command there and the character never arrived.
+TEST(ServerContract, ALoneSeparatorArgumentIsDataOnTheSubprocessTransport) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+
+  ASSERT_TRUE(server.run({"set-option", "-g", "@probe", ";"}).has_value());
+  const auto stored = server.run({"show-options", "-gv", "@probe"});
+  ASSERT_TRUE(stored.has_value()) << stored.error().diagnostic;
+  EXPECT_EQ(*stored, ";\n");
+  const auto printed = server.run({"display-message", "-p", ";"});
+  ASSERT_TRUE(printed.has_value()) << printed.error().diagnostic;
+  EXPECT_EQ(*printed, ";\n");
+
+  // Beside a real separator it is still data, and the separator still ends
+  // the command it follows.
+  libtmux::CommandBatch batch;
+  ASSERT_TRUE(batch.add({"set-option", "-g", "@first", ";"}));
+  ASSERT_TRUE(batch.add({"set-option", "-g", "@second", "kept"}));
+  ASSERT_TRUE(server.run_batch(batch).has_value());
+  const auto first = server.run({"show-options", "-gv", "@first"});
+  ASSERT_TRUE(first.has_value()) << first.error().diagnostic;
+  EXPECT_EQ(*first, ";\n");
+  const auto second = server.run({"show-options", "-gv", "@second"});
+  ASSERT_TRUE(second.has_value()) << second.error().diagnostic;
+  EXPECT_EQ(*second, "kept\n");
+
+  // A typed call that puts caller text after `--` reaches the same place.
+  const auto sessions = server.sessions();
+  ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+  const auto refused = sessions->front().set_option(";", "kill-server");
+  EXPECT_FALSE(refused.has_value());
+  EXPECT_TRUE(server.is_alive());
+  if (!refused.has_value()) {
+    EXPECT_EQ(refused.error().diagnostic.find("too few arguments"), std::string::npos)
+        << refused.error().diagnostic;
+  }
+}
+
+TEST(ServerContract, PaneSendTextDeliversALoneSeparator) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const auto sessions = server.sessions();
+  ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+  const auto window =
+      sessions->front().new_window({.name = "echo", .shell_command = "cat"});
+  ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
+  const auto panes = window->panes();
+  ASSERT_TRUE(panes.has_value() && !panes->empty());
+  const libtmux::Pane& pane = panes->front();
+
+  // The terminal echoes what arrives, so the line shows what tmux delivered.
+  for (const std::string_view text : {"A;", ";", "B"}) {
+    ASSERT_TRUE(pane.send_text(text).has_value()) << text;
+  }
+  ASSERT_TRUE(pane.send_key("Enter").has_value());
+
+  std::string captured;
+  EXPECT_TRUE(wait_until(
+      [&] {
+        const auto text = pane.capture();
+        captured = text.has_value() ? *text : std::string{};
+        return std::ranges::count(captured, 'B') >= 2;
+      },
+      std::chrono::seconds{5}))
+      << captured;
+  EXPECT_NE(captured.find("A;;B"), std::string::npos) << captured;
+}
+
 TEST(ServerContract, DataThatLooksLikeAFlagIsStillData) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -1906,6 +1982,62 @@ TEST(ServerContract, AnObserverNeverSeesAnEnvironmentValue) {
     EXPECT_EQ(diagnostic.find(secret), std::string::npos) << diagnostic;
     EXPECT_EQ(diagnostic.find(shell_secret), std::string::npos) << diagnostic;
   }
+}
+
+// `CommandReport::argv` is documented as the structured form of `command`, so
+// a caller who logs it has the same right not to find a secret there.
+TEST(ServerContract, AnObserverNeverSeesASensitiveArgumentInArgv) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+
+  std::mutex guard;
+  std::vector<std::vector<std::string>> argvs;
+  auto server = Server::at_socket_path(
+      fixture->socket_path().string(), [&](const libtmux::CommandReport& report) {
+        const std::lock_guard held{guard};
+        argvs.emplace_back(report.argv.begin(), report.argv.end());
+      });
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  constexpr std::string_view secret = "argv-secret-value";
+  libtmux::CommandRequest printing{"display-message", "-p"};
+  printing.push_back(libtmux::CommandArgument::sensitive(std::string{secret}));
+  const auto printed = server->run(printing);
+  ASSERT_TRUE(printed.has_value()) << printed.error().diagnostic;
+  EXPECT_EQ(*printed, std::string{secret} + "\n");
+  {
+    const std::lock_guard held{guard};
+    ASSERT_EQ(argvs.size(), 1U);
+    EXPECT_EQ(argvs.back(),
+              (std::vector<std::string>{"display-message", "-p", "[REDACTED]"}));
+  }
+
+  libtmux::CommandRequest failing{"kill-session", "-t"};
+  failing.push_back(libtmux::CommandArgument::sensitive(std::string{secret}));
+  ASSERT_FALSE(server->run(failing).has_value());
+  libtmux::CommandBatch batch;
+  ASSERT_TRUE(batch.add({"display-message", "-p", "public-prefix"}));
+  ASSERT_TRUE(batch.add(printing));
+  ASSERT_TRUE(server->run_batch(batch).has_value());
+  auto runtime = start_runtime();
+  auto async_refused = server->try_submit(runtime, failing);
+  ASSERT_TRUE(async_refused.has_value()) << async_refused.error().diagnostic;
+  ASSERT_FALSE(std::move(*async_refused).wait().has_value());
+  ASSERT_TRUE(wait_until([&runtime] { return runtime.snapshot().completed == 1U; }));
+  EXPECT_EQ(runtime.dispatch_ready(), 1U);
+
+  const std::lock_guard held{guard};
+  ASSERT_EQ(argvs.size(), 4U);
+  for (const auto& argv : argvs) {
+    for (const std::string& argument : argv) {
+      EXPECT_EQ(argument.find(secret), std::string::npos) << argument;
+    }
+  }
+  // The batch reports its commands as one argv, so the public part stays.
+  EXPECT_NE(std::ranges::find(argvs.at(2), "public-prefix"), argvs.at(2).end());
+  EXPECT_NE(std::ranges::find(argvs.at(2), "[REDACTED]"), argvs.at(2).end());
+  EXPECT_EQ(argvs.at(3),
+            (std::vector<std::string>{"kill-session", "-t", "[REDACTED]"}));
 }
 
 TEST(ServerContract, ARefusalNamesTheCommandAndCarriesNoStrayNewline) {
@@ -2051,3 +2183,150 @@ TEST(ServerContract, AServerRunsTheTmuxItsPolicyNames) {
   ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
   EXPECT_EQ(sessions->size(), 1U);
 }
+
+namespace {
+
+// One deadline covers the version probe and the dispatch that follows it.
+class SlowProbeExecutor final : public libtmux::CommandExecutor {
+public:
+  explicit SlowProbeExecutor(std::chrono::milliseconds probe) : probe_{probe} {}
+
+  [[nodiscard]] libtmux::expected<std::string, libtmux::CommandFailure>
+  run(const libtmux::CommandRequest& command,
+      std::optional<std::chrono::milliseconds> timeout,
+      std::optional<std::size_t>) const override {
+    const auto argv = command.argv();
+    if (argv.front() == "run-shell") {
+      std::this_thread::sleep_for(probe_);
+      const std::string marker = argv.back().substr(0, argv.back().find("#{version}"));
+      return libtmux::unexpected(
+          libtmux::CommandFailure{.kind = libtmux::FailureKind::refused,
+                                  .delivery = DeliveryStatus::replied,
+                                  .exit_code = 1,
+                                  .diagnostic = "unknown command: " + marker + "3.4"});
+    }
+    const std::lock_guard held{mutex_};
+    dispatched = true;
+    dispatch_timeout = timeout;
+    return std::string{"ok\n"};
+  }
+
+  mutable std::mutex mutex_;
+  mutable bool dispatched{false};
+  mutable std::optional<std::chrono::milliseconds> dispatch_timeout;
+
+private:
+  std::chrono::milliseconds probe_;
+};
+
+TEST(ServerContract, TheVersionProbeSpendsTheSameDeadlineAsTheCommand) {
+  using namespace std::chrono_literals;
+  auto executor = std::make_shared<SlowProbeExecutor>(120ms);
+  auto server = Server::over(
+      executor,
+      libtmux::ExecutorOptions{.implementation = libtmux::ServerImplementation::tmux});
+  ASSERT_TRUE(server.has_value());
+
+  const auto answer = server->run({"display-message", "-p", "x"}, 300ms);
+  ASSERT_TRUE(answer.has_value()) << answer.error().diagnostic;
+  ASSERT_TRUE(executor->dispatch_timeout.has_value());
+  EXPECT_LE(*executor->dispatch_timeout, 180ms)
+      << "what is left after a 120 ms probe of 300 ms, not the whole 300 ms";
+  EXPECT_GT(*executor->dispatch_timeout, 0ms);
+}
+
+TEST(ServerContract, AProbeThatUsesTheWholeDeadlineFailsBeforeDispatch) {
+  using namespace std::chrono_literals;
+  auto executor = std::make_shared<SlowProbeExecutor>(250ms);
+  auto server = Server::over(
+      executor,
+      libtmux::ExecutorOptions{.implementation = libtmux::ServerImplementation::tmux});
+  ASSERT_TRUE(server.has_value());
+
+  const auto started = std::chrono::steady_clock::now();
+  const auto answer = server->run({"display-message", "-p", "x"}, 200ms);
+  const auto took = std::chrono::steady_clock::now() - started;
+  ASSERT_FALSE(answer.has_value());
+  EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(answer.error().delivery, DeliveryStatus::not_started)
+      << "nothing was written, so a retry is safe";
+  EXPECT_FALSE(executor->dispatched);
+  EXPECT_LT(took, 450ms);
+}
+
+TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadline) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  auto tmux = libtmux::test::counted_tmux(fixture->socket_path().parent_path(), 400ms);
+  auto server =
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+
+  const auto answer = server->run({"display-message", "-p", "x"}, 600ms);
+  ASSERT_FALSE(answer.has_value());
+  EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(tmux.launches(), 1) << "only the daemon probe had time to complete";
+}
+
+TEST(ServerContract, AnAbsentEndpointPaysForTheExecutableProbeFromTheSameDeadline) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto directory = fixture->socket_path().parent_path();
+  auto tmux = libtmux::test::counted_tmux(directory, 400ms);
+  auto server = Server::startable_at_socket_path(directory / "absent", "/dev/null", {},
+                                                 {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+
+  const auto answer = server->run({"new-session", "-d"}, 600ms);
+  ASSERT_FALSE(answer.has_value());
+  EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(answer.error().delivery, DeliveryStatus::not_started);
+  EXPECT_EQ(tmux.launches(), 1) << "the fallback tmux -V used up the remaining time";
+  EXPECT_FALSE(std::filesystem::exists(directory / "absent"));
+}
+
+TEST(ServerContract, WaitingForAnotherColdStartConsumesTheCallBudget) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto directory = fixture->socket_path().parent_path();
+  auto tmux = libtmux::test::counted_tmux(directory, 400ms);
+  auto server = Server::startable_at_socket_path(directory / "absent", "/dev/null", {},
+                                                 {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+  auto first = std::async(std::launch::async,
+                          [&] { return server->run({"new-session", "-d"}, 900ms); });
+  ASSERT_TRUE(wait_until([&] { return tmux.launches() == 1; }));
+  const auto second = server->run({"new-session", "-d"}, 50ms);
+  ASSERT_FALSE(second.has_value());
+  EXPECT_EQ(second.error().kind, libtmux::FailureKind::timeout);
+  EXPECT_EQ(second.error().delivery, DeliveryStatus::not_started);
+  EXPECT_EQ(first.wait_for(0ms), std::future_status::timeout);
+  EXPECT_FALSE(first.get().has_value());
+  EXPECT_FALSE(std::filesystem::exists(directory / "absent"));
+}
+
+TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadlineOnTheAsyncPath) {
+  using namespace std::chrono_literals;
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  auto tmux = libtmux::test::counted_tmux(fixture->socket_path().parent_path(), 400ms);
+  auto server =
+      Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
+  ASSERT_TRUE(server.has_value());
+  auto runtime = start_runtime();
+  auto operation = server->try_submit(runtime, {"display-message", "-p", "x"}, 600ms);
+  if (operation.has_value()) {
+    ASSERT_TRUE(operation->wait_for(5s).value_or(false));
+    const auto answer = std::move(*operation).wait();
+    ASSERT_FALSE(answer.has_value());
+    EXPECT_EQ(answer.error().kind, libtmux::FailureKind::timeout);
+  } else {
+    EXPECT_EQ(operation.error().kind, libtmux::FailureKind::timeout);
+  }
+  EXPECT_EQ(tmux.launches(), 1) << "only the daemon probe had time to complete";
+}
+
+} // namespace
