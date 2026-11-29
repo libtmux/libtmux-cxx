@@ -580,7 +580,10 @@ jobs:
         uses: ./.github/actions/select-clang
 
       - name: Configure under ${{ matrix.sanitizer }}
-        run: cmake -DCMAKE_CXX_COMPILER_LAUNCHER=ccache --preset ${{ matrix.sanitizer }}
+        run: >-
+          cmake --preset ${{ matrix.sanitizer }}
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DLIBTMUX_BUILD_EXECUTION_TESTS=ON
 
       - name: Build under ${{ matrix.sanitizer }}
         run: cmake --build --preset ${{ matrix.sanitizer }}
