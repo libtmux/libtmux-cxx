@@ -383,8 +383,8 @@ prevent generic APIs from imposing either `Snapshot<T>` or `FilterExpr<T>`.
 
 Reference-returning cardinality helpers additionally require a
 `std::ranges::forward_range` with stable `const T&` references. `first` returns
-a nullable `const T*`. Erasure or reallocation can invalidate it. `exactly_one` returns
-`cardinality_result<std::reference_wrapper<const T>>`; its
+a nullable `const T*`. Erasure or reallocation can invalidate it.
+`exactly_one` returns `cardinality_result<std::reference_wrapper<const T>>`; its
 `CardinalityError` distinguishes `NoMatch` from `Multiple`, and it examines at
 most two elements. The stronger iterator category is required because advancing
 a single-pass iterator may invalidate its first reference. This is a safety
