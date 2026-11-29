@@ -6,6 +6,7 @@ import contextlib
 import io
 import pathlib
 import shutil
+import subprocess
 import sys
 
 import installed_probe
@@ -303,6 +304,43 @@ def test_the_package_layout_follows_the_standard(
     else:
         with pytest.raises(installed_probe.ProbeError, match=message):
             installed_probe.package_layout(tmp_path, standard)
+
+
+@pytest.mark.parametrize(
+    ("status", "suffix", "reason", "passes"),
+    [
+        (1, "", None, True),
+        (
+            1,
+            ": keep the input string alive while reading",
+            "keep the input string alive",
+            True,
+        ),
+        (0, ": keep the input string alive", "keep the input string alive", False),
+        (
+            1,
+            '\n  7 | delete("keep the input string alive");',
+            "keep the input string alive",
+            False,
+        ),
+        (1, ": keep the input string alive", None, False),
+    ],
+)
+def test_a_borrowing_diagnostic_checks_the_error_and_exit(
+    status: int, suffix: str, reason: str | None, passes: bool
+) -> None:
+    """Match the compiler error even when a source line echoes the reason."""
+    error = "call to deleted function 'capture_lines'"
+    result = subprocess.CompletedProcess(
+        [], status, "", f"probe.cpp:1:2: error: {error}{suffix}"
+    )
+    if passes:
+        assert installed_probe._deleted_call_diagnostic(
+            result, "capture_lines", reason
+        ).startswith(error)
+    else:
+        with pytest.raises(installed_probe.ProbeError, match=r"expected.*got exit"):
+            installed_probe._deleted_call_diagnostic(result, "capture_lines", reason)
 
 
 def test_a_refused_testing_component_passes(tmp_path: pathlib.Path) -> None:
