@@ -54,14 +54,16 @@ concept ReferenceRange =
     std::ranges::forward_range<Range> &&
     std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>;
 
-/// `first` states that a caller tolerates extras; it never reports several.
+/// Returns a pointer to the first element, or null when the range is empty.
+/// Erasing the element, reallocating its vector, or destroying its storage
+/// invalidates the pointer. Use `first_owned` to keep a copy.
 template <ReferenceRange Range>
-[[nodiscard]] std::optional<Referenced<Range>> first(Range& range) {
+[[nodiscard]] const std::ranges::range_value_t<Range>* first(Range& range) {
   auto iterator = std::ranges::begin(range);
   if (iterator == std::ranges::end(range)) {
-    return std::nullopt;
+    return nullptr;
   }
-  return std::cref(*iterator);
+  return std::addressof(*iterator);
 }
 
 template <typename Range> auto first(const Range&&) = delete;

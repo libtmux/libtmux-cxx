@@ -412,8 +412,8 @@ range. This finds the active pane running an editor and presses Escape in it:
       *panes | libtmux::matching(libtmux::pane::command.starts_with("nv") &&
                                  libtmux::pane::active);
 
-  if (auto pane = libtmux::first(editing)) {
-    (void)pane->get().send_key("Escape");
+  if (const auto* pane = libtmux::first(editing)) {
+    (void)pane->send_key("Escape");
   }
 }
 ```
@@ -519,8 +519,9 @@ if (const auto none = libtmux::exactly_one(absent); !none.has_value()) {
 ```
 
 This prints `exactly one:` with the pane, then `not one:` with the reason.
-[`first`][ref-first] and `exactly_one` take a named range and return a reference
-into it, so a temporary range does not compile.
+[`first`][ref-first] returns a pointer into the named range, or null if it is empty.
+Erasing the row or reallocating its vector invalidates the pointer.
+`exactly_one` also borrows from a named range.
 [`first_owned`][ref-first_owned] and [`exactly_one_owned`][ref-exactly_one_owned]
 take ownership instead.
 

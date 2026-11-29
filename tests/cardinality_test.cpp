@@ -8,6 +8,7 @@
 #include "libtmux/cardinality.hpp"
 
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <sstream>
 #include <string>
@@ -85,13 +86,13 @@ TEST(Cardinality, FirstToleratesTheExtrasExactlyOneRefuses) {
   // The same range that makes exactly_one report several is an ordinary
   // answer here: `first` is how a caller says extras are acceptable.
   auto twins = windows | matching(window::name == "twin");
-  const auto found = first(twins);
-  ASSERT_TRUE(found.has_value());
-  EXPECT_EQ(found->get().name(), "twin");
+  const auto* found = first(twins);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->name(), "twin");
   ASSERT_FALSE(exactly_one(twins).has_value());
 
   auto absent = windows | matching(window::name == "no-such-window");
-  EXPECT_FALSE(first(absent).has_value());
+  EXPECT_EQ(first(absent), nullptr);
 }
 
 TEST(Cardinality, TheAnswerRefersIntoTheRangeRatherThanCopying) {
@@ -105,17 +106,23 @@ TEST(Cardinality, TheAnswerRefersIntoTheRangeRatherThanCopying) {
   // addresses is the only way to tell that from a copy that happens to be
   // equal, and a copy would be a lifetime the caller was never told about.
   auto lone = windows | matching(window::name == "lone");
-  const auto referenced = first(lone);
-  ASSERT_TRUE(referenced.has_value());
+  const auto* referenced = first(lone);
+  ASSERT_NE(referenced, nullptr);
   const auto only = exactly_one(lone);
   ASSERT_TRUE(only.has_value());
-  EXPECT_EQ(std::addressof(referenced->get()), std::addressof(only->get()));
+  EXPECT_EQ(referenced, std::addressof(only->get()));
 
   // Named, because `begin` on a temporary view is deleted — the same refusal
   // the cardinality helpers make, one layer down.
   auto again = windows | matching(window::name == "lone");
-  EXPECT_EQ(std::addressof(referenced->get()),
-            std::addressof(*std::ranges::begin(again)));
+  EXPECT_EQ(referenced, std::addressof(*std::ranges::begin(again)));
+}
+
+TEST(Cardinality, FirstBorrowsAnEmptyOptionalElement) {
+  const std::vector<std::optional<int>> rows{std::nullopt};
+  const auto* row = first(rows);
+  ASSERT_EQ(row, std::addressof(rows.front()));
+  EXPECT_FALSE(row->has_value());
 }
 
 TEST(Cardinality, EveryErrorSaysWhichOneItWas) {

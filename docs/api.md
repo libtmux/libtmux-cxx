@@ -5447,9 +5447,9 @@ A forward range yielding lvalue references. Iterator copies and advancement must
 #### `first`
 
 ```cpp
-template <ReferenceRange Range> [[nodiscard]] std::optional<Referenced<Range>> first(Range& range);
+template <ReferenceRange Range> [[nodiscard]] const std::ranges::range_value_t<Range>* first(Range& range);
 ```
-`first` states that a caller tolerates extras; it never reports several.
+Returns a pointer to the first element, or null when the range is empty. Erasing the element, reallocating its vector, or destroying its storage invalidates the pointer. Use `first_owned` to keep a copy.
 
 <a id="libtmux-cardinality-hpp-free-symbols-first-2"></a>
 #### `first`

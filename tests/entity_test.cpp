@@ -344,16 +344,16 @@ TEST(Entity, ListedEntitiesFilterWithoutReachingTmuxAgain) {
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
 
   auto editors = *windows | matching(window::name == "editor");
-  const auto found = first(editors);
-  ASSERT_TRUE(found.has_value());
-  EXPECT_EQ(found->get().name(), "editor");
+  const auto* found = first(editors);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->name(), "editor");
 
   std::string excluded = "editor";
   const auto others = window::name != excluded;
   const auto copied = others;
   excluded[0] = 'x';
-  EXPECT_FALSE(others(found->get()));
-  EXPECT_FALSE(copied(found->get()));
+  EXPECT_FALSE(others(*found));
+  EXPECT_FALSE(copied(*found));
   EXPECT_EQ(std::ranges::count_if(*windows, others), windows->size() - 1);
   EXPECT_EQ(std::ranges::count_if(*windows, copied), windows->size() - 1);
   EXPECT_EQ(std::ranges::count_if(*windows, window::active && window::zoomed), 0);
@@ -865,9 +865,9 @@ TEST(Entity, NumericFieldsCompareAsNumbersNotAsText) {
   const std::vector<Window> windows{Window{recorded, 0}, Window{recorded, 1}};
 
   auto later = windows | matching(window::index > 5);
-  const auto found = first(later);
-  ASSERT_TRUE(found.has_value());
-  EXPECT_EQ(found->get().name(), "large");
+  const auto* found = first(later);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->name(), "large");
 
   auto wide = windows | matching(window::width >= 200 && window::pane_count != 1);
   EXPECT_EQ(std::ranges::distance(wide), 1);
@@ -1143,11 +1143,11 @@ TEST(Entity, CommandsAndBuffersFilterLikeEveryOtherListing) {
   ASSERT_FALSE(commands->empty());
 
   auto listing = *commands | matching(libtmux::command::name == "list-panes");
-  const auto listed = libtmux::first(listing);
-  ASSERT_TRUE(listed.has_value()) << "every supported tmux has list-panes";
-  EXPECT_EQ(listed->get().name(), "list-panes");
+  const auto* listed = libtmux::first(listing);
+  ASSERT_NE(listed, nullptr) << "every supported tmux has list-panes";
+  EXPECT_EQ(listed->name(), "list-panes");
   // `lsp` is its alias on every version in the supported range.
-  EXPECT_EQ(listed->get().alias(), "lsp");
+  EXPECT_EQ(listed->alias(), "lsp");
 
   ASSERT_TRUE(server.set_buffer("greeting", "hello").has_value());
   ASSERT_TRUE(server.set_buffer("other", "xy").has_value());
@@ -1156,9 +1156,9 @@ TEST(Entity, CommandsAndBuffersFilterLikeEveryOtherListing) {
   ASSERT_TRUE(buffers.has_value()) << buffers.error().diagnostic;
 
   auto named = *buffers | matching(libtmux::buffer::name == "greeting");
-  const auto greeting = libtmux::first(named);
-  ASSERT_TRUE(greeting.has_value());
-  EXPECT_EQ(greeting->get().size(), 5);
+  const auto* greeting = libtmux::first(named);
+  ASSERT_NE(greeting, nullptr);
+  EXPECT_EQ(greeting->size(), 5);
 
   // A number compares as a number, which is the point of the typed handle.
   auto larger = *buffers | matching(libtmux::buffer::size > 2);

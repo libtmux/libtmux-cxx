@@ -106,7 +106,7 @@ TEST(Chain, BuildsRealWindowsInOneGroup) {
   const auto windows = server->windows();
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
   auto chained = *windows | matching(window::name == "chained");
-  EXPECT_TRUE(first(chained).has_value());
+  EXPECT_NE(first(chained), nullptr);
 }
 
 TEST(ServerDiagnostics, CarriesTheReasonTmuxRefused) {
