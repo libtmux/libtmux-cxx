@@ -793,11 +793,11 @@ jobs:
           key: ${{ github.job }}-cxx${{ matrix.standard }}
           max-size: 400M
 
-      - name: Install the pinned toolchain
+      - name: Install Clang 18 and Clang 20
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build
+          args: install --yes clang-18 clang-20 libc++-18-dev libc++abi-18-dev ninja-build
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -824,6 +824,11 @@ jobs:
 
       - name: The install carries the files C++${{ matrix.standard }} needs
         run: uv run scripts/installed_probe/installed_probe.py package-layout --prefix build/prefix --standard ${{ matrix.standard }}
+
+      - name: Check borrowing diagnostics with Clang 20
+        run: >-
+          uv run scripts/installed_probe/installed_probe.py borrowing-diagnostics
+          --prefix build/prefix --standard ${{ matrix.standard }}
 
       - name: Configure a consumer of the installed package
         run: cmake -S examples/consume -B build/consume -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/build/prefix" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++

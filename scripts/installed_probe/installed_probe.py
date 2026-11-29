@@ -3,11 +3,10 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-r"""Probe the installed workspace CLI and MCP server the way a user starts them.
+r"""Probe installed libtmux headers, the workspace CLI and the MCP server.
 
 ``ci.yml`` runs these against the installed package, and ``release.yml`` against
-the binary it is about to publish. None of them needs a tmux server: the
-requests are answered by the protocol layer alone.
+the binary it is about to publish. The probes need no tmux server.
 
     uv run scripts/installed_probe/installed_probe.py workspace-tree \
         --binary build/prefix/bin/tmux-workspace
@@ -19,6 +18,8 @@ requests are answered by the protocol layer alone.
         --binary build/prefix/bin/tmux-workspace
     uv run scripts/installed_probe/installed_probe.py package-layout \
         --prefix build/prefix --standard 20
+    uv run scripts/installed_probe/installed_probe.py borrowing-diagnostics \
+        --prefix build/prefix --standard 23
     uv run scripts/installed_probe/installed_probe.py testing-component \
         -- -DCMAKE_PREFIX_PATH=build/windows-prefix
 """
@@ -60,6 +61,34 @@ COMPLETION_REPLY = "tmuxinator"
 FALLBACK_STANDARD = 20
 FALLBACK_HEADER = "include/tl/expected.hpp"
 FALLBACK_CMAKE_PACKAGE = "share/cmake/tl-expected"
+
+BORROWING_PROBES = (
+    (
+        "capture_lines_refuses_a_temporary.cpp",
+        (),
+        "capture_lines",
+        "keep the input string alive",
+    ),
+    ("parse_refuses_a_temporary.cpp", (), "parse", "keep the notification alive"),
+    (
+        "parse_refuses_a_temporary.cpp",
+        ("-DLIBTMUX_TEST_CONST_NOTIFICATION",),
+        "parse",
+        "keep the notification alive",
+    ),
+    (
+        "relation_join_refuses_a_temporary.cpp",
+        (),
+        "children_of",
+        "keep the child listing alive",
+    ),
+    (
+        "relation_join_refuses_a_temporary.cpp",
+        ("-DLIBTMUX_TEST_PARENT_JOIN",),
+        "parent_of",
+        "keep the parent listing alive",
+    ),
+)
 
 # What a Windows package says to a consumer that asks for the POSIX-only
 # `testing` component.
@@ -336,6 +365,90 @@ def package_layout(prefix: pathlib.Path, standard: int) -> str:
     return f"C++{standard} install layout is as designed"
 
 
+def _compile_probe(
+    command: list[str], *arguments: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [*command, *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+
+
+def _deleted_call_diagnostic(
+    result: subprocess.CompletedProcess[str], symbol: str, reason: str | None
+) -> str:
+    errors = [
+        line.partition(": error: ")[2]
+        for line in result.stderr.splitlines()
+        if ": error: " in line
+    ]
+    expected = f"call to deleted function '{symbol}'"
+    if reason is None:
+        matches = errors == [expected]
+    else:
+        expected = f"{expected}: {reason}"
+        matches = len(errors) == 1 and errors[0].startswith(expected)
+    if result.returncode != 1 or not matches:
+        message = (
+            f"expected {expected!r}, got exit {result.returncode}\n{result.stderr}"
+        )
+        raise ProbeError(message)
+    return errors[0]
+
+
+def borrowing_diagnostics(prefix: pathlib.Path, standard: int, compiler: str) -> str:
+    """Compile installed headers with Clang and inspect each deleted-call error."""
+    include = prefix / "include"
+    if not (include / "libtmux/libtmux.hpp").is_file():
+        message = f"the install lacks libtmux/libtmux.hpp under {include}"
+        raise ProbeError(message)
+    probes = pathlib.Path(__file__).resolve().parents[2] / "tests/compile"
+    modes = (
+        ((20, "c++20"),)
+        if standard == FALLBACK_STANDARD
+        else (
+            (23, "c++23"),
+            (26, "c++2c"),
+        )
+    )
+    reports: list[str] = []
+    for mode, dialect in modes:
+        command = [
+            compiler,
+            f"-std={dialect}",
+            "-stdlib=libc++",
+            "-Wall",
+            "-Wextra",
+            "-Wpedantic",
+            "-Wconversion",
+            "-Wsign-conversion",
+            "-Werror",
+            "-fsyntax-only",
+            "-fno-color-diagnostics",
+            "-fno-caret-diagnostics",
+            "-I",
+            str(include),
+        ]
+        if standard == FALLBACK_STANDARD:
+            command.append("-DLIBTMUX_USE_TL_EXPECTED")
+        valid = _compile_probe(command, str(probes / "valid_uses.cpp"))
+        if valid.returncode != 0:
+            message = f"valid C++{mode} consumer failed to compile\n{valid.stderr}"
+            raise ProbeError(message)
+        reports.append(f"C++{mode} valid consumer compiled with -Werror")
+        for source, definitions, symbol, reason in BORROWING_PROBES:
+            result = _compile_probe(command, *definitions, str(probes / source))
+            diagnostic = _deleted_call_diagnostic(
+                result, symbol, reason if mode == 26 else None
+            )
+            case = " ".join((source, *definitions))
+            reports.append(f"C++{mode} {case} reported {diagnostic}")
+    return "\n".join(reports)
+
+
 def testing_component(cmake_arguments: t.Sequence[str], *, cmake: str = "cmake") -> str:
     """Require a consumer of the ``testing`` component to be refused, by name.
 
@@ -443,6 +556,16 @@ def main(argv: t.Sequence[str] | None = None) -> int:
     layout.add_argument("--prefix", type=pathlib.Path, required=True)
     layout.add_argument("--standard", type=int, required=True)
 
+    borrowing = commands.add_parser(
+        "borrowing-diagnostics",
+        help="check the installed borrowing declarations with Clang",
+    )
+    borrowing.add_argument("--prefix", type=pathlib.Path, required=True)
+    borrowing.add_argument("--standard", type=int, choices=(20, 23), required=True)
+    borrowing.add_argument(
+        "--compiler", default="clang++-20", help="Clang compiler (default: clang++-20)"
+    )
+
     component = commands.add_parser(
         "testing-component",
         help="require a consumer of the testing component to be refused",
@@ -461,6 +584,10 @@ def main(argv: t.Sequence[str] | None = None) -> int:
             report = workspace_completion(arguments.binary)
         elif arguments.command == "package-layout":
             report = package_layout(arguments.prefix, arguments.standard)
+        elif arguments.command == "borrowing-diagnostics":
+            report = borrowing_diagnostics(
+                arguments.prefix, arguments.standard, arguments.compiler
+            )
         elif arguments.command == "testing-component":
             options = [a for a in arguments.cmake_arguments if a != "--"]
             report = testing_component(options)
