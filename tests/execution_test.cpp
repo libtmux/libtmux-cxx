@@ -1,3 +1,4 @@
+#include "libtmux/batch.hpp"
 #include "libtmux/execution.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 
@@ -144,11 +145,12 @@ TEST_F(Execution, ExplicitStopBeforeAndAfterAdmissionKeepsCancellationInformatio
     if (before_start) {
       stop.request_stop();
     }
+    libtmux::CommandBatch barrier;
+    barrier.add({"wait-for", "-S", "execution-admitted"});
+    barrier.add({"wait-for", "execution-cancel"});
     auto operation = stdexec::connect(
         libtmux::command_sender(pool.get_scheduler(), *server, *runtime,
-                                {"wait-for", "-S", "execution-admitted", ";",
-                                 "wait-for", "execution-cancel"},
-                                stop.get_token()),
+                                barrier.request(), stop.get_token()),
         Receiver{&completion});
     stdexec::start(operation);
     if (!before_start) {
