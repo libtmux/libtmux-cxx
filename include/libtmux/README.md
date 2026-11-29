@@ -43,8 +43,6 @@ is what a consumer may depend on.
 
 ```cpp
 // Given: const libtmux::Server& server
-// No tmux failure is thrown. Every call answers with a value that is either
-// the result or the reason there isn't one.
 const auto sessions = server.sessions();
 if (!sessions.has_value()) {
   std::cerr << std::format("{}\n", sessions.error());
@@ -123,9 +121,10 @@ More: the [Windows preview details][windows-boundary].
 
 ## What the headers promise
 
-- **Failure is a value.** Every call returns an [`expected`][ref-expected] of a
-  result or a [`CommandFailure`][ref-commandfailure]; no tmux or transport
-  failure is signalled by throwing.
+- **Command failures.** Direct command calls return an [`expected`][ref-expected]
+  containing the result or a [`CommandFailure`][ref-commandfailure]. A
+  [command sender](../../docs/execution.md) delivers failures through
+  `set_error`. `stdexec::sync_wait` can throw the command failure.
 - **Narrower than `noexcept`.** The headers allocate, so `std::bad_alloc` can
   come out of them, and a [`CommandObserver`][ref-commandobserver] a caller
   supplies can throw. The promise is about how failure is reported.
@@ -136,6 +135,9 @@ More: the [Windows preview details][windows-boundary].
 - **Fields are typed.** A flag offers no string operations and a size compares
   as a number, so those mistakes are build errors on a
   [`FilterExpr`][ref-filterexpr] ([`tests/compile/`](../../tests/compile/)).
+- **Borrowed views.** Keep the capture string, notification or joined listing
+  alive while using views into it. In C++26, compilers that support deletion
+  reasons name the input to keep when they reject a temporary owner.
 - **Two ABIs.** The C++23 and C++20 builds live in different inline namespaces,
   so mixing them fails at the link step instead of corrupting memory at run
   time.

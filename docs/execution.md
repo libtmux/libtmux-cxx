@@ -10,10 +10,11 @@ Once admitted, the command uses the runtime's transport and the scheduler
 worker can start other work, including the command that releases a pending
 `wait-for`. The adapter creates no threads.
 
-The sender owns the request and a copy of `Server`. The connected operation
-owns its receiver and must live until completion begins. Keep the runtime,
-scheduler and any explicit stop source alive through completion, including
-when `CommandRuntime::close` has returned with delivery still queued.
+The sender owns the request, a copy of `Server` and a scheduler handle. The
+connected operation owns its receiver and must live until completion begins.
+Keep the runtime, the scheduler's execution resource (such as its thread pool)
+and any explicit stop source alive through completion. Receiver delivery can
+still be queued after `CommandRuntime::close` returns.
 
 The runtime's completion thread passes results to the supplied scheduler. For
 an inline scheduler the receiver can run on the runtime's completion thread.
@@ -33,22 +34,23 @@ Global command observers require `CommandRuntime::dispatch_ready` or
 Output arrives as a `std::string` value. Admission refusal, tmux failure and
 transport cancellation reach `set_error` as `CommandFailure`, including their
 delivery status. `stdexec::upon_error` can inspect or recover from that error.
-Exceptions reach the error channel as `std::exception_ptr`. The scheduler can
-stop admission or delivery. Admission forwards the scheduler's errors, and
-delivery scheduling errors use `std::exception_ptr`.
+Exceptions caught while executing the command reach the error channel as
+`std::exception_ptr`. The scheduler can stop admission or delivery. Admission
+forwards the scheduler's errors, and delivery scheduling errors use
+`std::exception_ptr`.
 
 The receiver's stop token applies to both scheduling and transport. If it stops
 admission, the sender completes with `set_stopped`. After admission it requests
 cancellation and the receiver sees the transport outcome. `when_all` uses this
 token to cancel siblings after an error. A call can also pass a separate
-`stdexec::inplace_stop_token`. If that token is stopped before admission, the
-sender reports `CommandFailure` with `cancelled` and `not_started`.
+`stdexec::inplace_stop_token`. If admission starts with that token already
+stopped, the sender reports `CommandFailure` with `cancelled` and `not_started`.
 
 The pinned test dependency is stdexec commit
 [`34fa94719f97f49a553811423fa1200172f22a0e`](https://github.com/NVIDIA/stdexec/tree/34fa94719f97f49a553811423fa1200172f22a0e).
-The real-tmux suite covers one-worker wait and signal progress, sixteen pending
-commands in a fixed worker pool, typed refusal and failure, explicit
-cancellation and shutdown racing with start and observer dispatch.
+The [real-tmux tests](../tests/execution_test.cpp) show how to compose two
+commands with `when_all` and release an admitted wait on one scheduler worker.
+CI runs them on Linux with GCC and Clang in C++20 and C++23.
 
 Configure the optional suite:
 

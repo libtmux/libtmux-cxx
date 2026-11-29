@@ -34,8 +34,6 @@ int main() {
 
   // #region connect
   // Given: const libtmux::Server& server
-  // No tmux failure is thrown. Every call answers with a value that is either
-  // the result or the reason there isn't one.
   const auto sessions = server.sessions();
   if (!sessions.has_value()) {
     std::cerr << std::format("{}\n", sessions.error());
@@ -142,7 +140,6 @@ int main() {
 
   // #region intro
   // Given: const libtmux::Server& server
-  // Every call answers with a value: the result, or the reason there is none.
   {
     const auto panes = server.panes();
     if (!panes.has_value()) {
@@ -320,9 +317,6 @@ int main() {
 
   // #region compose
   // Given: const libtmux::Server& server; const libtmux::Session& session
-  // One failure type covers the whole surface, so calls chain without nesting:
-  // each step runs only when the last one answered, and the first failure is
-  // what comes out.
   const auto columns =
       server.session(session.name())
           .and_then([](const libtmux::Session& s) { return s.active_pane(); })

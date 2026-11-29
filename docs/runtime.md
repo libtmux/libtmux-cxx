@@ -126,19 +126,21 @@ failure in `close().failure`, the only channel when no operation can carry it.
 
 ## Observers
 
-Only commands accepted by `try_submit` enter a `Server`'s global observer.
-Completion enqueues the record but invokes nothing: `wait`, destruction, and
-`detach` leave it for the runtime. `dispatch_ready` invokes one snapshot of
-ready records on its caller's thread; `discard_ready` releases ready records
-without callbacks. Only one dispatch or discard call runs at once, so a
-competing caller returns zero. If a callback throws, its record is already
+An async command admitted by `try_submit` or [`command_sender`](execution.md)
+queues a record on completion if the server has a global observer.
+Waiting, detaching or delivering a sender result leaves the observer queued.
+`dispatch_ready` invokes one snapshot of ready records on its caller's thread.
+`discard_ready` releases ready records without callbacks. Only one dispatch or
+discard call runs at once. A competing caller returns zero.
+If a callback throws, its record is already
 released, the exception propagates, and later ready records remain queued.
 
 ## Capacity
 
-One capacity slot remains charged until three independent legs end: the
-transport retires, the operation is waited, detached, or destroyed, and its
-observer is claimed for dispatch or discarded. A callback no longer holds the
+One command holds a slot until its transport retires, its result is released,
+and its observer is claimed for dispatch or discarded. `CommandOperation::wait`,
+`detach` and destruction release the native result. A sender releases its
+result when the runtime takes it for delivery. A callback no longer holds the
 slot while it runs, though it still prevents safe module unload. A command with
 no observer starts with that leg complete. Admission is serialised, and
 accepted commands enter the transport in admission order; completion order is
@@ -190,9 +192,9 @@ throw before a successful report leaves `close` retryable. Because the report
 never refreshes, discharge result and observer obligations before the first
 successful `close` when `safe_to_unload` must be true. That flag means the
 transports stopped, both pending counts reached zero, and no caller-side
-`dispatch_ready` or `discard_ready` call remained active, including observer
-callback-target teardown. It does not mean every command succeeded, and the
-caller must prevent later runtime use before unloading code.
+readiness wait, `dispatch_ready` or `discard_ready` call remained active,
+including observer callback-target teardown. Check individual command results
+for failures. Prevent later runtime use before unloading code.
 
 Destroying a runtime stops and joins its threads, discards pending observer
 records without invoking them, and exposes no report. A `CommandOperation` may

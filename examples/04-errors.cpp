@@ -1,6 +1,4 @@
-// What failure looks like. Nothing throws: every call hands back a value that
-// says how far the command got, what tmux said, and whether trying again is
-// safe.
+// Inspect a failed command's delivery status before deciding whether to retry.
 
 #include <chrono>
 #include <cstdio>

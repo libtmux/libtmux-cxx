@@ -79,8 +79,9 @@ enum class NotificationKind : std::uint8_t {
 /// `payload` is the pane bytes of an output notification, already unescaped;
 /// it is empty for every other kind.
 ///
-/// Everything here borrows. The notification must outlive it, which is why
-/// there is no overload taking a temporary.
+/// The string views and payload span borrow storage from `Notification::body`.
+/// Destroying the body or reallocating its storage invalidates them. `kind`
+/// and `age` are values.
 struct ParsedNotification {
   NotificationKind kind{NotificationKind::unknown};
   std::string_view name{};

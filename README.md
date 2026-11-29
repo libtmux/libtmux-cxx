@@ -25,15 +25,16 @@
 A C++ port of [libtmux], the Python library behind [tmuxp]. Work with
 [`Server`][ref-server], [`Session`][ref-session], [`Window`][ref-window], and
 [`Pane`][ref-pane] as ordinary C++ values, filter listings with
-[`FilterExpr`][ref-filterexpr], and handle errors as
-[`CommandFailure`][ref-commandfailure] values rather than exceptions.
+[`FilterExpr`][ref-filterexpr], and inspect a failed command's
+[`CommandFailure`][ref-commandfailure] for its delivery status.
 
 **Contents** — [Quick start](#quick-start) · [Install](#installation) ·
 [Find things](#find-sessions-windows-and-panes) ·
 [Query](#query-with-typed-filters) ·
 [Type and wait](#type-into-a-pane-and-wait) ·
 [Failure](#when-things-fail) · [Options](#options) ·
-[Control and async](#batches-chains-and-control-mode) ·
+[Batches and control mode](#batches-chains-and-control-mode) ·
+[Async commands](#bounded-asynchronous-commands) ·
 [Testing](#testing-your-own-tmux-tools) · [Packages](#packages) ·
 [Leaves out](#what-it-leaves-out) · [Support](#support-and-status)
 
@@ -140,9 +141,9 @@ $ cmake -S . -B build && cmake --build build && ./build/quickstart
 
 ## Installation
 
-Requires tmux 3.3a or newer, CMake 3.25 or newer, and C++23 (or C++20 with
-`LIBTMUX_CXX_STANDARD=20`). The core library has no dependencies; see
-[Support and status](#support-and-status) for platforms and version gates.
+Requires tmux 3.3a or newer and CMake 3.25 or newer. The C++23 core uses
+the standard library. The C++20 build uses `tl::expected` and
+`LIBTMUX_CXX_STANDARD=20`. See [Support and status](#support-and-status).
 
 ### CMake FetchContent
 
@@ -160,6 +161,9 @@ target_link_libraries(your_target PRIVATE libtmux::libtmux)
 ```
 
 Embedded this way, its tests, examples and MCP server default off.
+The [v0.1.1 README](https://github.com/libtmux/libtmux-cxx/blob/v0.1.1/README.md)
+matches the pin above. The pointer-returning `first()` and the stdexec
+adapter described below are [changes since v0.1.1](CHANGELOG.md#unreleased).
 
 ### Build and install from source
 
@@ -267,6 +271,7 @@ the program installs, its socket options, and the Windows triplets.
 |---|---|---|
 | `LIBTMUX_CXX_STANDARD` | `23` | `20` uses `tl::expected`: a system one, or the pinned fallback |
 | `LIBTMUX_BUILD_TESTS` | on if top-level | POSIX suite with tmux and GoogleTest; native psmux smoke on Windows |
+| `LIBTMUX_BUILD_EXECUTION_TESTS` | off | Exercise the optional stdexec adapter with the POSIX test suite |
 | `LIBTMUX_BUILD_EXAMPLES` | on if top-level | POSIX programs or the native Windows psmux preview in [`examples/`](examples/README.md) |
 | `LIBTMUX_BUILD_TESTING_LIBRARY` | on with tests or examples on POSIX; off on Windows | Install the POSIX private-server fixture |
 | `LIBTMUX_BUILD_MCP_SERVER` | off | Build the [MCP server](#libtmux-mcp-server), which needs a JSON parser; Windows exposes its psmux-safe subset |
@@ -318,8 +323,6 @@ is given on its first line and uses these includes
 
 ```cpp
 // Given: const libtmux::Server& server
-// No tmux failure is thrown. Every call answers with a value that is either
-// the result or the reason there isn't one.
 const auto sessions = server.sessions();
 if (!sessions.has_value()) {
   std::cerr << std::format("{}\n", sessions.error());
@@ -399,7 +402,6 @@ range. This finds the active pane running an editor and presses Escape in it:
 
 ```cpp
 // Given: const libtmux::Server& server
-// Every call answers with a value: the result, or the reason there is none.
 {
   const auto panes = server.panes();
   if (!panes.has_value()) {
@@ -633,10 +635,12 @@ shortened text.
 
 ## When things fail
 
-No tmux or transport failure is thrown. A call returns an
-[`expected`][ref-expected] holding the result or a
-[`CommandFailure`][ref-commandfailure]; [errors and exceptions][topic-errors]
-has the model.
+Direct command calls return an [`expected`][ref-expected] holding the result
+or a [`CommandFailure`][ref-commandfailure].
+See [errors and exceptions][topic-errors].
+
+The optional [stdexec adapter](docs/execution.md) delivers command failures
+through `set_error`. `stdexec::sync_wait` can throw that `CommandFailure`.
 
 ### [`FailureKind`][ref-failurekind]: why a call did not answer
 
@@ -693,14 +697,11 @@ This prints that tmux refused to kill a session that does not exist.
 
 ### [`expected`][ref-expected]: compose calls without nesting
 
-One failure type covers the whole surface, so calls compose: each step runs only
-when the last one answered, and the first failure is what comes out:
+Direct command calls share a failure type. In this chain, a failed session
+lookup skips the pane lookup and returns the session error.
 
 ```cpp
 // Given: const libtmux::Server& server; const libtmux::Session& session
-// One failure type covers the whole surface, so calls chain without nesting:
-// each step runs only when the last one answered, and the first failure is
-// what comes out.
 const auto columns =
     server.session(session.name())
         .and_then([](const libtmux::Session& s) { return s.active_pane(); })
@@ -870,6 +871,10 @@ This prints `window added:` and the id tmux gave the new window.
   `Connection` for notification streams.
 - **Windows.** psmux rejects control mode.
 
+The [streaming example](examples/06-streaming.cpp) uses `libtmux::parse` to
+read the window ID from a `window_add` notification. Keep the notification's
+body alive while using that view.
+
 More: the [control transport design](docs/design/control-transport.md).
 
 ### [`Server::over_control`][ref-server-over_control]: no process per call
@@ -950,6 +955,13 @@ This prints `answered: submitted`.
 
 More: [`docs/runtime.md`](docs/runtime.md) covers admission, capacity,
 cancellation, counters and shutdown.
+
+With NVIDIA stdexec, include `<libtmux/execution.hpp>` and use
+[`command_sender`][ref-command-sender]. After the runtime admits the command,
+the scheduler worker can run other work while tmux finishes it.
+
+The [sender guide](docs/execution.md) covers delivery, cancellation and when
+it is safe to destroy a scheduler's thread pool.
 
 ## Testing your own tmux tools
 
@@ -1151,8 +1163,6 @@ $ claude mcp add tmux \
   port is measured against it.
 - **Live objects.** An entity is a snapshot taken when it was listed; ask again
   with [`Window::refresh`][ref-window-refresh] for the present.
-- **Exceptions for tmux failures.** Failure is a
-  [`CommandFailure`][ref-commandfailure] value; nothing throws on a refusal.
 - **Persistent control mode on Windows.** The psmux integration uses one
   `tmux.exe` subprocess per call.
 
@@ -1166,8 +1176,8 @@ $ claude mcp add tmux \
   Older daemons fail with [`FailureKind::unsupported`][ref-failurekind] before
   dispatch ([`Server::check_release()`][ref-server-check_release]).
 - **C++ and build.** C++23 (clang 17+, GCC 13+, Visual Studio 2022 17.3+), or
-  C++20 with `LIBTMUX_CXX_STANDARD=20`; CMake 3.25 or newer; zero library
-  dependencies.
+  C++20 with `LIBTMUX_CXX_STANDARD=20` and `tl::expected`; CMake 3.25 or
+  newer.
 - **Platforms.** Linux (WSL included) is tested in CI; macOS and the
   [Windows preview](#windows-through-psmux) are best effort. Child processes do
   not inherit unrelated descriptors
@@ -1233,8 +1243,7 @@ See the [AI policy](https://libtmux.org/en/meta/ai-policy/), also kept as
 
 - [CONTRIBUTING.md](.github/CONTRIBUTING.md) covers getting a build, what a
   change needs to carry, and the gate to run before opening a pull request.
-- Every capability needs a test against real tmux, failures are returned rather
-  than thrown, and no test starts a tmux server the fixture did not make.
+- Test each capability against real tmux using the private server fixture.
 - [WRITING.md](.github/WRITING.md) covers the prose: the README, the changelog,
   release notes, commit messages, and what a header comment owes a caller.
 
@@ -1259,6 +1268,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-captureoptions]: https://libtmux.org/en/cxx/latest/reference/libtmux-captureoptions/
 [ref-chain]: https://libtmux.org/en/cxx/latest/reference/libtmux-chain/
 [ref-commandbatch]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandbatch/
+[ref-command-sender]: https://libtmux.org/en/cxx/latest/reference/libtmux-command_sender/
 [ref-commandfailure]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandfailure/
 [ref-commandoperation-request_cancel]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation-request_cancel/
 [ref-commandoperation-wait_for]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation-wait_for/
@@ -1274,7 +1284,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-expected]: https://libtmux.org/en/cxx/latest/reference/libtmux-expected/
 [ref-failurekind]: https://libtmux.org/en/cxx/latest/reference/libtmux-failurekind/
 [ref-filterexpr]: https://libtmux.org/en/cxx/latest/reference/libtmux-filterexpr/
-[ref-first]: https://libtmux.org/en/cxx/latest/reference/libtmux-first/
+[ref-first]: docs/api.md#libtmux-cardinality-hpp-free-symbols-first
 [ref-first_owned]: https://libtmux.org/en/cxx/latest/reference/libtmux-first_owned/
 [ref-index]: https://libtmux.org/en/cxx/latest/reference/
 [ref-matching]: https://libtmux.org/en/cxx/latest/reference/libtmux-matching/
