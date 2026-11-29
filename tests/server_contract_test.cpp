@@ -30,6 +30,7 @@
 #include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "support/descriptors.hpp"
+#include "support/platform.hpp"
 #include "support/standin.hpp"
 #if !defined(_WIN32)
 #include "process_engine.hpp"
@@ -135,14 +136,6 @@ public:
   RuntimeWindowsValidation(const RuntimeWindowsValidation&) = delete;
   RuntimeWindowsValidation& operator=(const RuntimeWindowsValidation&) = delete;
 };
-#endif
-
-#if defined(__linux__)
-std::size_t thread_count() {
-  return static_cast<std::size_t>(
-      std::distance(std::filesystem::directory_iterator{"/proc/self/task"},
-                    std::filesystem::directory_iterator{}));
-}
 #endif
 
 Server connect(const libtmux::test::ScopedTmuxServer& fixture) {
@@ -1446,12 +1439,12 @@ TEST(ServerContract, OpeningAServerStartsNoAsynchronousThreads) {
 #else
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const std::size_t before = thread_count();
+  const std::size_t before = libtmux::test::thread_count();
 
   auto server = Server::at_socket_path(fixture->socket_path().string());
 
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
-  EXPECT_EQ(thread_count(), before);
+  EXPECT_EQ(libtmux::test::thread_count(), before);
 #endif
 }
 

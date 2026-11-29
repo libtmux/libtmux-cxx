@@ -199,6 +199,10 @@ records without invoking them, and exposes no report. A `CommandOperation` may
 outlive the runtime, but it retains no runtime thread. Use explicit `close`
 when shutdown or module-unload status matters.
 
+Admitted sender results are handed off during `close`. Their receivers can
+still be queued on the supplied scheduler. Drain them before unloading code
+they use. See [command senders](execution.md).
+
 ## Where it runs
 
 Linux is the supported platform. macOS and the Windows psmux preview are best

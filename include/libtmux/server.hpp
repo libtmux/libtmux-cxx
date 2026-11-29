@@ -674,6 +674,7 @@ private:
       : backend_{std::move(backend)} {}
 
   friend Server detail::server_over(std::shared_ptr<const detail::Backend> backend);
+  friend class detail::CommandCompletion;
 
   /// Whether this server is known to get `feature` wrong, which is what the
   /// typed surface refuses on. Distinct from `capabilities().supports`, which a

@@ -1,4 +1,5 @@
 #include "libtmux/async.hpp"
+#include "libtmux/detail/command_completion.hpp"
 
 #include "backend.hpp"
 #include "command_engine.hpp"
@@ -22,6 +23,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -52,11 +54,17 @@ namespace {
                         .diagnostic = std::move(diagnostic)};
 }
 
-[[nodiscard]] CommandFailure accepted_internal_failure(std::string diagnostic) {
-  return CommandFailure{.kind = FailureKind::pipe,
-                        .delivery = DeliveryStatus::indeterminate,
-                        .exit_code = 0,
-                        .diagnostic = std::move(diagnostic)};
+[[nodiscard]] CommandFailure
+accepted_internal_failure(std::string_view diagnostic) noexcept {
+  CommandFailure failure{.kind = FailureKind::pipe,
+                         .delivery = DeliveryStatus::indeterminate,
+                         .diagnostic = {}};
+  // A diagnostic allocation must not interrupt completion of admitted work.
+  try {
+    failure.diagnostic.assign(diagnostic);
+  } catch (const std::bad_alloc&) {
+  }
+  return failure;
 }
 
 #if !defined(_WIN32)
@@ -501,10 +509,13 @@ struct CommandRuntime::State final {
   using Checked = std::optional<
       expected<std::optional<support::versions::EndpointVersion>, CommandFailure>>;
 
-  [[nodiscard]] expected<CommandOperation, CommandFailure>
-  submit(std::shared_ptr<const detail::Backend> backend, CommandRequest command,
-         std::optional<std::chrono::milliseconds> timeout,
-         std::optional<std::size_t> output_limit) {
+  using Submission = expected<std::unique_ptr<CommandOperation::State>, CommandFailure>;
+
+  [[nodiscard]] Submission submit(std::shared_ptr<const detail::Backend> backend,
+                                  CommandRequest command,
+                                  std::optional<std::chrono::milliseconds> timeout,
+                                  std::optional<std::size_t> output_limit,
+                                  detail::CommandCompletion* completion = nullptr) {
     Checked checked;
     // One budget for the whole submission: the version probe takes what it
     // needs and the command gets what is left, so a call given 200 ms is over
@@ -524,14 +535,13 @@ struct CommandRuntime::State final {
     }
 #endif
     return submit_checked(std::move(backend), std::move(command), budget, output_limit,
-                          std::move(checked));
+                          std::move(checked), completion);
   }
 
-  [[nodiscard]] expected<CommandOperation, CommandFailure>
-  submit_checked(std::shared_ptr<const detail::Backend> backend, CommandRequest command,
-                 const detail::Deadline& budget,
-                 std::optional<std::size_t> output_limit,
-                 [[maybe_unused]] Checked checked) {
+  [[nodiscard]] Submission submit_checked(
+      std::shared_ptr<const detail::Backend> backend, CommandRequest command,
+      const detail::Deadline& budget, std::optional<std::size_t> output_limit,
+      [[maybe_unused]] Checked checked, detail::CommandCompletion* completion) {
     // The submission lock makes preflight, admission, engine submission, and task
     // registration one transaction. Refusals before lease admission own no runtime
     // slot. Once the engine accepts a command, later setup failures complete the
@@ -539,8 +549,7 @@ struct CommandRuntime::State final {
     // the subscription before releasing this lock preserves transport-entry order
     // across concurrent callers.
     std::lock_guard submission_lock{submission_mutex_};
-    const auto refuse =
-        [this](CommandFailure failure) -> expected<CommandOperation, CommandFailure> {
+    const auto refuse = [this](CommandFailure failure) -> Submission {
       ledger_->refuse();
       return unexpected(std::move(failure));
     };
@@ -625,12 +634,28 @@ struct CommandRuntime::State final {
     // If setup fails after admission, losing internal bookkeeping cannot prove
     // that the raw transport did not execute.
     result.source.mark_dispatching();
-    auto operation_state = std::make_unique<CommandOperation::State>();
-    operation_state->result = std::move(result.operation);
-    operation_state->result_lease = lease;
+    // Roll back the subscription before source destruction can publish a result.
     auto result_source = std::make_shared<detail::OperationSource<std::string>>(
         std::move(result.source));
-
+    std::unique_ptr<CommandOperation::State> operation_state;
+    detail::Subscription<std::string> result_subscription;
+    if (completion) {
+      result_subscription =
+          std::move(result.operation)
+              .subscribe(
+                  completions_,
+                  [completion](detail::CommandCompletion::Result answer) noexcept {
+                    completion->finish(std::move(answer));
+                  });
+      if (!result_subscription.registered()) {
+        return refuse(immediate_failure(
+            FailureKind::pipe, "the runtime could not subscribe to the result"));
+      }
+    } else {
+      operation_state = std::make_unique<CommandOperation::State>();
+      operation_state->result = std::move(result.operation);
+      operation_state->result_lease = lease;
+    }
 #if !defined(_WIN32)
     const std::size_t allowed_bytes = request.capture_limit;
 #endif
@@ -696,6 +721,7 @@ struct CommandRuntime::State final {
     }
 
     lease->admit(observation != nullptr);
+    result_subscription.release_to_queue();
     ++next_task_;
     detail::Operation<RuntimeRawReply> running;
     try {
@@ -717,9 +743,13 @@ struct CommandRuntime::State final {
           id, *result_source, lease, observation, observer_mailbox, observer_token,
           unexpected(accepted_internal_failure(
               "the runtime could not hand an accepted command to its engine")));
-      return CommandOperation{std::move(operation_state)};
+      return operation_state;
     }
-    operation_state->cancellation = running.cancellation();
+    if (completion) {
+      completion->bind_cancellation({running.cancellation().relay()});
+    } else {
+      operation_state->cancellation = running.cancellation();
+    }
 
     bool subscription_registered = false;
     {
@@ -746,10 +776,10 @@ struct CommandRuntime::State final {
                         observer_token,
                         unexpected(accepted_internal_failure(
                             "the runtime could not track an accepted command")));
-      return CommandOperation{std::move(operation_state)};
+      return operation_state;
     }
     notify_completion();
-    return CommandOperation{std::move(operation_state)};
+    return operation_state;
   }
 
   void request_stop() noexcept {
@@ -924,7 +954,8 @@ private:
       bool finishing = false;
       {
         std::lock_guard completion_lock{completion_mutex_};
-        finishing = finish_completion_thread_;
+        // A transport callback can have queued its sender's result in this pass.
+        finishing = finish_completion_thread_ && !completion_wake_;
       }
       std::lock_guard task_lock{tasks_mutex_};
       if (finishing && tasks_.empty()) {
@@ -1204,7 +1235,34 @@ Server::try_submit(CommandRuntime& runtime, CommandRequest command,
     return unexpected(immediate_failure(FailureKind::validation,
                                         "this command runtime has been moved from"));
   }
-  return runtime.state_->submit(backend_, std::move(command), timeout, output_limit);
+  auto submitted =
+      runtime.state_->submit(backend_, std::move(command), timeout, output_limit);
+  if (!submitted) {
+    return unexpected(std::move(submitted.error()));
+  }
+  return CommandOperation{std::move(*submitted)};
+}
+
+void detail::CommandCancellation::operator()() const noexcept {
+  if (relay) {
+    static_cast<void>(relay->request_cancel());
+  }
+}
+
+std::optional<CommandFailure>
+detail::CommandCompletion::submit(const Server& server, CommandRuntime& runtime,
+                                  CommandRequest command,
+                                  CommandCompletion& completion) {
+  if (!runtime.state_) {
+    return immediate_failure(FailureKind::validation,
+                             "this command runtime has been moved from");
+  }
+  auto submitted =
+      runtime.state_->submit(server.backend_, std::move(command), {}, {}, &completion);
+  if (!submitted) {
+    return std::move(submitted.error());
+  }
+  return std::nullopt;
 }
 
 LIBTMUX_NAMESPACE_END
