@@ -19,6 +19,16 @@ was recorded as it landed.
 
 ## Unreleased
 
+### Breaking
+
+- `first` now returns a nullable pointer to the first row. Source-breaking.
+  Rebuild callers that instantiate this template. Test the pointer for presence
+  and keep the row's storage alive while using it. (#63)
+
+  Before: `if (auto row = first(rows)) use(row->get().name());`
+
+  After: `if (const auto* row = first(rows)) use(row->name());`
+
 ### Command runtime
 
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.
