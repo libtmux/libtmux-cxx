@@ -1,10 +1,6 @@
-// Watching tmux instead of asking it: one held-open connection, events as they
-// happen, and pane output as it is printed.
-//
-// The rest of the library runs a tmux command and reads the answer. This is the
-// other half — a control connection stays open, tmux says what changed, and a
-// program reacts. Nothing here polls.
+// Receive tmux notifications with a blocking range, then with a POSIX event loop.
 
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -114,17 +110,14 @@ int main() {
     return 1;
   }
 
-  // The same stream, from a program that owns its own event loop. `events`
-  // and `wait_for_notifications` block; this does not. The descriptor is
-  // readable exactly when a take would return something, so it sits in a
-  // `poll` beside a program's sockets and timers and costs nothing until tmux
-  // speaks.
-  libtmux::ControlRequest second;
-  second.group.push_back({{"new-window", "-d", "-n", "polled"}});
-  if (const auto again =
-          connection.execute(std::move(second), std::chrono::steady_clock::now() + 5s);
-      again.connection_error.has_value()) {
-    std::fprintf(stderr, "%s\n", again.connection_error->message.c_str());
+  const auto session = server.session("example");
+  if (!session.has_value()) {
+    std::fprintf(stderr, "%s\n", session.error().diagnostic.c_str());
+    return 1;
+  }
+  const auto polled_window = session->new_window("polled");
+  if (!polled_window.has_value()) {
+    std::fprintf(stderr, "%s\n", polled_window.error().diagnostic.c_str());
     return 1;
   }
 
@@ -133,17 +126,38 @@ int main() {
     std::fprintf(stderr, "this connection has no notification descriptor\n");
     return 1;
   }
-  // Do not read the descriptor: readability is the signal, and taking is what
-  // clears it. A take drains what has arrived; more may arrive straight after,
-  // which is why a loop waits again rather than assuming silence.
-  if (::poll(&watching, 1, 10'000) > 0) {
+  // poll waits alongside the application's other descriptors.
+  // take_notifications drains the queue and clears the readiness signal.
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  bool saw_polled_window = false;
+  while (!saw_polled_window) {
+    const auto left = std::chrono::ceil<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now());
+    if (left <= 0ms) {
+      break;
+    }
+    const int ready = ::poll(&watching, 1, static_cast<int>(left.count()));
+    if (ready < 0 && errno == EINTR) {
+      continue;
+    }
+    if (ready <= 0 || (watching.revents & POLLIN) == 0) {
+      break;
+    }
     for (const libtmux::Notification& notification : connection.take_notifications()) {
-      const auto read = libtmux::parse(notification);
-      if (read.kind == libtmux::NotificationKind::window_add) {
+      // The parsed window ID borrows from this notification.
+      const auto event = libtmux::parse(notification);
+      if (event.kind == libtmux::NotificationKind::window_add &&
+          event.window == polled_window->id().value()) {
         std::printf("polled a window into view: %s\n",
-                    std::string{read.window}.c_str());
+                    std::string{event.window}.c_str());
+        saw_polled_window = true;
+        break;
       }
     }
+  }
+  if (!saw_polled_window) {
+    std::fputs("did not receive window-add for the new window\n", stderr);
+    return 1;
   }
 
   if (const auto closed = connection.shutdown(std::chrono::steady_clock::now() + 5s);

@@ -13,21 +13,25 @@ $ cmake --build --preset cxx-dev --target libtmux_example_01_tour
 $ ./build/cxx-dev/examples/libtmux_example_01_tour
 ```
 
-Or run them all the way CI does:
+After building the `cxx-dev` preset, run the examples through CTest:
 
 ```console
-$ ctest --preset cxx-dev -R example
+$ ctest --preset cxx-dev -L example --output-on-failure
 ```
 
-Each starts a private server through
-[`scratch_server.hpp`](scratch_server.hpp) and kills it on the way out, so your
-own tmux is untouched. The header is four lines over `libtmux::testing`;
-[`tests/`](tests/README.md) shows using it from outside the package.
+The POSIX examples use the public `libtmux::testing` fixture to start a
+private server and clean it up. [`tests/`](tests/README.md) shows how to use
+the fixture in your own test suite.
 
-These also build as their own project, against an install:
+To build these programs outside the library tree, first
+[install the library and its testing component](api/README.md#build-a-standalone-consumer).
+Configure the examples against that prefix:
 
 ```console
-$ cmake -S examples -B build/examples -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+$ cmake -S examples -B build/examples -G Ninja \
+    -DCMAKE_PREFIX_PATH="$PWD/build/api-prefix" \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_CXX_FLAGS=-stdlib=libc++
 ```
 
 ## Complete API programs
@@ -45,7 +49,7 @@ and error handling and can be built against an installed package.
 | [`03-filter.cpp`](03-filter.cpp) | Finding things | Typed fields, standard ranges, and cardinality that cannot throw. |
 | [`04-errors.cpp`](04-errors.cpp) | What failure looks like | Inspect a command failure and its delivery status before retrying. |
 | [`05-readme.cpp`](05-readme.cpp) | The README, compiled | Every C++ sample in the top-level README lives here. |
-| [`06-streaming.cpp`](06-streaming.cpp) | Watching instead of asking | A control connection held open, tmux's events read as they happen, and pane output as it is printed. Then the same stream from a program that owns its event loop, through the descriptor that goes readable when a take would return something. |
+| [`06-streaming.cpp`](06-streaming.cpp) | Watch a control connection (tmux 3.7+) | Read events and pane output from a blocking range. In a POSIX event loop, wait on the notification descriptor and match a new window by ID. |
 | [`07-windows-psmux.cpp`](07-windows-psmux.cpp) | The Windows preview | Connect to an existing session and make exact, read-only entity queries. Its [native runner](windows/README.md) also wraps the MCP server in an isolated fixture. |
 | [`08-quickstart.cpp`](08-quickstart.cpp) | The README's quick start | A whole program on a private server: start a session, type a command, wait for its answer. Its output is compared with [`08-quickstart.out`](08-quickstart.out). |
 
