@@ -210,14 +210,13 @@ def main() -> int:
         print(problem, file=sys.stderr)
     if problems:
         print(
-            "\nThe README quotes code that is built and run. Edit "
-            f"{arguments.example}, then re-run with --fix to bring the README "
-            "across. Editing the README alone is what this check is for.",
+            "\nEdit the example or expected output named above. "
+            "Run again with --fix to update its quote.",
             file=sys.stderr,
         )
         return 1
 
-    print(f"{blocks} C++ blocks, all quoting {arguments.example}")
+    print(f"Verified {blocks} code and output blocks against their example sources.")
     return 0
 
 
