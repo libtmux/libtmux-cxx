@@ -9,19 +9,22 @@ support. See [support and status](../README.md#support-and-status).
 ## Run a pending wait and its signal
 
 The example starts a private server through `libtmux::testing` and tears it
-down on exit. Run from the repository root on POSIX with a supported C++
-toolchain, CMake 3.25 or newer, Python 3 and tmux 3.3a or newer.
+down on exit. Run from the repository root on POSIX with CMake 3.25 or newer,
+Python 3 and tmux 3.3a or newer. These commands use Clang with libc++.
 
 ```console
 $ cmake -S . \
     -B build/command-senders \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
     -DLIBTMUX_BUILD_TESTS=OFF \
     -DLIBTMUX_BUILD_EXAMPLES=ON \
     -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON \
     -DLIBTMUX_FETCH_DEPS=ON
 ```
 
-Add `-DLIBTMUX_CXX_STANDARD=20` to build the C++20 package.
+Add `-DLIBTMUX_CXX_STANDARD=20` to build the C++20 package. For GCC 13 or
+newer with libstdc++, set `CMAKE_CXX_COMPILER=g++` and omit the libc++ flag.
 
 CMake looks for an installed stdexec package or headers. The
 `LIBTMUX_FETCH_DEPS=ON` fallback downloads the pinned archive and checks its
@@ -144,6 +147,8 @@ and enable the stdexec example and pinned fallback.
 $ cmake -S examples \
     -B build/command-senders-installed \
     -DCMAKE_PREFIX_PATH=/path/to/libtmux \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
     -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON \
     -DLIBTMUX_FETCH_DEPS=ON
 ```

@@ -141,9 +141,9 @@ $ cmake -S . -B build && cmake --build build && ./build/quickstart
 
 ## Installation
 
-Requires tmux 3.3a or newer and CMake 3.25 or newer. The C++23 core uses
-the standard library. The C++20 build uses `tl::expected` and
-`LIBTMUX_CXX_STANDARD=20`. See [Support and status](#support-and-status).
+Requires tmux 3.3a or newer and CMake 3.25 or newer. On Linux, CI builds the
+C++23 core with Clang and libc++ or GCC and libstdc++. The C++20 build uses
+`tl::expected` and `LIBTMUX_CXX_STANDARD=20`. See [Support and status](#support-and-status).
 
 ### CMake FetchContent
 
@@ -1250,7 +1250,8 @@ $ claude mcp add tmux \
   are below the floor ([`Version`][ref-version] orders `3.7 < 3.7a < 3.7b`).
   Older daemons fail with [`FailureKind::unsupported`][ref-failurekind] before
   dispatch ([`Server::check_release()`][ref-server-check_release]).
-- **C++ and build.** C++23 (clang 17+, GCC 13+, Visual Studio 2022 17.3+), or
+- **C++ and build.** C++23 (Clang 17+ with libc++, GCC 13+ with libstdc++, or
+  Visual Studio 2022 17.3+), or
   C++20 with `LIBTMUX_CXX_STANDARD=20` and `tl::expected`; CMake 3.25 or
   newer.
 - **Platforms.** Linux (WSL included) is tested in CI; macOS and the
