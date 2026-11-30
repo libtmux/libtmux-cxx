@@ -15,13 +15,12 @@
 #include <format>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
-
-#include <unistd.h>
 
 #include <libtmux/libtmux.hpp>
 #include <libtmux/testing/scoped_server.hpp>
@@ -98,44 +97,36 @@ int main() {
     }
   }
 
-  // Something for the filter below to actually find, so the snippet the README
-  // opens with runs its action rather than only compiling. tmux names a pane by
-  // the program running in it, so a link called `nvim` stands in for an editor
-  // without needing one installed.
-  const auto editor_command = [] {
-    const auto sleeper = std::filesystem::exists("/bin/sleep")
-                             ? std::filesystem::path{"/bin/sleep"}
-                             : std::filesystem::path{"/usr/bin/sleep"};
-    // The link's own name is what tmux will report, so it has to be exactly
-    // `nvim`; a unique directory keeps that name free.
-    const auto directory = std::filesystem::temp_directory_path() /
-                           ("libtmux-cxx-editor-" + std::to_string(::getpid()));
-    std::error_code failed;
-    std::filesystem::create_directories(directory, failed);
-    const auto link = directory / "nvim";
-    std::filesystem::remove(link, failed);
-    std::filesystem::create_symlink(sleeper, link, failed);
-    return failed ? std::string{} : link.string() + " 300";
-  }();
-  if (!editor_command.empty()) {
-    const auto editing_window =
-        session.new_window({.name = "editing", .shell_command = editor_command});
-    if (!editing_window.has_value()) {
-      std::cerr << std::format("{}\n", editing_window.error());
-      return 1;
+  // tmux reports the foreground program. A copy named nvim lets the filter
+  // find it without requiring an editor to be installed.
+  const auto sleeper =
+      std::filesystem::exists("/bin/sleep") ? "/bin/sleep" : "/usr/bin/sleep";
+  const auto editor_directory = scratch.socket_path().parent_path();
+  std::error_code editor_error;
+  std::filesystem::copy_file(sleeper, editor_directory / "nvim", editor_error);
+  if (editor_error) {
+    std::cerr << std::format("cannot copy the editor stand-in: {}\n",
+                             editor_error.message());
+    return 1;
+  }
+  const auto editing_window = session.new_window({
+      .name = "editing",
+      .start_directory = editor_directory.string(),
+      .shell_command = "exec ./nvim 300",
+  });
+  if (!editing_window.has_value()) {
+    std::cerr << std::format("{}\n", editing_window.error());
+    return 1;
+  }
+
+  const auto settled_by = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+  while (std::chrono::steady_clock::now() < settled_by) {
+    const auto panes = editing_window->panes();
+    if (panes.has_value() && !panes->empty() &&
+        panes->at(0).command().ends_with("nvim")) {
+      break;
     }
-    // tmux names the pane after whatever is running in it, and for a moment
-    // that is still the shell on its way to exec. Wait for the name to settle,
-    // or the filter below looks for an editor before there is one.
-    const auto settled_by = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-    while (std::chrono::steady_clock::now() < settled_by) {
-      const auto panes = editing_window->panes();
-      if (panes.has_value() && !panes->empty() &&
-          panes->at(0).command().starts_with("nv")) {
-        break;
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds{25});
-    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{25});
   }
 
   // #region intro
@@ -149,14 +140,40 @@ int main() {
 
     // Find the active pane running an editor, and press Escape in it.
     auto editing =
-        *panes | libtmux::matching(libtmux::pane::command.starts_with("nv") &&
+        *panes | libtmux::matching(libtmux::pane::command.ends_with("nvim") &&
                                    libtmux::pane::active);
 
-    if (const auto* pane = libtmux::first(editing)) {
-      (void)pane->send_key("Escape");
+    const auto* pane = libtmux::first(editing);
+    if (pane == nullptr) {
+      std::cerr << "no active editor pane matched\n";
+      return 1;
     }
+    if (const auto sent = pane->send_key("Escape"); !sent.has_value()) {
+      std::cerr << std::format("{}\n", sent.error());
+      return 1;
+    }
+    std::cout << std::format("sent Escape to {}\n", pane->id().value());
   }
   // #endregion intro
+
+  // #region owned
+  // Given: const libtmux::Server& server
+  std::optional<libtmux::Pane> selected;
+  {
+    const auto panes = server.panes();
+    if (!panes.has_value()) {
+      std::cerr << std::format("{}\n", panes.error());
+      return 1;
+    }
+    selected = libtmux::first_owned(*panes | libtmux::matching(libtmux::pane::active));
+  }
+
+  if (!selected.has_value()) {
+    std::cerr << "no active pane matched\n";
+    return 1;
+  }
+  std::cout << std::format("kept pane {}\n", selected->id().value());
+  // #endregion owned
 
   // #region query
   // Given: const libtmux::Server& server
@@ -221,6 +238,10 @@ int main() {
     std::cerr << std::format("{}\n", panes.error());
     return 1;
   }
+  if (panes->empty()) {
+    std::cerr << "no panes to read\n";
+    return 1;
+  }
   auto addressed =
       *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().value());
 
@@ -239,24 +260,26 @@ int main() {
 
   // The panes shown below all read one already-listed pane, so each shows
   // only what it does with it rather than how it was found.
-  if (panes->empty()) {
-    std::cerr << "no panes to read\n";
-    return 1;
-  }
   const libtmux::Pane& pane = panes->at(0);
 
   // #region capture
   // Given: const libtmux::Pane& pane
-  // Read a pane's visible contents, or its scrollback.
   const auto visible = pane.capture();
-  if (visible.has_value()) {
-    std::cout << std::format("{} bytes on screen\n", visible->size());
+  if (!visible.has_value()) {
+    std::cerr << std::format("{}\n", visible.error());
+    return 1;
+  }
+  const auto lines = libtmux::capture_lines(*visible);
+  if (!lines.empty()) {
+    std::cout << std::format("first line: {}\n", lines.front());
   }
 
   const auto history = pane.capture({.whole_history = true});
-  if (history.has_value()) {
-    std::cout << std::format("{} bytes of scrollback\n", history->size());
+  if (!history.has_value()) {
+    std::cerr << std::format("{}\n", history.error());
+    return 1;
   }
+  std::cout << std::format("{} bytes including scrollback\n", history->size());
   // #endregion capture
 
   // #region traverse
@@ -599,10 +622,5 @@ int main() {
   }
   // #endregion teardown
 
-  // The stand-in editor's directory, which the scratch server does not own.
-  std::error_code cleanup;
-  std::filesystem::remove_all(std::filesystem::temp_directory_path() /
-                                  ("libtmux-cxx-editor-" + std::to_string(::getpid())),
-                              cleanup);
   return 0;
 }

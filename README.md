@@ -301,6 +301,7 @@ is given on its first line and uses these includes
 #include <format>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -397,8 +398,8 @@ a listing you hold, as a standard range.
 
 ### [`matching`][ref-matching]: find the pane you mean
 
-[`first`][ref-first] takes the first match of a [`matching`][ref-matching]
-range. This finds the active pane running an editor and presses Escape in it:
+[`first`][ref-first] returns a `const libtmux::Pane*` for the first match
+or `nullptr` for an empty range. This sends Escape to an active editor pane.
 
 ```cpp
 // Given: const libtmux::Server& server
@@ -411,14 +412,25 @@ range. This finds the active pane running an editor and presses Escape in it:
 
   // Find the active pane running an editor, and press Escape in it.
   auto editing =
-      *panes | libtmux::matching(libtmux::pane::command.starts_with("nv") &&
+      *panes | libtmux::matching(libtmux::pane::command.ends_with("nvim") &&
                                  libtmux::pane::active);
 
-  if (const auto* pane = libtmux::first(editing)) {
-    (void)pane->send_key("Escape");
+  const auto* pane = libtmux::first(editing);
+  if (pane == nullptr) {
+    std::cerr << "no active editor pane matched\n";
+    return 1;
   }
+  if (const auto sent = pane->send_key("Escape"); !sent.has_value()) {
+    std::cerr << std::format("{}\n", sent.error());
+    return 1;
+  }
+  std::cout << std::format("sent Escape to {}\n", pane->id().value());
 }
 ```
+
+This prints `sent Escape to` and the pane ID. Keep `panes` and `editing` alive
+while using the pointer. Erasing the row or reallocating its vector
+invalidates the pointer.
 
 Expressions combine, and an expression owns what it compares against, so one
 built from a local string still works after that string has gone:
@@ -493,8 +505,9 @@ question of any standard algorithm.
 
 ### [`exactly_one`][ref-exactly_one]: exactly one, or say why not
 
-[`exactly_one`][ref-exactly_one] answers a question every caller reimplements
-around `.size() == 1`; [`first`][ref-first] is its lenient sibling:
+[`exactly_one`][ref-exactly_one] returns a reference wrapper for a single
+match or an error for zero or several matches. It and [`first`][ref-first]
+take a named forward range that yields lvalue references.
 
 ```cpp
 // Given: const libtmux::Server& server
@@ -502,6 +515,10 @@ around `.size() == 1`; [`first`][ref-first] is its lenient sibling:
 const auto panes = server.panes();
 if (!panes.has_value()) {
   std::cerr << std::format("{}\n", panes.error());
+  return 1;
+}
+if (panes->empty()) {
+  std::cerr << "no panes to read\n";
   return 1;
 }
 auto addressed =
@@ -522,13 +539,35 @@ if (const auto none = libtmux::exactly_one(absent); !none.has_value()) {
 
 This prints `exactly one:` with the pane, then `not one:` with the reason.
 
-[`first`][ref-first] returns a pointer into the named range, or null for an
-empty range.
-Erasing the row or reallocating its vector invalidates the pointer.
+### [`first_owned`][ref-first_owned]: keep a matching pane
 
-`exactly_one` also borrows from a named range. Use
-[`first_owned`][ref-first_owned] or [`exactly_one_owned`][ref-exactly_one_owned]
-when the result must outlive the range.
+[`first_owned`][ref-first_owned] copies the match from this temporary view
+into `std::optional<libtmux::Pane>`, which is empty when nothing matches.
+
+```cpp
+// Given: const libtmux::Server& server
+std::optional<libtmux::Pane> selected;
+{
+  const auto panes = server.panes();
+  if (!panes.has_value()) {
+    std::cerr << std::format("{}\n", panes.error());
+    return 1;
+  }
+  selected = libtmux::first_owned(*panes | libtmux::matching(libtmux::pane::active));
+}
+
+if (!selected.has_value()) {
+  std::cerr << "no active pane matched\n";
+  return 1;
+}
+std::cout << std::format("kept pane {}\n", selected->id().value());
+```
+
+This prints `kept pane` and its ID after the listing has gone out of scope.
+Use [`exactly_one_owned`][ref-exactly_one_owned] to require a unique match.
+The [standalone query example](examples/api/query.cpp) covers both lookups.
+
+[Build and run it against the installed package][example-api-build].
 
 ### Fields refuse the wrong question
 
@@ -612,22 +651,34 @@ More: [pane interaction][topic-pane] and [waiting and retrying][topic-waiting].
 
 ### [`Pane::capture`][ref-pane-capture]: read what a pane shows
 
-[`Pane::capture`][ref-pane-capture] reads the visible screen, or the scrollback
-when [`CaptureOptions`][ref-captureoptions] asks for it:
+[`Pane::capture`][ref-pane-capture] reads the visible screen.
+[`CaptureOptions`][ref-captureoptions] can include scrollback.
+
+The line views from [`capture_lines`][ref-capture_lines] borrow from the
+captured string. Keep `visible` alive and its string storage intact while
+using the views.
 
 ```cpp
 // Given: const libtmux::Pane& pane
-// Read a pane's visible contents, or its scrollback.
 const auto visible = pane.capture();
-if (visible.has_value()) {
-  std::cout << std::format("{} bytes on screen\n", visible->size());
+if (!visible.has_value()) {
+  std::cerr << std::format("{}\n", visible.error());
+  return 1;
+}
+const auto lines = libtmux::capture_lines(*visible);
+if (!lines.empty()) {
+  std::cout << std::format("first line: {}\n", lines.front());
 }
 
 const auto history = pane.capture({.whole_history = true});
-if (history.has_value()) {
-  std::cout << std::format("{} bytes of scrollback\n", history->size());
+if (!history.has_value()) {
+  std::cerr << std::format("{}\n", history.error());
+  return 1;
 }
+std::cout << std::format("{} bytes including scrollback\n", history->size());
 ```
+
+This prints the first captured line and the byte count including scrollback.
 
 A capture larger than [`CaptureOptions::output_limit`][ref-captureoptions]
 fails with [`FailureKind::truncated`][ref-failurekind]; it never returns
@@ -738,6 +789,30 @@ if (answer.has_value()) {
 ```
 
 This prints the command running in the pane, then `tmux ` and its version.
+
+### Borrowing diagnostics
+
+C++20 and C++23 builds reject temporary owners passed to
+[`capture_lines`][ref-capture_lines], [`parse`][ref-parse],
+[`children_of`][ref-children_of] or [`parent_of`][ref-parent_of] with a
+deleted-function error.
+
+A compiler that supports deletion reasons in C++26 mode names the owner to
+keep alive. Run the [capture probe][example-capture-refusal] from the checkout
+with Clang 20 and libc++ 18.
+
+```console
+$ clang++-20 \
+    -std=c++2c \
+    -stdlib=libc++ \
+    -I include \
+    -fsyntax-only \
+    tests/compile/capture_lines_refuses_a_temporary.cpp
+```
+
+```text
+error: call to deleted function 'capture_lines': keep the input string alive while using the line views
+```
 
 ## Options
 
@@ -871,9 +946,9 @@ This prints `window added:` and the id tmux gave the new window.
   `Connection` for notification streams.
 - **Windows.** psmux rejects control mode.
 
-The [streaming example](examples/06-streaming.cpp) uses `libtmux::parse` to
-read the window ID from a `window_add` notification. Keep the notification's
-body alive while using that view.
+[`parse`][ref-parse] returns views into the notification's body. Keep its
+storage alive while using the views, or copy fields you need later. See the
+`window_add` handler in the [streaming example](examples/06-streaming.cpp).
 
 More: the [control transport design](docs/design/control-transport.md).
 
@@ -1254,6 +1329,8 @@ MIT. See [LICENSE](LICENSE).
 All 19 language ports and companion APIs are indexed at
 [libtmux.org](https://libtmux.org/).
 
+[example-api-build]: examples/api/README.md#build-a-standalone-consumer
+[example-capture-refusal]: tests/compile/capture_lines_refuses_a_temporary.cpp
 [guide-concepts]: https://libtmux.org/en/cxx/latest/concepts/
 [guide-start]: https://libtmux.org/en/cxx/latest/guides/getting-started/
 [guide-testing]: https://libtmux.org/en/cxx/latest/guides/testing-with-libtmux/
@@ -1265,8 +1342,10 @@ All 19 language ports and companion APIs are indexed at
 [psmux]: https://github.com/psmux/psmux
 [ref-bad_expected_access]: https://libtmux.org/en/cxx/latest/reference/libtmux-bad_expected_access/
 [ref-boolfieldhandle]: https://libtmux.org/en/cxx/latest/reference/libtmux-boolfieldhandle/
+[ref-capture_lines]: https://libtmux.org/en/cxx/latest/reference/libtmux-capture_lines/
 [ref-captureoptions]: https://libtmux.org/en/cxx/latest/reference/libtmux-captureoptions/
 [ref-chain]: https://libtmux.org/en/cxx/latest/reference/libtmux-chain/
+[ref-children_of]: https://libtmux.org/en/cxx/latest/reference/libtmux-children_of/
 [ref-commandbatch]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandbatch/
 [ref-command-sender]: https://libtmux.org/en/cxx/latest/reference/libtmux-command_sender/
 [ref-commandfailure]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandfailure/
@@ -1284,7 +1363,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-expected]: https://libtmux.org/en/cxx/latest/reference/libtmux-expected/
 [ref-failurekind]: https://libtmux.org/en/cxx/latest/reference/libtmux-failurekind/
 [ref-filterexpr]: https://libtmux.org/en/cxx/latest/reference/libtmux-filterexpr/
-[ref-first]: docs/api.md#libtmux-cardinality-hpp-free-symbols-first
+[ref-first]: https://libtmux.org/en/cxx/latest/reference/libtmux-first/
 [ref-first_owned]: https://libtmux.org/en/cxx/latest/reference/libtmux-first_owned/
 [ref-index]: https://libtmux.org/en/cxx/latest/reference/
 [ref-matching]: https://libtmux.org/en/cxx/latest/reference/libtmux-matching/
@@ -1301,6 +1380,8 @@ All 19 language ports and companion APIs are indexed at
 [ref-pane-wait_for_text]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-wait_for_text/
 [ref-pane-window]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-window/
 [ref-pane]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane/
+[ref-parent_of]: https://libtmux.org/en/cxx/latest/reference/libtmux-parent_of/
+[ref-parse]: https://libtmux.org/en/cxx/latest/reference/libtmux-parse/
 [ref-server-at_default]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_default/
 [ref-server-at_socket_name]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_socket_name/
 [ref-server-at_socket_path]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_socket_path/
