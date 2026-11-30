@@ -149,9 +149,14 @@ keep the stable IDs they return. These are the common workflows:
 | [`search_panes`][tool-search_panes] | `pattern` | Matching pane IDs and matching lines |
 | [`call_read_tools_batch`][tool-call_read_tools_batch] | `operations`, `onError?` | Ordered nested results, counters, and explicit truncation state |
 
-On tmux, `list_sessions` and `get_session_info` exclude this MCP process's
-wait observers from `client_count` when they can list clients. Otherwise they
-use tmux's `session_attached` count. `attached` is true for a positive count.
+Read `structuredContent.sessions` from `list_sessions` or
+`structuredContent.session` from `get_session_info`. With two external clients
+attached to one session, both tools return `client_count` of `2` and `attached`
+of `true`. The [session row test](tests/schema_test.cpp) opens two control
+clients to check both results.
+
+On tmux, the count excludes this MCP process's wait observers when it can list
+clients. If that query fails, the tools use tmux's `session_attached` count.
 
 ### What to know before an agent drives it
 

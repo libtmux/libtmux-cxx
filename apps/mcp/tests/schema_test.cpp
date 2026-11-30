@@ -226,6 +226,10 @@ TEST(McpProtocolSchemaTmux, SessionRowsCountAttachedClients) {
   ASSERT_EQ(sessions.size(), 1U);
   EXPECT_EQ(sessions.at(0).at("attached"), true);
   EXPECT_EQ(sessions.at(0).at("client_count"), 2);
+  const auto info =
+      tools.call(*server, "get_session_info", {{"session", fixture->session_name()}});
+  ASSERT_TRUE(info.has_value()) << info.error().message;
+  EXPECT_EQ(published_output(*info).at("session"), sessions.at(0));
 }
 
 TEST(McpProtocolSchemaTmux, PreservesCompleteEntityEncodingAndEscaping) {

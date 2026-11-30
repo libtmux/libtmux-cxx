@@ -1756,7 +1756,8 @@ resolve_session(const Server& server, std::string_view target) {
       [](const Server& server, const Arguments&, const CallContext&) {
         return list_sessions_impl(server);
       },
-      "List stable session IDs, names, paths, and client counts."));
+      "List session IDs, names, paths, window counts, and client counts. "
+      "attached is true when client_count is positive."));
 
   add(make_tool(
       "list_windows", "List tmux windows", Toolset::inspect, ProcessReach::none,
@@ -1870,7 +1871,8 @@ resolve_session(const Server& server, std::string_view target) {
                          {{"session", detail::session_value(server, *session)}})
                    : failure(session.error());
       },
-      "Return one session by stable ID or name.");
+      "Return one session by stable ID or name, with the same client_count "
+      "and attached fields as list_sessions.");
 
   inspect_metadata(
       "get_window_info", "Get tmux window information",
