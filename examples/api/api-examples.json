@@ -74,16 +74,18 @@
     },
     {
       "id": "query",
-      "title": "Filter snapshots and require one match",
-      "description": "Filter a window snapshot with typed fields and standard ranges. exactly_one_owned copies a unique match, so the temporary view is safe. Missing and ambiguous matches have different CardinalityError values; these lookups make no tmux calls.",
+      "title": "Borrow a session and keep a matching window",
+      "description": "first returns a pointer into the session listing or null for an empty range. Keep the listing alive while using that pointer. first_owned copies a window from a temporary filter view. Use exactly_one when an ambiguous result is an error.",
       "file": "examples/api/query.cpp",
       "symbols": [
         "libtmux::matching",
+        "libtmux::first",
+        "libtmux::first_owned",
         "libtmux::exactly_one",
         "libtmux::exactly_one_owned",
         "libtmux::CardinalityError"
       ],
-      "expectedOutput": "Selected editor; two matches; missing and ambiguous are distinct.\n",
+      "expectedOutput": "Session api: kept logs, selected editor; missing and ambiguous are distinct.\n",
       "failureCommand": "list-windows"
     },
     {

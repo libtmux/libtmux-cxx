@@ -15,7 +15,7 @@ fixture requires POSIX; the Windows psmux preview is not covered.
 | [relations.cpp](relations.cpp) | Traverse children and check their owners. |
 | [new-session.cpp](new-session.cpp) | Create a detached session with a named first window. |
 | [new-window-pane.cpp](new-window-pane.cpp) | Create a window and split a pane without moving window selection. |
-| [query.cpp](query.cpp) | Filter snapshots and distinguish missing from ambiguous matches. |
+| [query.cpp](query.cpp) | Borrow a session with `first`, copy a window with `first_owned`, and distinguish missing from ambiguous matches. |
 | [input-capture.cpp](input-capture.cpp) | Wait for readiness, send text, and capture confirmed output. |
 
 ## Build a standalone consumer
