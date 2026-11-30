@@ -34,6 +34,14 @@ $ cmake -S examples -B build/examples -G Ninja \
     -DCMAKE_CXX_FLAGS=-stdlib=libc++
 ```
 
+```console
+$ cmake --build build/examples
+```
+
+```console
+$ ctest --test-dir build/examples -L example --output-on-failure
+```
+
 ## Complete API programs
 
 [`api/`](api/README.md) contains standalone programs for construction, listings,
@@ -48,10 +56,11 @@ and error handling and can be built against an installed package.
 | [`02-workspace.cpp`](02-workspace.cpp) | Building an arrangement | Windows, splits, layouts, options, environment — without composing a single tmux argument. |
 | [`03-filter.cpp`](03-filter.cpp) | Finding things | Typed fields, standard ranges, and cardinality that cannot throw. |
 | [`04-errors.cpp`](04-errors.cpp) | What failure looks like | Inspect a command failure and its delivery status before retrying. |
-| [`05-readme.cpp`](05-readme.cpp) | The README, compiled | Every C++ sample in the top-level README lives here. |
+| [`05-readme.cpp`](05-readme.cpp) | The README, compiled | The API snippets quoted in the README. |
 | [`06-streaming.cpp`](06-streaming.cpp) | Watch a control connection (tmux 3.7+) | Read events and pane output from a blocking range. In a POSIX event loop, wait on the notification descriptor and match a new window by ID. |
 | [`07-windows-psmux.cpp`](07-windows-psmux.cpp) | The Windows preview | Connect to an existing session and make exact, read-only entity queries. Its [native runner](windows/README.md) also wraps the MCP server in an isolated fixture. |
 | [`08-quickstart.cpp`](08-quickstart.cpp) | The README's quick start | A whole program on a private server: start a session, type a command, wait for its answer. Its output is compared with [`08-quickstart.out`](08-quickstart.out). |
+| [`09-command-senders.cpp`](09-command-senders.cpp) | Release a pending command on one scheduler worker | A stdexec sender waits for a tmux signal. A second sender on the same worker delivers it. The [sender guide](../docs/execution.md) shows how to enable and run it. |
 
 If you read one, read [`04-errors.cpp`](04-errors.cpp) second. The error model
 is the part of this library least like the Python one.
@@ -81,7 +90,8 @@ $ uv run scripts/docs/check_readme.py \
     --fix \
     --readme README.md \
     --readme include/libtmux/README.md \
-    --readme docs/runtime.md
+    --readme docs/runtime.md \
+    --readme docs/execution.md
 ```
 
 `--fix` matches a block to a region by its first line; a block that matches

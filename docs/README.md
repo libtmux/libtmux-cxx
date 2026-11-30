@@ -55,7 +55,10 @@ behind a few bullets there.
 
 ## Design notes
 
-Why a thing is the way it is, written when the decision was made.
+The [C++ modernisation roadmap](https://github.com/libtmux/libtmux-cxx/issues/197)
+records the measurements for notification parsing and workspace callbacks, the
+MCP row schema checks, and the decisions on borrowed lookups and command senders.
+For programs you can run, see the [examples](../examples/README.md).
 
 | Note | Settles |
 |---|---|

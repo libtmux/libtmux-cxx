@@ -217,15 +217,16 @@ warning there because a warning always means prose did not survive the parse:
 $ doxygen Doxyfile
 ```
 
-The README's C++ is quoted from `examples/05-readme.cpp` and
-`examples/08-quickstart.cpp`, both compiled and run against real tmux. This
-checks the quoting; the example lane checks that the code still works:
+The README quotes `examples/05-readme.cpp` and `examples/08-quickstart.cpp`.
+The sender guide quotes `examples/09-command-senders.cpp` and its output.
+CTest runs the programs against private tmux servers. Check the quotes with:
 
 ```console
 $ uv run scripts/docs/check_readme.py \
     --readme README.md \
     --readme include/libtmux/README.md \
-    --readme docs/runtime.md
+    --readme docs/runtime.md \
+    --readme docs/execution.md
 ```
 
 Edit the example, never the block in the README, then bring the quote across:
@@ -235,7 +236,8 @@ $ uv run scripts/docs/check_readme.py \
     --fix \
     --readme README.md \
     --readme include/libtmux/README.md \
-    --readme docs/runtime.md
+    --readme docs/runtime.md \
+    --readme docs/execution.md
 ```
 
 Matching the code is not the same as pasting it: a region quoted mid-`main()`
