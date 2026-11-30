@@ -150,10 +150,11 @@ keep the stable IDs they return. These are the common workflows:
 | [`call_read_tools_batch`][tool-call_read_tools_batch] | `operations`, `onError?` | Ordered nested results, counters, and explicit truncation state |
 
 Read `structuredContent.sessions` from `list_sessions` or
-`structuredContent.session` from `get_session_info`. With two external clients
-attached to one session, both tools return `client_count` of `2` and `attached`
-of `true`. The [session row test](tests/schema_test.cpp) opens two control
-clients to check both results.
+`structuredContent.session` from `get_session_info`.
+
+With two external clients attached to one tmux session on POSIX, both tools return
+`client_count` of `2` and `attached` of `true`. The
+[session row test](tests/schema_test.cpp) opens two control clients.
 
 On tmux, the count excludes this MCP process's wait observers when it can list
 clients. If that query fails, the tools use tmux's `session_attached` count.
