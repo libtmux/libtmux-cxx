@@ -382,22 +382,27 @@ int main() {
   if (const auto running = server.tmux_version();
       running.has_value() && *running >= libtmux::Version{.major = 3, .minor = 7}) {
     // #region watch
-    // Given: const libtmux::Server& server
+    // Given: const libtmux::Server& server; const libtmux::Session& session
     // Hold one control connection open, then let tmux say what changed.
-    auto connected = server.control("example");
+    auto connected = server.control(session.id().value());
     if (!connected.has_value()) {
       std::cerr << std::format("{}\n", connected.error().message);
       return 1;
     }
     auto connection = *std::move(connected);
 
-    (void)server.run({"new-window", "-d", "-n", "watched"});
+    const auto watched = session.new_window("watched");
+    if (!watched.has_value()) {
+      std::cerr << std::format("{}\n", watched.error());
+      return 1;
+    }
 
     std::string added;
     const auto wait = std::chrono::seconds{10};
     const auto deadline = std::chrono::steady_clock::now() + wait;
     for (const auto& event : connection.events(deadline)) {
-      if (event.kind == libtmux::NotificationKind::window_add) {
+      if (event.kind == libtmux::NotificationKind::window_add &&
+          event.window == watched->id().value()) {
         added = std::string{event.window};
         break;
       }
@@ -410,19 +415,20 @@ int main() {
     // #endregion watch
 
     // #region over_control
-    // Given: const libtmux::Server& server
+    // Given: const libtmux::Server& server; const libtmux::Session& session
     // The same Server calls, sent over held-open control clients instead of
     // starting a tmux process for each one.
-    const auto controlled = server.over_control("example");
+    const auto controlled = server.over_control(session.id().value());
     if (!controlled.has_value()) {
       std::cerr << std::format("{}\n", controlled.error().message);
       return 1;
     }
     const auto listed = controlled->sessions();
-    if (listed.has_value()) {
-      const auto count = listed->size();
-      std::cout << std::format("{} session(s) listed over control\n", count);
+    if (!listed.has_value()) {
+      std::cerr << std::format("{}\n", listed.error());
+      return 1;
     }
+    std::cout << std::format("{} session(s) listed over control\n", listed->size());
     // #endregion over_control
   } else {
     std::cout << "control mode needs tmux 3.7 or newer\n";
