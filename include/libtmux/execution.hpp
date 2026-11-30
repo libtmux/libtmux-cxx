@@ -211,6 +211,8 @@ private:
 /// Receiver stop can stop admission or request transport cancellation after
 /// admission. The optional explicit token also requests transport cancellation.
 /// Global observers still require `CommandRuntime::dispatch_ready`.
+///
+/// [Run example](https://github.com/libtmux/libtmux-cxx/blob/master/docs/execution.md).
 template <stdexec::scheduler Scheduler>
 [[nodiscard]] auto command_sender(Scheduler scheduler, const Server& server,
                                   CommandRuntime& runtime, CommandRequest request,

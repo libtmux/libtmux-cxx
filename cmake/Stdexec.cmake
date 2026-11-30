@@ -12,8 +12,8 @@ function(libtmux_resolve_stdexec)
   if(NOT LIBTMUX_STDEXEC_INCLUDE_DIR)
     if(NOT LIBTMUX_FETCH_DEPS)
       message(FATAL_ERROR
-        "stdexec is required for execution adapter tests; provide its include "
-        "directory or set LIBTMUX_FETCH_DEPS=ON for the pinned fallback")
+        "provide the stdexec include directory or set LIBTMUX_FETCH_DEPS=ON "
+        "for the pinned fallback")
     endif()
     FetchContent_Declare(
       stdexec_headers

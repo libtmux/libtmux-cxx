@@ -25,6 +25,7 @@ endif()
 # parent's tests and is off in a standalone build that did not ask.
 option(LIBTMUX_EXAMPLES_BUILD_TESTS "Build the examples' own test suite"
        "${LIBTMUX_BUILD_TESTS}")
+option(LIBTMUX_EXAMPLES_BUILD_EXECUTION "Build the optional stdexec example" OFF)
 
 add_library(libtmux_example_support INTERFACE)
 target_include_directories(
@@ -68,6 +69,22 @@ set_tests_properties(
   PROPERTIES LABELS "example;real-tmux" TIMEOUT 60)
 set_tests_properties(example.08-quickstart.refuses
                      PROPERTIES PASS_REGULAR_EXPRESSION "holds:")
+
+if(LIBTMUX_EXAMPLES_BUILD_EXECUTION)
+  include("${CMAKE_CURRENT_LIST_DIR}/../cmake/Stdexec.cmake")
+  libtmux_resolve_stdexec()
+  add_executable(libtmux_example_09_command_senders 09-command-senders.cpp)
+  target_link_libraries(libtmux_example_09_command_senders
+                        PRIVATE libtmux_example_support STDEXEC::stdexec)
+  add_test(
+    NAME example.09-command-senders
+    COMMAND "${CMAKE_COMMAND}"
+            "-DPROGRAM=$<TARGET_FILE:libtmux_example_09_command_senders>"
+            "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/09-command-senders.out"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/compare_output.cmake")
+  set_tests_properties(example.09-command-senders
+                       PROPERTIES LABELS "example;real-tmux;execution" TIMEOUT 30)
+endif()
 
 add_subdirectory(api)
 

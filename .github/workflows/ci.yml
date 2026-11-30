@@ -77,11 +77,17 @@ jobs:
             -DLIBTMUX_WARNINGS_AS_ERRORS=ON \
             -DLIBTMUX_BUILD_TESTS=ON \
             -DLIBTMUX_BUILD_EXECUTION_TESTS=ON \
-            -DLIBTMUX_BUILD_EXAMPLES=OFF
-      - name: Build the optional adapter
-        run: cmake --build build/execution --target libtmux_execution_test --parallel 2
+            -DLIBTMUX_BUILD_EXAMPLES=ON \
+            -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON
+      - name: Build the adapter tests and example
+        run: >-
+          cmake --build build/execution
+          --target libtmux_execution_test libtmux_example_09_command_senders
+          --parallel 2
       - name: Test command composition and cancellation
-        run: ctest --test-dir build/execution -R '^libtmux.execution$' --output-on-failure --no-tests=error
+        run: ctest --test-dir build/execution -R '^libtmux\.execution$' --output-on-failure --no-tests=error
+      - name: Run the documented example
+        run: ctest --test-dir build/execution -R '^example\.09-command-senders$' --output-on-failure --no-tests=error
   plan:
     # The tmux axis of the matrix, from scripts/ci_plan/tmux_matrix.json and the
     # event. A push or pull request gets the oldest and newest released tmux;
@@ -781,11 +787,15 @@ jobs:
       - name: Check the CI plan and the docs agree
         run: uv run scripts/ci_plan/ci_check.py
 
-      # The README's C++ is quoted from an example that is compiled and run.
-      # This is the half that checks the quoting; the example lane checks that
-      # the code still works.
-      - name: Check the README quotes code that builds
-        run: uv run scripts/docs/check_readme.py --readme README.md --readme include/libtmux/README.md --readme docs/runtime.md
+      # CTest runs the examples. This check keeps the quoted programs and
+      # output in sync with what CTest exercises.
+      - name: Check the guides quote code that builds
+        run: >-
+          uv run scripts/docs/check_readme.py
+          --readme README.md
+          --readme include/libtmux/README.md
+          --readme docs/runtime.md
+          --readme docs/execution.md
 
       # Links resolve in the checkout, an API is linked where a README first
       # names it, and the cmake commands name options and presets that exist.
