@@ -83,7 +83,7 @@ jobs:
     if: >-
       ${{ !cancelled() && (needs.latest-attempt.result == 'skipped' ||
           needs.latest-attempt.outputs.attempt == github.run_attempt) }}
-    uses: libtmux/docs/.github/workflows/port-docs.yml@1fd5101942999b3f330445b6fda0218e54f3ee32
+    uses: libtmux/docs/.github/workflows/port-docs.yml@6e47aa143726238d3e276161e012073c5d1b08ed
     with:
       port: cxx
       source-ref: ${{ inputs.source-ref }}
@@ -110,7 +110,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@1fd5101942999b3f330445b6fda0218e54f3ee32
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@6e47aa143726238d3e276161e012073c5d1b08ed
     with:
       # Unprefixed by locale: reusable-deploy prepends <locale>/ itself when
       # `port` is set, so this becomes en/cxx/<version>.
