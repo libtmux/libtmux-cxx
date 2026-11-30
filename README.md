@@ -120,12 +120,21 @@ It prints:
 the pane answered 6 x 7 = 42
 ```
 
-Save it as `main.cpp`, add `add_executable(quickstart main.cpp)` and
-`target_link_libraries(quickstart PRIVATE libtmux::libtmux)` to the project in
-[CMake FetchContent](#cmake-fetchcontent), and build:
+Save the program as `main.cpp` and the [FetchContent project](#cmake-fetchcontent)
+below as `CMakeLists.txt` in the same directory. With Clang and libc++:
 
 ```console
-$ cmake -S . -B build && cmake --build build && ./build/quickstart
+$ cmake -S . -B build \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_CXX_FLAGS=-stdlib=libc++
+```
+
+```console
+$ cmake --build build
+```
+
+```console
+$ ./build/quickstart
 ```
 
 - [`Server::startable_at_socket_path`][ref-server-startable_at_socket_path]
@@ -147,9 +156,12 @@ C++23 core with Clang and libc++ or GCC and libstdc++. The C++20 build uses
 
 ### CMake FetchContent
 
-No install step, and nothing to vendor:
+This is the complete `CMakeLists.txt` for the [quick start](#quick-start).
 
 ```cmake
+cmake_minimum_required(VERSION 3.25)
+project(libtmux_quickstart LANGUAGES CXX)
+
 include(FetchContent)
 FetchContent_Declare(
   libtmux
@@ -157,7 +169,9 @@ FetchContent_Declare(
   GIT_TAG        v0.1.1  # or a commit; never a moving branch
 )
 FetchContent_MakeAvailable(libtmux)
-target_link_libraries(your_target PRIVATE libtmux::libtmux)
+
+add_executable(quickstart main.cpp)
+target_link_libraries(quickstart PRIVATE libtmux::libtmux)
 ```
 
 Embedded this way, its tests, examples and MCP server default off.
