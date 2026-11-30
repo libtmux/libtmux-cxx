@@ -22,16 +22,6 @@ std::string as_text(std::span<const std::byte> bytes) {
   return std::string{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
-// Printable, so a pane's control characters do not scribble on this program's
-// own output.
-std::string readable(std::string_view text) {
-  std::string out;
-  for (const char character : text) {
-    out += (character >= ' ' && character != '\177') ? character : '.';
-  }
-  return out;
-}
-
 } // namespace
 
 int main() {
@@ -66,7 +56,9 @@ int main() {
   // Make something happen: a new window, and a line printed in the first pane.
   libtmux::ControlRequest request;
   request.group.push_back({{"new-window", "-d", "-n", "watched"}});
-  request.group.push_back({{"send-keys", "-t", pane, "echo hello-from-tmux", "Enter"}});
+  // The terminal echoes the command. Only its output contains the joined marker.
+  request.group.push_back(
+      {{"send-keys", "-t", pane, "printf '%s-%s\\n' hello from-tmux", "Enter"}});
   const auto ran =
       connection.execute(std::move(request), std::chrono::steady_clock::now() + 5s);
   if (ran.connection_error.has_value()) {
@@ -80,6 +72,8 @@ int main() {
   // already unescaped.
   bool saw_window = false;
   bool saw_output = false;
+  constexpr std::string_view marker = "hello-from-tmux";
+  std::string output;
   for (const auto& event : connection.events(std::chrono::steady_clock::now() + 10s)) {
     switch (event.kind) {
     case libtmux::NotificationKind::window_add:
@@ -87,10 +81,17 @@ int main() {
       saw_window = true;
       break;
     case libtmux::NotificationKind::output:
-      if (as_text(event.payload).find("hello-from-tmux") != std::string::npos) {
-        std::printf("output from %s: %s\n", std::string{event.pane}.c_str(),
-                    readable(as_text(event.payload)).c_str());
-        saw_output = true;
+      if (event.pane == pane && !saw_output) {
+        output += as_text(event.payload);
+        const auto at = output.find(marker);
+        if (at != std::string::npos) {
+          std::printf("output from %s: %s\n", pane.c_str(),
+                      output.substr(at, marker.size()).c_str());
+          saw_output = true;
+        } else if (output.size() >= marker.size()) {
+          // The marker can cross notification boundaries.
+          output.erase(0, output.size() - (marker.size() - 1));
+        }
       }
       break;
     case libtmux::NotificationKind::paused:
