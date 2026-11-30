@@ -55,10 +55,16 @@ behind a few bullets there.
 
 ## Design notes
 
-The [C++ modernisation roadmap](https://github.com/libtmux/libtmux-cxx/issues/197)
-records the measurements for notification parsing and workspace callbacks, the
-MCP row schema checks, and the decisions on borrowed lookups and command senders.
-For programs you can run, see the [examples](../examples/README.md).
+The notification parser uses bounded temporary storage. The
+[allocation test](../tests/control_allocation_test.cpp) measures parsing
+eight prebuilt notifications. Receiving notifications and storing pane output
+have separate costs.
+
+Two workspace CLI paths pass their interrupt callback by `std::ref` for
+the duration of a synchronous call. The
+[modernisation roadmap](https://github.com/libtmux/libtmux-cxx/issues/197)
+records the measurements and all six landed changes. See the
+[runnable examples](../examples/README.md) for the public APIs.
 
 | Note | Settles |
 |---|---|
