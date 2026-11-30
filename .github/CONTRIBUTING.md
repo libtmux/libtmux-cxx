@@ -14,11 +14,16 @@ messages, API documentation, and source comments — is set out separately in
 
 ## Building
 
-**Requirements:** a C++23 toolchain (clang 17+, GCC 13+, or Visual Studio 2022
-17.3+), CMake 3.25, and tmux on `$PATH`. Nothing else — the library itself has
-no dependencies. On Windows that tmux is
-[psmux](../README.md#windows-through-psmux), and the preview it backs is
-narrower than the POSIX surface.
+The default C++23 library uses the standard library. The C++20 build uses
+`tl::expected`. See the [installation guide](../README.md#installation) for
+consumer toolchains, the [optional stdexec adapter](../docs/execution.md) and the
+[Windows psmux preview](../README.md#windows-through-psmux).
+
+On Linux, the `cxx-dev` preset uses Ninja, CMake 3.25 or newer and clang
+18.1.3 with libc++. Put tmux 3.3a or newer on `PATH`. Use tmux 3.7 or newer
+to exercise control mode and notification streaming. The preset builds the
+tests, examples, workspace CLI and MCP server and fetches their pinned
+dependencies when needed.
 
 ```console
 $ cmake --preset cxx-dev && cmake --build --preset cxx-dev
