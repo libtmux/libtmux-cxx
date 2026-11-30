@@ -57,28 +57,32 @@ permissions:
   contents: read
 
 jobs:
-  # Delayed pushes and reruns can enter the queue after a newer publication.
-  # Partial reruns can reuse outputs, so the check records its attempt.
-  trunk-head:
-    if: github.event_name == 'push' && github.ref_type == 'branch'
+  # Partial reruns can reuse artifacts. Re-run all jobs to publish latest.
+  latest-attempt:
+    if: >-
+      ${{ (github.event_name == 'push' && github.ref_type == 'branch') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') }}
     runs-on: ubuntu-latest
     outputs:
-      current-attempt: ${{ steps.head.outputs.sha == github.sha && github.run_attempt || '' }}
+      attempt: ${{ steps.check.outputs.attempt }}
     steps:
-      - id: head
+      - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
+            [[ "$head" == "$GITHUB_SHA" ]] || exit 0
+          fi
+          printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   # A pull request builds `latest` without publishing; this port has no
   # preview role.
   build:
-    needs: trunk-head
+    needs: latest-attempt
     if: >-
-      ${{ !cancelled() && (needs.trunk-head.result == 'skipped' ||
-          needs.trunk-head.outputs.current-attempt == github.run_attempt) }}
+      ${{ !cancelled() && (needs.latest-attempt.result == 'skipped' ||
+          needs.latest-attempt.outputs.attempt == github.run_attempt) }}
     uses: libtmux/docs/.github/workflows/port-docs.yml@6e47aa143726238d3e276161e012073c5d1b08ed
     with:
       port: cxx
@@ -91,12 +95,12 @@ jobs:
 
   # All versions, including both legs of a prerelease, update manifest/cxx.json.
   publish:
-    needs: [build, trunk-head]
+    needs: [build, latest-attempt]
     if: >-
       ${{ !cancelled() && needs.build.result == 'success' &&
           needs.build.outputs.should-publish == 'true' &&
-          (needs.trunk-head.result == 'skipped' ||
-           needs.trunk-head.outputs.current-attempt == github.run_attempt) }}
+          (needs.latest-attempt.result == 'skipped' ||
+           needs.latest-attempt.outputs.attempt == github.run_attempt) }}
     concurrency:
       group: docs-deploy-${{ github.repository }}
       queue: max
