@@ -40,88 +40,110 @@ A C++ port of [libtmux], the Python library behind [tmuxp]. Work with
 
 ## Quick start
 
-Type a command into tmux and wait for its answer. This is the whole program:
+Test an interactive CLI in a private [`Pane`][ref-pane] on POSIX. `send_text()`
+types a tag literally, `send_key()` presses Enter, and `wait_for_text()` waits
+for the next prompt. The test checks the full saved row, including spaces.
+[Interactive CLI test](examples/08-quickstart.cpp)
+
+For native Windows, see the [psmux preview](#windows-through-psmux).
 
 <!-- cpp-file: examples/08-quickstart.cpp -->
 
 ```cpp
-// Command quickstart types a command into tmux and waits for its answer.
+#include <algorithm>
 #include <chrono>
-#include <cstdlib>
-#include <filesystem>
+#include <exception>
 #include <format>
 #include <iostream>
-
-#include <unistd.h>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 
 #include <libtmux/libtmux.hpp>
+#include <libtmux/testing/scoped_server.hpp>
 
 namespace {
 
-// Stops the server on every path out of `run`.
-struct StopOnExit {
-  const libtmux::Server& server;
-  ~StopOnExit() { (void)server.kill(); }
-};
-
-int run(const std::filesystem::path& socket) {
-  // A server on a socket of its own, with no configuration file, so this
-  // neither touches nor is changed by a tmux you already use.
-  const auto server = libtmux::Server::startable_at_socket_path(
-      socket, std::filesystem::path{"/dev/null"});
-  if (!server.has_value()) {
-    std::cerr << std::format("{}\n", server.error());
-    return 1;
+template <typename T, typename E>
+T check(libtmux::expected<T, E> result, std::string_view step) {
+  if (!result) {
+    throw std::runtime_error{std::format("{} failed\n{}", step, result.error())};
   }
-  const StopOnExit stop{*server};
-
-  // The first session starts the server. Its pane runs `sh`, so the prompt
-  // does not depend on your login shell.
-  const auto session =
-      server->new_session({.name = "demo", .shell_command = "exec sh"});
-  const auto pane = session.and_then(
-      [](const libtmux::Session& created) { return created.active_pane(); });
-  if (!pane.has_value()) {
-    std::cerr << std::format("{}\n", pane.error());
-    return 1;
+  if constexpr (!std::is_void_v<T>) {
+    return *std::move(result);
   }
-
-  // The terminal echoes the typed line, so wait for the answer, which the
-  // typed line never contains.
-  (void)pane->send_line("echo \"6 x 7 = $((6 * 7))\"");
-  const auto answered =
-      pane->wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-  if (!answered.has_value() || !answered->matched) {
-    std::cerr << "the pane never printed the answer\n";
-    return 1;
-  }
-  std::cout << "the pane answered 6 x 7 = 42\n";
-  return 0;
 }
+
+std::string wait_for(const libtmux::Pane& pane, std::string_view wanted) {
+  using namespace std::chrono_literals;
+  auto result = check(pane.wait_for_text(wanted, {.timeout = 5s}),
+                      std::format("Wait for [{}]", wanted));
+  if (!result.matched) {
+    throw std::runtime_error{
+        std::format("Expected pane text [{}]\n{}\nPane screen\n{}", wanted,
+                    result.pane_died ? result.reason : "Wait timed out", result.text)};
+  }
+  return std::move(result.text);
+}
+
+void test_saves_tag(const libtmux::Pane& pane) {
+  wait_for(pane, "Tag:");
+  check(pane.send_text("  sprint #{pane_id}  "), "send_text");
+  check(pane.send_key("Enter"), "send_key(Enter)");
+
+  // The next prompt follows the complete saved row.
+  const auto screen = wait_for(pane, "Next tag:");
+  const auto rows = libtmux::capture_lines(screen);
+  constexpr std::string_view saved = "Saved [  sprint #{pane_id}  ]";
+  if (std::ranges::find(rows, saved) == rows.end()) {
+    throw std::runtime_error{
+        std::format("Expected row\n{}\nPane screen\n{}", saved, screen)};
+  }
+}
+
+constexpr char tag_cli[] = R"(
+  printf 'Tag:\n'
+  while IFS= read -r tag; do
+    printf 'Saved [%s]\nNext tag:\n' "$tag"
+  done
+)";
 
 } // namespace
 
-int main() {
-  char directory[] = "/tmp/libtmux-quickstart-XXXXXX";
-  if (mkdtemp(directory) == nullptr) {
-    return 1;
-  }
-  const int status = run(std::filesystem::path{directory} / "tmux.sock");
-  std::filesystem::remove_all(directory);
-  return status;
+int main() try {
+  const auto fixture =
+      check(libtmux::test::ScopedTmuxServer::start(
+                {.socket_namespace = libtmux::test::SocketNamespace::consumer("tag")}),
+            "Test server startup");
+  const auto server =
+      check(libtmux::Server::at_socket_path(fixture.socket_path()), "Open socket");
+  const auto session = check(server.session(fixture.session_name()), "Find session");
+  const auto window = check(
+      session.new_window({.name = "tag", .shell_command = tag_cli}), "Launch tag CLI");
+  test_saves_tag(check(window.active_pane(), "Find pane"));
+  std::cout << "tag input test passed\n";
+} catch (const std::exception& error) {
+  std::cerr << "tag input test failed\n" << error.what() << '\n';
+  return 1;
 }
 ```
 
-It prints:
+The fixture stops the private server at scope exit.
+[`ScopedTmuxServer`][ref-test-scopedtmuxserver]
+
+The executable prints one line when the check passes.
 
 <!-- text-file: examples/08-quickstart.out -->
 
 ```text
-the pane answered 6 x 7 = 42
+tag input test passed
 ```
 
 Save the program as `main.cpp` and the [FetchContent project](#cmake-fetchcontent)
-below as `CMakeLists.txt` in the same directory. With Clang and libc++:
+below as `CMakeLists.txt` in the same directory. These commands use Clang with
+libc++.
 
 ```console
 $ cmake -S . -B build \
@@ -134,19 +156,8 @@ $ cmake --build build
 ```
 
 ```console
-$ ./build/quickstart
+$ ctest --test-dir build --output-on-failure
 ```
-
-- [`Server::startable_at_socket_path`][ref-server-startable_at_socket_path]
-  names a socket of its own and `/dev/null` as the configuration, so your own
-  tmux is untouched.
-- [`Server::new_session`][ref-server-new_session] starts that server;
-  [`Pane::send_line`][ref-pane-send_line] types,
-  [`Pane::wait_for_text`][ref-pane-wait_for_text] waits for the output, and
-  [`Server::kill`][ref-server-kill] stops it.
-- [`Server::at_default()`][ref-server-at_default] drives the server your own
-  `tmux` command does, or the one `LIBTMUX_SOCKET_PATH` or `LIBTMUX_SOCKET`
-  names.
 
 ## Installation
 
@@ -168,16 +179,23 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/libtmux/libtmux-cxx.git
   GIT_TAG        v0.1.1  # or a commit; never a moving branch
 )
+set(LIBTMUX_BUILD_TESTING_LIBRARY ON)
 FetchContent_MakeAvailable(libtmux)
 
 add_executable(quickstart main.cpp)
-target_link_libraries(quickstart PRIVATE libtmux::libtmux)
+target_link_libraries(quickstart PRIVATE libtmux::libtmux libtmux::testing)
+
+enable_testing()
+add_test(NAME saves_tag COMMAND quickstart)
 ```
 
 Embedded this way, its tests, examples and MCP server default off.
 The [v0.1.1 README](https://github.com/libtmux/libtmux-cxx/blob/v0.1.1/README.md)
 matches the pin above. The pointer-returning `first()` and the stdexec
 adapter described below are [changes since v0.1.1](CHANGELOG.md#unreleased).
+
+To build the test as C++20 and let CMake fetch `tl::expected`, pass
+`-DLIBTMUX_CXX_STANDARD=20 -DLIBTMUX_FETCH_DEPS=ON` when configuring.
 
 ### Build and install from source
 

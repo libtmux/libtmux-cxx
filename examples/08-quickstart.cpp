@@ -1,65 +1,78 @@
-// Command quickstart types a command into tmux and waits for its answer.
+#include <algorithm>
 #include <chrono>
-#include <cstdlib>
-#include <filesystem>
+#include <exception>
 #include <format>
 #include <iostream>
-
-#include <unistd.h>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 
 #include <libtmux/libtmux.hpp>
+#include <libtmux/testing/scoped_server.hpp>
 
 namespace {
 
-// Stops the server on every path out of `run`.
-struct StopOnExit {
-  const libtmux::Server& server;
-  ~StopOnExit() { (void)server.kill(); }
-};
-
-int run(const std::filesystem::path& socket) {
-  // A server on a socket of its own, with no configuration file, so this
-  // neither touches nor is changed by a tmux you already use.
-  const auto server = libtmux::Server::startable_at_socket_path(
-      socket, std::filesystem::path{"/dev/null"});
-  if (!server.has_value()) {
-    std::cerr << std::format("{}\n", server.error());
-    return 1;
+template <typename T, typename E>
+T check(libtmux::expected<T, E> result, std::string_view step) {
+  if (!result) {
+    throw std::runtime_error{std::format("{} failed\n{}", step, result.error())};
   }
-  const StopOnExit stop{*server};
-
-  // The first session starts the server. Its pane runs `sh`, so the prompt
-  // does not depend on your login shell.
-  const auto session =
-      server->new_session({.name = "demo", .shell_command = "exec sh"});
-  const auto pane = session.and_then(
-      [](const libtmux::Session& created) { return created.active_pane(); });
-  if (!pane.has_value()) {
-    std::cerr << std::format("{}\n", pane.error());
-    return 1;
+  if constexpr (!std::is_void_v<T>) {
+    return *std::move(result);
   }
-
-  // The terminal echoes the typed line, so wait for the answer, which the
-  // typed line never contains.
-  (void)pane->send_line("echo \"6 x 7 = $((6 * 7))\"");
-  const auto answered =
-      pane->wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-  if (!answered.has_value() || !answered->matched) {
-    std::cerr << "the pane never printed the answer\n";
-    return 1;
-  }
-  std::cout << "the pane answered 6 x 7 = 42\n";
-  return 0;
 }
+
+std::string wait_for(const libtmux::Pane& pane, std::string_view wanted) {
+  using namespace std::chrono_literals;
+  auto result = check(pane.wait_for_text(wanted, {.timeout = 5s}),
+                      std::format("Wait for [{}]", wanted));
+  if (!result.matched) {
+    throw std::runtime_error{
+        std::format("Expected pane text [{}]\n{}\nPane screen\n{}", wanted,
+                    result.pane_died ? result.reason : "Wait timed out", result.text)};
+  }
+  return std::move(result.text);
+}
+
+void test_saves_tag(const libtmux::Pane& pane) {
+  wait_for(pane, "Tag:");
+  check(pane.send_text("  sprint #{pane_id}  "), "send_text");
+  check(pane.send_key("Enter"), "send_key(Enter)");
+
+  // The next prompt follows the complete saved row.
+  const auto screen = wait_for(pane, "Next tag:");
+  const auto rows = libtmux::capture_lines(screen);
+  constexpr std::string_view saved = "Saved [  sprint #{pane_id}  ]";
+  if (std::ranges::find(rows, saved) == rows.end()) {
+    throw std::runtime_error{
+        std::format("Expected row\n{}\nPane screen\n{}", saved, screen)};
+  }
+}
+
+constexpr char tag_cli[] = R"(
+  printf 'Tag:\n'
+  while IFS= read -r tag; do
+    printf 'Saved [%s]\nNext tag:\n' "$tag"
+  done
+)";
 
 } // namespace
 
-int main() {
-  char directory[] = "/tmp/libtmux-quickstart-XXXXXX";
-  if (mkdtemp(directory) == nullptr) {
-    return 1;
-  }
-  const int status = run(std::filesystem::path{directory} / "tmux.sock");
-  std::filesystem::remove_all(directory);
-  return status;
+int main() try {
+  const auto fixture =
+      check(libtmux::test::ScopedTmuxServer::start(
+                {.socket_namespace = libtmux::test::SocketNamespace::consumer("tag")}),
+            "Test server startup");
+  const auto server =
+      check(libtmux::Server::at_socket_path(fixture.socket_path()), "Open socket");
+  const auto session = check(server.session(fixture.session_name()), "Find session");
+  const auto window = check(
+      session.new_window({.name = "tag", .shell_command = tag_cli}), "Launch tag CLI");
+  test_saves_tag(check(window.active_pane(), "Find pane"));
+  std::cout << "tag input test passed\n";
+} catch (const std::exception& error) {
+  std::cerr << "tag input test failed\n" << error.what() << '\n';
+  return 1;
 }
