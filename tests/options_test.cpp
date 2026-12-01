@@ -13,6 +13,7 @@
 #include "libtmux/options.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/testing/capabilities.hpp"
+#include "libtmux/testing/environment_guard.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 
 namespace {
@@ -127,6 +128,159 @@ TEST(Options, ASessionOptionIsWrittenAndReadBackAtItsOwnScope) {
   const auto restored = session.option("status-position");
   ASSERT_TRUE(restored.has_value()) << restored.error().diagnostic;
   EXPECT_TRUE(restored->inherited);
+}
+
+TEST(Options, ALocalUserOptionDistinguishesAbsenceInheritanceAndEmptyText) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const Session session = only_session(server);
+
+  const auto absent = session.local_user_option("@bside-seed");
+  ASSERT_TRUE(absent.has_value()) << absent.error().diagnostic;
+  EXPECT_FALSE(absent->has_value());
+
+  ASSERT_TRUE(server.set_global_option("@bside-seed", "17").has_value());
+  const auto resolved = session.option("@bside-seed");
+  ASSERT_TRUE(resolved.has_value()) << resolved.error().diagnostic;
+  EXPECT_EQ(resolved->value, "17");
+  EXPECT_TRUE(resolved->inherited);
+  const auto inherited = session.local_user_option("@bside-seed");
+  ASSERT_TRUE(inherited.has_value()) << inherited.error().diagnostic;
+  EXPECT_FALSE(inherited->has_value());
+
+  ASSERT_TRUE(session.set_option("@bside-seed", "").has_value());
+  const auto empty = session.local_user_option("@bside-seed");
+  ASSERT_TRUE(empty.has_value()) << empty.error().diagnostic;
+  ASSERT_TRUE(empty->has_value());
+  EXPECT_EQ(**empty, "");
+
+  ASSERT_TRUE(session.set_option("@bside-seed", "42").has_value());
+  const auto local = session.local_user_option("@bside-seed");
+  ASSERT_TRUE(local.has_value()) << local.error().diagnostic;
+  ASSERT_TRUE(local->has_value());
+  EXPECT_EQ(**local, "42");
+}
+
+TEST(Options, ALocalUserOptionPreservesTheExactNameAndValue) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Session session = only_session(connect(*fixture));
+
+  constexpr std::string_view name = "@station note*";
+  constexpr std::string_view value = "\nleading\t\" # '\\n\n";
+  ASSERT_TRUE(session.set_option(name, value).has_value());
+  const auto local = session.local_user_option(name);
+  ASSERT_TRUE(local.has_value()) << local.error().diagnostic;
+  ASSERT_TRUE(local->has_value());
+  EXPECT_EQ(**local, value);
+}
+
+TEST(Options, ALocalUserOptionTreatsAFormatShapedNameAsLiteral) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const Session session = only_session(server);
+
+  // tmux expands an option name as a format. Double the hash in the native
+  // setup command to set the name containing a literal #S.
+  ASSERT_TRUE(server.run({"set-option", "-g", "--", "@station##S", "17"}).has_value());
+  const auto resolved = session.option("@station##S");
+  ASSERT_TRUE(resolved.has_value()) << resolved.error().diagnostic;
+  EXPECT_EQ(resolved->value, "17");
+  EXPECT_TRUE(resolved->inherited);
+  const auto inherited = session.local_user_option("@station#S");
+  ASSERT_TRUE(inherited.has_value()) << inherited.error().diagnostic;
+  EXPECT_FALSE(inherited->has_value());
+
+  ASSERT_TRUE(
+      server.run({"set-option", "-t", session.id().value(), "--", "@station##S", "42"})
+          .has_value());
+  const auto local = session.local_user_option("@station#S");
+  ASSERT_TRUE(local.has_value()) << local.error().diagnostic;
+  ASSERT_TRUE(local->has_value());
+  EXPECT_EQ(**local, "42");
+}
+
+TEST(Options, ALocalUserOptionRejectsNonScalarUserOptionNames) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Session session = only_session(connect(*fixture));
+
+  const std::string_view invalid[]{"", "status-position", "@seed[0]",
+                                   std::string_view{"@seed\0other", 11U}};
+  for (const auto name : invalid) {
+    const auto local = session.local_user_option(name);
+    ASSERT_FALSE(local.has_value()) << name;
+    EXPECT_EQ(local.error().kind, FailureKind::validation);
+  }
+}
+
+TEST(Options, ALocalUserOptionFailsWhenTheSessionHasEnded) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const auto old_station = server.new_session({.name = "station"});
+  ASSERT_TRUE(old_station.has_value()) << old_station.error().diagnostic;
+  ASSERT_TRUE(old_station->kill().has_value());
+
+  const auto replacement = server.new_session({.name = "station"});
+  ASSERT_TRUE(replacement.has_value()) << replacement.error().diagnostic;
+  ASSERT_TRUE(replacement->set_option("@bside-seed", "23").has_value());
+
+  const auto stale = old_station->local_user_option("@bside-seed");
+  EXPECT_FALSE(stale.has_value());
+}
+
+TEST(Options, ALocalUserOptionRejectsExtraOutput) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Session session = only_session(connect(*fixture));
+
+  ASSERT_TRUE(
+      session.set_hook("after-show-options", "display-message -p extra").has_value());
+  const auto absent = session.local_user_option("@bside-seed");
+  ASSERT_TRUE(absent.has_value()) << absent.error().diagnostic;
+  EXPECT_FALSE(absent->has_value());
+
+  ASSERT_TRUE(session.set_option("@bside-seed", "42").has_value());
+  const auto local = session.local_user_option("@bside-seed");
+  ASSERT_FALSE(local.has_value());
+  EXPECT_EQ(local.error().kind, FailureKind::pipe);
+}
+
+TEST(Options, ALocalUserOptionPropagatesABackendFailure) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const Session session = only_session(server);
+
+  ASSERT_TRUE(server.kill().has_value());
+  const auto local = session.local_user_option("@bside-seed");
+  EXPECT_FALSE(local.has_value());
+}
+
+TEST(Options, ALocalUserOptionUsesTheControlTransport) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  const Session session = only_session(server);
+  ASSERT_TRUE(session.set_option("@bside-seed", "42").has_value());
+  const auto control = server.over_control(fixture->session_name());
+  ASSERT_TRUE(control.has_value()) << control.error().message;
+  const auto controlling = control->session(fixture->session_name());
+  ASSERT_TRUE(controlling.has_value()) << controlling.error().diagnostic;
+
+  const libtmux::test::EnvironmentGuard no_launch{
+      "PATH", (fixture->tmux_tmpdir() / "no-tmux").string()};
+  const auto local = controlling->local_user_option("@bside-seed");
+  ASSERT_TRUE(local.has_value()) << local.error().diagnostic;
+  ASSERT_TRUE(local->has_value());
+  EXPECT_EQ(**local, "42");
+  const auto absent = controlling->local_user_option("@absent");
+  ASSERT_TRUE(absent.has_value()) << absent.error().diagnostic;
+  EXPECT_FALSE(absent->has_value());
 }
 
 TEST(Options, AnOptionResolvesThroughTheTargetsScopeChain) {
