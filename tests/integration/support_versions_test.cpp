@@ -696,6 +696,33 @@ protected:
   std::filesystem::path wrapper_;
 };
 
+TEST_F(WrappedTmux, TextWaitsUseTheConfiguredClientForControlMode) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  const auto server = server_for(*fixture_, wrapped_policy());
+  const auto pane = server.pane(fixture_->session_name());
+  ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
+
+  const auto empty_path = scratch_.path() / "empty";
+  ASSERT_TRUE(std::filesystem::create_directory(empty_path));
+  const libtmux::test::EnvironmentGuard no_tmux_on_path{"PATH", empty_path.string()};
+
+  int opened = 0;
+  const libtmux::WaitOptions options{.timeout = std::chrono::milliseconds{1500},
+                                     .observe_control_client = [&opened](std::int64_t) {
+                                       ++opened;
+                                       return std::shared_ptr<void>{};
+                                     }};
+  for (const auto& result :
+       {pane->wait_for_text("text-that-never-appears", options),
+        server.wait_for_text(pane->id().value(), "text-that-never-appears", options)}) {
+    ASSERT_TRUE(result.has_value()) << result.error().diagnostic;
+    EXPECT_TRUE(result->timed_out);
+    EXPECT_FALSE(result->pane_died);
+    EXPECT_EQ(result->path, libtmux::WaitPath::control_output);
+  }
+  EXPECT_EQ(opened, 2);
+}
+
 TEST_F(WrappedTmux, ALiveEndpointIsFencedAndNeverRestarted) {
   auto server = server_for(*fixture_, wrapped_policy());
   ASSERT_TRUE(server.run({"list-sessions"}).has_value());

@@ -1,5 +1,6 @@
 #include "libtmux/wait.hpp"
 
+#include "backend.hpp"
 #include "support_versions.hpp"
 #include "wait_capture.hpp"
 
@@ -361,16 +362,14 @@ poll_for_text(Wait& wait, WaitPath path, std::string last) {
 }
 
 [[nodiscard]] expected<WaitResult, CommandFailure>
-stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
+stream_for_text(Wait& wait, const detail::Backend& backend,
+                std::string_view session_name, std::string screen) {
   if (gave_up(wait.options)) {
     return unexpected(cancelled_failure());
   }
-  // Not `#{socket_path}`: tmux escapes non-printable bytes in the socket path
-  // when it stores it at server start, so a socket named with one comes back
-  // as its `\376` spelling and names no file. Connecting to that fails, and
-  // this would fall back to polling without ever saying why. The handle
-  // already knows the exact bytes every command here travels over.
-  const std::string_view socket = wait.server.socket_path();
+  // Capture and control must reach the same daemon. The backend holds the
+  // exact socket route and the executable that reaches it.
+  const std::string_view socket = backend.socket_path();
   if (socket.empty() || session_name.empty()) {
     return poll_for_text(wait, WaitPath::capture_polling, std::move(screen));
   }
@@ -380,6 +379,7 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
   }
 
   ConnectionOptions options;
+  options.tmux_binary = backend.policy().tmux_binary;
   options.socket_path = std::string{socket};
   options.session_name = std::string{session_name};
   options.startup_timeout = std::min(*remaining, std::chrono::milliseconds{2000});
@@ -504,7 +504,8 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
 // Both entry points meet here, with the deadline already running and the pane
 // settled: a wait that had to resolve its target first has already spent part
 // of its budget doing so, and must not start over.
-[[nodiscard]] expected<WaitResult, CommandFailure> perform(Wait& wait) {
+[[nodiscard]] expected<WaitResult, CommandFailure>
+perform(Wait& wait, const detail::Backend& backend) {
   auto captured = grid_before_deadline(wait);
   if (!captured.has_value()) {
     return capture_failed(wait, WaitPath::capture_at_entry, std::move(captured.error()),
@@ -548,7 +549,7 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
     }
     wait.session_known = true;
   }
-  return stream_for_text(wait, wait.session_name, std::move(screen));
+  return stream_for_text(wait, backend, wait.session_name, std::move(screen));
 }
 
 } // namespace
@@ -570,7 +571,7 @@ Pane::wait_for_text(std::string_view wanted, const WaitOptions& options) const {
             .options = options,
             .deadline = Deadline{options.timeout},
             .match_budget = options.match_budget};
-  return perform(wait);
+  return perform(wait, *backend());
 }
 
 expected<WaitResult, CommandFailure>
@@ -625,7 +626,7 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
             .match_budget = options.match_budget,
             .session_name = session_name,
             .session_known = true};
-  return perform(wait);
+  return perform(wait, *backend_);
 }
 
 LIBTMUX_NAMESPACE_END
