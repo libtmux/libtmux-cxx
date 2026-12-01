@@ -696,6 +696,33 @@ protected:
   std::filesystem::path wrapper_;
 };
 
+TEST_F(WrappedTmux, TextWaitsUseTheConfiguredClientForControlMode) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  const auto server = server_for(*fixture_, wrapped_policy());
+  const auto pane = server.pane(fixture_->session_name());
+  ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
+
+  const auto empty_path = scratch_.path() / "empty";
+  ASSERT_TRUE(std::filesystem::create_directory(empty_path));
+  const libtmux::test::EnvironmentGuard no_tmux_on_path{"PATH", empty_path.string()};
+
+  int opened = 0;
+  const libtmux::WaitOptions options{.timeout = std::chrono::milliseconds{1500},
+                                     .observe_control_client = [&opened](std::int64_t) {
+                                       ++opened;
+                                       return std::shared_ptr<void>{};
+                                     }};
+  for (const auto& result :
+       {pane->wait_for_text("text-that-never-appears", options),
+        server.wait_for_text(pane->id().value(), "text-that-never-appears", options)}) {
+    ASSERT_TRUE(result.has_value()) << result.error().diagnostic;
+    EXPECT_TRUE(result->timed_out);
+    EXPECT_FALSE(result->pane_died);
+    EXPECT_EQ(result->path, libtmux::WaitPath::control_output);
+  }
+  EXPECT_EQ(opened, 2);
+}
+
 TEST_F(WrappedTmux, ALiveEndpointIsFencedAndNeverRestarted) {
   auto server = server_for(*fixture_, wrapped_policy());
   ASSERT_TRUE(server.run({"list-sessions"}).has_value());
@@ -790,6 +817,32 @@ TEST_F(WrappedTmux, ANamedExecutableIsAcceptedByTheNameItPrints) {
   const auto started = server->run({"new-session", "-d", "-s", "fresh"});
   EXPECT_TRUE(started.has_value()) << (started ? "" : started.error().diagnostic);
   EXPECT_TRUE(server->kill().has_value());
+}
+
+TEST_F(WrappedTmux, FixtureServerUsesItsOwnSocketAndExecutable) {
+  using libtmux::test::ScopedTmuxServer;
+  using libtmux::test::SocketMode;
+
+  const auto empty_path = scratch_.path() / "empty";
+  ASSERT_TRUE(std::filesystem::create_directory(empty_path));
+  for (const auto mode : {SocketMode::Path, SocketMode::Name}) {
+    auto fixture = ScopedTmuxServer::start(
+        {.tmux_binary = wrapper_, .mode = mode, .session_name = "pinned"});
+    ASSERT_TRUE(fixture.has_value()) << fixture.error();
+    ScopedTmuxServer owner = std::move(*fixture);
+    const auto moved_from = fixture->server();
+    ASSERT_FALSE(moved_from.has_value());
+    EXPECT_EQ(moved_from.error().kind, FailureKind::validation);
+
+    const libtmux::test::EnvironmentGuard no_tmux_on_path{"PATH", empty_path.string()};
+    const auto server = owner.server();
+    ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+    EXPECT_EQ(server->socket_path(), owner.socket_path().string());
+    const auto sessions = server->sessions();
+    ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+    ASSERT_EQ(sessions->size(), 1U);
+    EXPECT_EQ(sessions->front().name(), "pinned");
+  }
 }
 
 // ---------------------------------------------------------------------------

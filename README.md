@@ -1070,9 +1070,10 @@ target_link_libraries(your_tests PRIVATE libtmux::testing)
 
 ### [`ScopedTmuxServer::start`][ref-test-scopedtmuxserver-start]: a private server for a suite
 
-[`ScopedTmuxServer`][ref-test-scopedtmuxserver] gives a suite a server on its own
-socket, and [`SocketNamespace::consumer`][ref-test-socketnamespace] names the
-suite that left a stray directory:
+[`ScopedTmuxServer`][ref-test-scopedtmuxserver] owns a private daemon.
+[`ScopedTmuxServer::server`][ref-test-scopedtmuxserver-server] makes a handle
+using its socket and configured executable. [`SocketNamespace::consumer`][ref-test-socketnamespace]
+identifies the suite in the socket path.
 
 ```cpp
 #include <format>
@@ -1090,10 +1091,17 @@ if (!fixture.has_value()) {
   std::cerr << std::format("{}\n", fixture.error());
   return 1;
 }
-const auto under_test =
-    libtmux::Server::at_socket_path(fixture->socket_path().string());
-const auto session_count = under_test->sessions()->size();
-std::cout << std::format("sessions on it: {}\n", session_count);
+const auto under_test = fixture->server();
+if (!under_test) {
+  std::cerr << std::format("{}\n", under_test.error());
+  return 1;
+}
+const auto test_sessions = under_test->sessions();
+if (!test_sessions) {
+  std::cerr << std::format("{}\n", test_sessions.error());
+  return 1;
+}
+std::cout << std::format("sessions on it: {}\n", test_sessions->size());
 ```
 
 This prints the number of sessions on the private server.
@@ -1435,6 +1443,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-session-windows]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-windows/
 [ref-session]: https://libtmux.org/en/cxx/latest/reference/libtmux-session/
 [ref-stringfieldhandle]: https://libtmux.org/en/cxx/latest/reference/libtmux-stringfieldhandle/
+[ref-test-scopedtmuxserver-server]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver-server/
 [ref-test-scopedtmuxserver-start]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver-start/
 [ref-test-scopedtmuxserver]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver/
 [ref-test-socketnamespace]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-socketnamespace/

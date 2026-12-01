@@ -46,6 +46,7 @@ A private tmux server, torn down with the scope that started it.  Exported as `l
   - [`ScopedTmuxServer::operator=`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-operator)
   - [`ScopedTmuxServer::ScopedTmuxServer`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-scopedtmuxserver-3)
   - [`ScopedTmuxServer::operator=`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-operator-2)
+  - [`ScopedTmuxServer::server`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-server)
   - [`ScopedTmuxServer::socket_mode`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-socket-mode)
   - [`ScopedTmuxServer::socket_name`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-socket-name)
   - [`ScopedTmuxServer::socket_path`](#libtmux-testing-scoped-server-hpp-scopedtmuxserver-socket-path)
@@ -233,6 +234,14 @@ ScopedTmuxServer(const ScopedTmuxServer&) = delete;
 ```cpp
 ScopedTmuxServer& operator=(const ScopedTmuxServer&) = delete;
 ```
+
+<a id="libtmux-testing-scoped-server-hpp-scopedtmuxserver-server"></a>
+#### `ScopedTmuxServer::server`
+
+```cpp
+[[nodiscard]] libtmux::expected<libtmux::Server, libtmux::CommandFailure> server() const;
+```
+Make a `Server` on this fixture's socket with its configured tmux binary and the default execution limits. Construction sends no command.  A bare binary name is resolved through `PATH`. A relative binary path uses the working directory. Use an absolute `tmux_binary` to keep the executable path fixed when either changes.  Keep the fixture alive while using the handle. A moved-from fixture returns `FailureKind::validation`.
 
 <a id="libtmux-testing-scoped-server-hpp-scopedtmuxserver-socket-mode"></a>
 #### `ScopedTmuxServer::socket_mode`

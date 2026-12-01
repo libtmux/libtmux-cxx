@@ -39,6 +39,13 @@ was recorded as it landed.
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.
   Admitted commands leave the scheduler worker available for other work. (#61)
 
+### Testing
+
+- Open the fixture’s socket with `ScopedTmuxServer::server()`. The handle
+  uses the fixture’s configured tmux executable and default limits. (#229)
+- Pane text waits use the selected tmux executable for their control client.
+  An absolute executable path keeps streaming independent of `PATH`. (#229)
+
 ### Development
 
 - CI type-checks the support scripts and the Sphinx configuration together on

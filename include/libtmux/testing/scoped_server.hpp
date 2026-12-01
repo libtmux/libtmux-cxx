@@ -9,6 +9,7 @@
 // and removes the tree even when a test aborts.
 
 #include "libtmux/expected.hpp"
+#include "libtmux/server.hpp"
 
 #include <chrono>
 #include <expected>
@@ -114,6 +115,21 @@ public:
   ScopedTmuxServer(const ScopedTmuxServer&) = delete;
   ScopedTmuxServer& operator=(const ScopedTmuxServer&) = delete;
 
+  /// Make a `Server` on this fixture's socket with its configured tmux binary
+  /// and the default execution limits. Construction sends no command.
+  ///
+  /// A bare binary name is resolved through `PATH`. A relative binary path
+  /// uses the working directory. Use an absolute `tmux_binary` to keep the
+  /// executable path fixed when either changes.
+  ///
+  /// Keep the fixture alive while using the handle. A moved-from fixture
+  /// returns `FailureKind::validation`.
+  [[nodiscard]] libtmux::expected<libtmux::Server, libtmux::CommandFailure>
+  server() const {
+    return libtmux::Server::at_socket_path(socket_path(), {},
+                                           {.tmux_binary = tmux_binary()});
+  }
+
   [[nodiscard]] SocketMode socket_mode() const noexcept;
   [[nodiscard]] std::optional<std::string_view> socket_name() const noexcept;
   [[nodiscard]] const std::filesystem::path& socket_path() const noexcept;
@@ -132,6 +148,7 @@ public:
 private:
   struct State;
   explicit ScopedTmuxServer(std::unique_ptr<State> state) noexcept;
+  [[nodiscard]] const std::filesystem::path& tmux_binary() const noexcept;
   std::unique_ptr<State> state_;
 };
 
