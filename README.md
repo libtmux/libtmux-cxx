@@ -403,6 +403,21 @@ if (now.has_value()) {
 
 This prints `held: editor`, then `now: renamed`.
 
+### Follow a session through a rename on POSIX
+
+Use `session("=work:")` for the exact name `work`. After the example renames
+it, the lookup reports `missing` even if `workshop` remains.
+[`Server::session`][ref-server-session]
+
+Copy `session.id().value()` into a `std::string` while the snapshot is alive.
+Look up that ID on the same server to read the new name.
+[`Session::rename`][ref-session-rename]
+
+A new daemon can reuse the ID. Save the socket, ID, and a new token for each
+handoff. The example checks `run-42` against the local `@build_handoff` option.
+Other clients can edit the option after the read.
+[Session handoff example](examples/10-session-handoff.cpp)
+
 ## Query with typed filters
 
 A [`FilterExpr`][ref-filterexpr] is built from typed fields. Fields compose
@@ -1418,6 +1433,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-server-run]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run/
 [ref-server-run_batch]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run_batch/
 [ref-server-run_chain]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run_chain/
+[ref-server-session]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-session/
 [ref-server-sessions]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-sessions/
 [ref-server-set_global_hook]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-set_global_hook/
 [ref-server-startable_at_socket_path]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-startable_at_socket_path/
@@ -1430,6 +1446,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-session-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-kill/
 [ref-session-new_window]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-new_window/
 [ref-session-option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-option/
+[ref-session-rename]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-rename/
 [ref-session-set_hook]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-set_hook/
 [ref-session-set_option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-set_option/
 [ref-session-windows]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-windows/
