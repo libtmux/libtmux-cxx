@@ -154,6 +154,18 @@ Requires tmux 3.3a or newer and CMake 3.25 or newer. On Linux, CI builds the
 C++23 core with Clang and libc++ or GCC and libstdc++. The C++20 build uses
 `tl::expected` and `LIBTMUX_CXX_STANDARD=20`. See [Support and status](#support-and-status).
 
+### Choose a server on POSIX
+
+| Use case | Start here | First operation | Who stops tmux |
+| --- | --- | --- | --- |
+| Existing server at a known socket | [`Server::at_socket_path`][ref-server-at_socket_path] | `sessions()` lists its sessions. | The server stays running when the handle goes out of scope. |
+| Server on demand | [`Server::startable_at_socket_path`][ref-server-startable_at_socket_path] | `new_session("work")` starts tmux if needed and creates a detached session. | The caller. Call [`kill()`][ref-server-kill] on a private server you started. |
+| Private test server | [`ScopedTmuxServer::start`][ref-test-scopedtmuxserver-start] | Open `fixture.socket_path()` with `Server::at_socket_path`, then call `sessions()`. | The fixture stops tmux and removes its temporary directory at scope exit. |
+
+If `at_socket_path()` opens a handle before the socket exists,
+`sessions()` on that handle reports `missing`. Open a fresh handle once
+tmux starts. For Windows server selection, see the [psmux preview](#windows-through-psmux).
+
 ### CMake FetchContent
 
 This is the complete `CMakeLists.txt` for the [quick start](#quick-start).
@@ -325,12 +337,14 @@ is given on its first line and uses these includes
 
 ### [`Server::sessions`][ref-server-sessions]: what tmux has now
 
-- [`Server::at_socket_path`][ref-server-at_socket_path] and
-  [`Server::at_socket_name`][ref-server-at_socket_name] reach a specific server.
-- [`Server::from_env`][ref-server-from_env] reaches the one the program runs
-  inside, and [`Server::at_default`][ref-server-at_default] the one a person
-  means by "my tmux", or the one `LIBTMUX_SOCKET_PATH` (else `LIBTMUX_SOCKET`)
-  names.
+To use tmux's `-L` selector, open the socket by name. To use the socket
+inherited by a process started inside tmux, open it from the environment.
+[`Server::at_socket_name`][ref-server-at_socket_name],
+[`Server::from_env`][ref-server-from_env]
+
+For the user’s tmux server, [`Server::at_default`][ref-server-at_default]
+checks `LIBTMUX_SOCKET_PATH` first, then `LIBTMUX_SOCKET`. With neither set,
+tmux selects the server.
 
 [`Server::sessions`][ref-server-sessions] lists sessions;
 [`Server::windows`][ref-server-windows] and
