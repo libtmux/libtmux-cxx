@@ -405,18 +405,17 @@ This prints `held: editor`, then `now: renamed`.
 
 ### Follow a session through a rename on POSIX
 
-Use `session("=work:")` to look up the literal name `work`. After a rename,
-that lookup reports `missing` even if `workshop` still exists.
+Use `session("=work:")` for the exact name `work`. After the example renames
+it, the lookup reports `missing` even if `workshop` remains.
+[`Server::session`][ref-server-session]
 
 Copy `session.id().value()` into a `std::string` while the snapshot is alive.
-A lookup by ID on the same running server reads the new name.
-[`Server::session`][ref-server-session], [`Session::rename`][ref-session-rename]
+Look up that ID on the same server to read the new name.
+[`Session::rename`][ref-session-rename]
 
-Another daemon can assign the same ID. Save the socket, ID, and a new token
-for each handoff. The example uses `run-42` and checks it against the local
-`@build_handoff` option before adopting the session.
-
-Other clients can edit that option. The check describes the session at lookup time.
+A new daemon can reuse the ID. Save the socket, ID, and a new token for each
+handoff. The example checks `run-42` against the local `@build_handoff` option.
+Other clients can edit the option after the read.
 [Session handoff example](examples/10-session-handoff.cpp)
 
 ## Query with typed filters
