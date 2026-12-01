@@ -29,6 +29,12 @@ was recorded as it landed.
 
   After: `if (const auto* row = first(rows)) use(row->name());`
 
+### Session
+
+- Read a session’s own scalar user option with `Session::local_user_option`.
+  An absent or inherited option returns `std::nullopt`. An empty local
+  value returns an empty string, and a failed command returns its error. (#230)
+
 ### Borrowed views
 
 - `capture_lines`, `parse`, `children_of` and `parent_of` name the input to keep
