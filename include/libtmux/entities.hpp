@@ -514,6 +514,14 @@ public:
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> options() const;
   [[nodiscard]] expected<OptionEntry, CommandFailure>
   option(std::string_view name) const;
+
+  /// Read a user option whose name starts with `@` at this session's own scope.
+  /// An absent or inherited value returns `std::nullopt`. An explicitly
+  /// empty local value returns an engaged optional containing an empty string.
+  /// A missing session or a failed command returns a `CommandFailure`.
+  /// Names containing `[` or NUL return `FailureKind::validation`.
+  [[nodiscard]] expected<std::optional<std::string>, CommandFailure>
+  local_user_option(std::string_view name) const;
   [[nodiscard]] expected<void, CommandFailure> set_option(std::string_view name,
                                                           std::string_view value) const;
   /// Remove the value set here, so the wider scope shows through again.

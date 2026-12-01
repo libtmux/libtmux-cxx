@@ -860,6 +860,38 @@ session.
 
 More: [options and hooks][topic-options].
 
+### [`Session::local_user_option`][ref-session-local_user_option]: restore a radio status line
+
+B-Side Radio stores the song prompt in `@bside-now`. After a manual edit to
+`status-right`, repair the display when the session has a local prompt.
+An inherited prompt is absent here. A stored empty prompt stays present.
+
+```cpp
+// Given: const libtmux::Session& session
+const auto saved_prompt = session.local_user_option("@bside-now");
+if (!saved_prompt) {
+  std::cerr << std::format("{}\n", saved_prompt.error());
+  return 1;
+}
+if (!*saved_prompt) {
+  std::cerr << "This session has no local radio prompt.\n";
+  return 1;
+}
+if (const auto restored = session.set_option("status-right", "B-SIDE #{@bside-now}");
+    !restored) {
+  std::cerr << std::format("{}\n", restored.error());
+  return 1;
+}
+const auto rendered_status = session.expand("#{E:status-right}");
+if (!rendered_status) {
+  std::cerr << std::format("{}\n", rendered_status.error());
+  return 1;
+}
+std::cout << *rendered_status << '\n';
+```
+
+This prints `B-SIDE Night drive` with the example's stored prompt.
+
 ## Batches, chains and control mode
 
 Four ways to send typed work, plus a raw control stream:
@@ -1428,6 +1460,7 @@ All 19 language ports and companion APIs are indexed at
 [ref-serverfeature]: https://libtmux.org/en/cxx/latest/reference/libtmux-serverfeature/
 [ref-session-hooks]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-hooks/
 [ref-session-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-kill/
+[ref-session-local_user_option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-local_user_option/
 [ref-session-new_window]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-new_window/
 [ref-session-option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-option/
 [ref-session-set_hook]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-set_hook/

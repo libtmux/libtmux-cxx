@@ -557,6 +557,45 @@ int main() {
   }
   // #endregion options
 
+  if (const auto stored = session.set_option("@bside-now", "Night drive"); !stored) {
+    std::cerr << std::format("{}\n", stored.error());
+    return 1;
+  }
+  if (const auto edited = session.set_option("status-right", "edited by hand");
+      !edited) {
+    std::cerr << std::format("{}\n", edited.error());
+    return 1;
+  }
+
+  // #region local_user_option
+  // Given: const libtmux::Session& session
+  const auto saved_prompt = session.local_user_option("@bside-now");
+  if (!saved_prompt) {
+    std::cerr << std::format("{}\n", saved_prompt.error());
+    return 1;
+  }
+  if (!*saved_prompt) {
+    std::cerr << "This session has no local radio prompt.\n";
+    return 1;
+  }
+  if (const auto restored = session.set_option("status-right", "B-SIDE #{@bside-now}");
+      !restored) {
+    std::cerr << std::format("{}\n", restored.error());
+    return 1;
+  }
+  const auto rendered_status = session.expand("#{E:status-right}");
+  if (!rendered_status) {
+    std::cerr << std::format("{}\n", rendered_status.error());
+    return 1;
+  }
+  std::cout << *rendered_status << '\n';
+  // #endregion local_user_option
+
+  if (*rendered_status != "B-SIDE Night drive") {
+    std::cerr << "the radio status did not restore\n";
+    return 1;
+  }
+
   // #region chain
   // A chain refuses a target it cannot address before reaching tmux at all,
   // so a malformed batch costs nothing.

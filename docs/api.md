@@ -1469,6 +1469,7 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Session::refresh`](#libtmux-entities-hpp-session-refresh)
   - [`Session::options`](#libtmux-entities-hpp-session-options)
   - [`Session::option`](#libtmux-entities-hpp-session-option)
+  - [`Session::local_user_option`](#libtmux-entities-hpp-session-local-user-option)
   - [`Session::set_option`](#libtmux-entities-hpp-session-set-option)
   - [`Session::unset_option`](#libtmux-entities-hpp-session-unset-option)
   - [`Session::attach_command`](#libtmux-entities-hpp-session-attach-command)
@@ -2342,6 +2343,14 @@ Session options. Reading reports the value tmux would use, marking one that come
 ```cpp
 [[nodiscard]] expected<OptionEntry, CommandFailure> option(std::string_view name) const;
 ```
+
+<a id="libtmux-entities-hpp-session-local-user-option"></a>
+#### `Session::local_user_option`
+
+```cpp
+[[nodiscard]] expected<std::optional<std::string>, CommandFailure> local_user_option(std::string_view name) const;
+```
+Read a user option whose name starts with `@` at this session's own scope. An absent or inherited value returns `std::nullopt`. An explicitly empty local value returns an engaged optional containing an empty string. A missing session or a failed command returns a `CommandFailure`. Names containing `[` or NUL return `FailureKind::validation`.
 
 <a id="libtmux-entities-hpp-session-set-option"></a>
 #### `Session::set_option`

@@ -422,6 +422,60 @@ expected<OptionEntry, CommandFailure> Session::option(std::string_view name) con
       run(scoped("show-options", {}, session_target(*this), {"-A", "--", name})), name);
 }
 
+expected<std::optional<std::string>, CommandFailure>
+Session::local_user_option(std::string_view name) const {
+  if (!name.starts_with('@') || name.find('[') != std::string_view::npos ||
+      name.find('\0') != std::string_view::npos) {
+    return unexpected(rejected(
+        "a scalar user option name must start with @ and cannot contain [ or NUL"));
+  }
+  if (auto refusal = refused(ServerFeature::server_state,
+                             "psmux cannot atomically read a session option")) {
+    return unexpected(std::move(*refusal));
+  }
+
+  // tmux runs after-show-options even when a quiet lookup finds no value.
+  // Without -q it reports absence before running the hook.
+  const CommandRequest command =
+      scoped("show-options", {}, session_target(*this), {"--", escape_literal(name)});
+  auto reply = run(command);
+  if (!reply.has_value()) {
+    const auto& failure = reply.error();
+    if (failure.kind == FailureKind::refused &&
+        failure.delivery == DeliveryStatus::replied && failure.exit_code == 1) {
+      // tmux reports an invalid option for an absent user option. The
+      // native backends trim the diagnostic and append the command.
+      const auto last = name.find_last_not_of("\r\n");
+      const std::string absent =
+          "invalid option: " + std::string{name.substr(0, last + 1U)};
+      if (failure.diagnostic == absent ||
+          failure.diagnostic ==
+              absent + " (running: " + detail::rendered_command(command) + ')') {
+        return std::nullopt;
+      }
+    }
+    return unexpected(std::move(reply.error()));
+  }
+
+  // A user option prints its exact name followed by a quoted or escaped
+  // value. tmux escapes newlines in the value. A name can itself contain
+  // spaces or end with an asterisk, so use the requested name as the prefix.
+  const std::string prefix = std::string{name} + ' ';
+  if (reply->starts_with(prefix) && reply->ends_with('\n')) {
+    const auto value = std::string_view{*reply}.substr(
+        prefix.size(), reply->size() - prefix.size() - 1U);
+    constexpr std::string_view invalid_bytes{"\r\n\0", 3};
+    if (!value.empty() &&
+        value.find_first_of(invalid_bytes) == std::string_view::npos) {
+      return unquote(value);
+    }
+  }
+  return unexpected(
+      CommandFailure{.kind = FailureKind::pipe,
+                     .delivery = DeliveryStatus::replied,
+                     .diagnostic = "tmux returned an unexpected session option row"});
+}
+
 expected<void, CommandFailure> Session::set_option(std::string_view name,
                                                    std::string_view value) const {
   if (auto refusal = refused(ServerFeature::server_state,
