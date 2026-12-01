@@ -517,6 +517,11 @@ ScopedTmuxServer::~ScopedTmuxServer() noexcept = default;
 ScopedTmuxServer::ScopedTmuxServer(ScopedTmuxServer&&) noexcept = default;
 ScopedTmuxServer& ScopedTmuxServer::operator=(ScopedTmuxServer&&) noexcept = default;
 
+const std::filesystem::path& ScopedTmuxServer::tmux_binary() const noexcept {
+  static const std::filesystem::path empty;
+  return state_ ? state_->options.tmux_binary : empty;
+}
+
 SocketMode ScopedTmuxServer::socket_mode() const noexcept {
   return state_ ? state_->mode : SocketMode::Path;
 }

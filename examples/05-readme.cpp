@@ -591,10 +591,17 @@ int main() {
     std::cerr << std::format("{}\n", fixture.error());
     return 1;
   }
-  const auto under_test =
-      libtmux::Server::at_socket_path(fixture->socket_path().string());
-  const auto session_count = under_test->sessions()->size();
-  std::cout << std::format("sessions on it: {}\n", session_count);
+  const auto under_test = fixture->server();
+  if (!under_test) {
+    std::cerr << std::format("{}\n", under_test.error());
+    return 1;
+  }
+  const auto test_sessions = under_test->sessions();
+  if (!test_sessions) {
+    std::cerr << std::format("{}\n", test_sessions.error());
+    return 1;
+  }
+  std::cout << std::format("sessions on it: {}\n", test_sessions->size());
   // #endregion fixture
 
   // #region capabilities

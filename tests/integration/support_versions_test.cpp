@@ -819,6 +819,32 @@ TEST_F(WrappedTmux, ANamedExecutableIsAcceptedByTheNameItPrints) {
   EXPECT_TRUE(server->kill().has_value());
 }
 
+TEST_F(WrappedTmux, FixtureServerUsesItsOwnSocketAndExecutable) {
+  using libtmux::test::ScopedTmuxServer;
+  using libtmux::test::SocketMode;
+
+  const auto empty_path = scratch_.path() / "empty";
+  ASSERT_TRUE(std::filesystem::create_directory(empty_path));
+  for (const auto mode : {SocketMode::Path, SocketMode::Name}) {
+    auto fixture = ScopedTmuxServer::start(
+        {.tmux_binary = wrapper_, .mode = mode, .session_name = "pinned"});
+    ASSERT_TRUE(fixture.has_value()) << fixture.error();
+    ScopedTmuxServer owner = std::move(*fixture);
+    const auto moved_from = fixture->server();
+    ASSERT_FALSE(moved_from.has_value());
+    EXPECT_EQ(moved_from.error().kind, FailureKind::validation);
+
+    const libtmux::test::EnvironmentGuard no_tmux_on_path{"PATH", empty_path.string()};
+    const auto server = owner.server();
+    ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+    EXPECT_EQ(server->socket_path(), owner.socket_path().string());
+    const auto sessions = server->sessions();
+    ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+    ASSERT_EQ(sessions->size(), 1U);
+    EXPECT_EQ(sessions->front().name(), "pinned");
+  }
+}
+
 // ---------------------------------------------------------------------------
 // A caller's executor.
 // ---------------------------------------------------------------------------
