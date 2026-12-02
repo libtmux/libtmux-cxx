@@ -38,6 +38,18 @@ $ ctest --preset cxx-dev --no-tests=error
 If that passes, you have everything. [`tests/README.md`](../tests/README.md)
 explains what those tests are and why none of them mock tmux.
 
+To test locally against other tmux matrix versions (`3.0a` onward, `preview`,
+or git refs) on Linux or macOS, install them with
+[`libtmux/mise-tmux`](https://github.com/libtmux/mise-tmux) (`v0.1.0`):
+
+```console
+$ mise plugins install tmux https://github.com/libtmux/mise-tmux
+$ mise install tmux@3.3a tmux@3.8
+```
+
+Activate a release with `mise use tmux@3.3a` or run against it with
+`mise exec tmux@3.3a -- ctest --preset cxx-dev --no-tests=error`.
+
 ### Never share a tmux server
 
 Several libtmux ports run their suites on this kind of machine at once, and a
