@@ -42,19 +42,18 @@ being made:
 Each is the single home for its subject. Where a rule looks stated twice, the
 file named above governs.
 
-## Python typing
+## C++ typing and error handling
 
-Give callers the most precise signature that covers supported behavior. Use
-`object` for a parameter only when every value is valid or when the function
-accepts unknown input for validation. Narrow unknown values before using them.
-Reserve `Any` for an inherently dynamic interface where Python cannot express
-the input contract. Explain the reason there and keep unchecked values out of
-the rest of the API.
+Express contracts in `include/libtmux/` through value semantics, RAII ownership
+(`ScopedTmuxServer`, `EnvironmentGuard`), C++20/C++23 concepts, `[[nodiscard]]`,
+`noexcept`, and `explicit` while matching observable `libtmux/central` tmux
+semantics. Keep C++23 (`std::expected`) and C++20 (`tl::expected`) builds
+isolated in their inline ABI namespaces, and prove compile-time rejections in
+`tests/compile/`.
 
-Before weakening a type, inspect real callers and try a precise alternative.
-A union can describe known alternatives, a protocol can name the operations a
-caller must provide, and a type parameter can preserve the relationship between
-an input and its result. Try both a supported call and a plausible misuse with
-ty. Check what downstream callers infer, whether the error is understandable,
-and whether existing valid calls still work. Never widen a type, cast a value,
-or suppress a diagnostic solely to make the checker pass.
+Report fallible tmux operations as values via `expected<T, CommandFailure>`
+(`FailureKind`), never by throwing C++ exceptions from library paths. Do not
+discard `[[nodiscard]]` results, cast away `const`, add third-party
+dependencies to the core library, or suppress `clang-tidy`, compiler, or
+sanitizer diagnostics with `NOLINT` or warning pragmas instead of fixing the
+cause.
