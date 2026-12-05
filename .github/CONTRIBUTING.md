@@ -10,7 +10,8 @@ callers should update their code in the changelog.
 
 How this project writes prose — README, changelog, release notes, commit
 messages, API documentation, and source comments — is set out separately in
-[`WRITING.md`](WRITING.md). Read that before changing any of it.
+[`WRITING.md`](WRITING.md). Read that before changing any of it. For layer
+ownership, boundaries, and review rules, read [`REVIEW.md`](../REVIEW.md).
 
 ## Building
 
@@ -326,6 +327,34 @@ new test with a deliberate break that proves it bites; that is what
 [the mutation catalogue](../scripts/mutate/README.md) does for the
 suite as a whole.
 
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified non-test C++ files and remove newly
+added production C++ files while keeping `tests/` and `libtmux::testing`
+intact:
+
+```console
+$ mapfile -t mod_cxx < <( \
+    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
+      | rg '^(include|src|apps|tools)/.*\.(c|h)pp$' \
+      | rg -v '^(include/libtmux|src)/testing/' \
+  ) && \
+  mapfile -t add_cxx < <( \
+    git diff --name-only -M --diff-filter=A origin/master..HEAD \
+      | rg '^(include|src|apps|tools)/.*\.(c|h)pp$' \
+      | rg -v '^(include/libtmux|src)/testing/' \
+  ) && \
+  test $(( ${#mod_cxx[@]} + ${#add_cxx[@]} )) -gt 0 && \
+  { [ "${#mod_cxx[@]}" -eq 0 ] || \
+    git restore --source=origin/master --worktree -- "${mod_cxx[@]}"; } && \
+  { [ "${#add_cxx[@]}" -eq 0 ] || rm -f -- "${add_cxx[@]}"; } && \
+  ! (cmake --build --preset cxx-dev && \
+    ctest --preset cxx-dev --no-tests=error) && \
+  git restore --source=HEAD --worktree -- "${mod_cxx[@]}" "${add_cxx[@]}" && \
+  cmake --build --preset cxx-dev && \
+  ctest --preset cxx-dev --no-tests=error
+```
+
 **Errors are returned, never thrown.** The library reports failure as
 `expected<T, CommandFailure>`, and that is not a style preference: it is the
 whole error model. A `throw` in the library is a design change, not an
@@ -345,7 +374,7 @@ its own pull request. Commit format is in [`WRITING.md`](WRITING.md).
 
 ## Review
 
-A reviewer is asking four questions, in this order:
+Check [`REVIEW.md`](../REVIEW.md) alongside four questions, in this order:
 
 1. **Would the test fail without the fix?** If the change is a bug fix and the
    test passes on the unfixed tree, the test is not testing it.
