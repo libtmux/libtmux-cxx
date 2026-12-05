@@ -46,10 +46,11 @@ file named above governs.
 ## C++ typing and error handling
 
 Express contracts in `include/libtmux/` through value semantics, RAII ownership
-(`ScopedTmuxServer`, `EnvironmentGuard`), C++20/C++23 concepts, `[[nodiscard]]`,
-`noexcept`, and `explicit` while matching observable `libtmux/central` tmux
-semantics. Keep C++23 (`std::expected`) and C++20 (`tl::expected`) builds
-isolated in their inline ABI namespaces, and prove compile-time rejections in
+(`ScopedTmuxServer`, `EnvironmentGuard`), C++20/C++23 concepts,
+`[[nodiscard]]`, `noexcept`, and `explicit` while matching the observable
+tmux semantics the ports document at [libtmux.org](https://libtmux.org).
+Keep C++23 (`std::expected`) and C++20 (`tl::expected`) builds isolated in
+their inline ABI namespaces, and prove compile-time rejections in
 `tests/compile/`.
 
 Report fallible tmux operations as values via `expected<T, CommandFailure>`
