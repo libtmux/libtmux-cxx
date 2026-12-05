@@ -10,7 +10,8 @@ callers should update their code in the changelog.
 
 How this project writes prose — README, changelog, release notes, commit
 messages, API documentation, and source comments — is set out separately in
-[`WRITING.md`](WRITING.md). Read that before changing any of it.
+[`WRITING.md`](WRITING.md). Read that before changing any of it. For layer
+ownership, boundaries, and review rules, read [`REVIEW.md`](../REVIEW.md).
 
 ## Building
 
@@ -326,6 +327,45 @@ new test with a deliberate break that proves it bites; that is what
 [the mutation catalogue](../scripts/mutate/README.md) does for the
 suite as a whole.
 
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified non-test C++ files and remove newly
+added production C++ files while keeping `tests/` and `libtmux::testing`
+intact:
+
+```console
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '^(include|src|apps|tools)/.*\.(c|h)pp$' | \
+    grep -Ev '^(include/libtmux|src)/testing/' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { { cmake --preset cxx-dev && \
+        cmake --build --preset cxx-dev && \
+        ctest --preset cxx-dev --no-tests=error \
+          -R "$BITE_TEST"; } 2>&1 | \
+      tee bite.log; \
+      grep -E '\*\*\*(Failed|Exception)' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
+```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test's `ctest` name. `BITE_BASE` defaults to `origin/master`; set it to the
+pre-fix commit when the defect was introduced earlier in the same pull request.
+The command succeeds only when the runner reports that test as failed, and it
+prints the failure line. A missing runner, a build error or an import error
+prints no such line, so it is not a bite. Check that the printed failure is the
+assertion that describes the defect.
+
 **Errors are returned, never thrown.** The library reports failure as
 `expected<T, CommandFailure>`, and that is not a style preference: it is the
 whole error model. A `throw` in the library is a design change, not an
@@ -345,7 +385,7 @@ its own pull request. Commit format is in [`WRITING.md`](WRITING.md).
 
 ## Review
 
-A reviewer is asking four questions, in this order:
+Check [`REVIEW.md`](../REVIEW.md) alongside four questions, in this order:
 
 1. **Would the test fail without the fix?** If the change is a bug fix and the
    test passes on the unfixed tree, the test is not testing it.
