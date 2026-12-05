@@ -24,7 +24,7 @@ in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
 - A passing gate is evidence only once it has been shown able to fail. Pair a
   new test with a deliberate break that proves it bites.
 
-## Additional guidance
+## Which policy applies
 
 This file routes; it does not restate. Read the policy that governs the change
 being made:
@@ -38,6 +38,7 @@ being made:
   the locked formatting, lint, type and test commands in that README.
 - Contribution workflow, building, testing, and pull requests:
   [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+- Design, planning, and pull request review decisions: [REVIEW.md](REVIEW.md)
 
 Each is the single home for its subject. Where a rule looks stated twice, the
 file named above governs.
