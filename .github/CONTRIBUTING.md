@@ -334,26 +334,37 @@ added production C++ files while keeping `tests/` and `libtmux::testing`
 intact:
 
 ```console
-$ mapfile -t mod_cxx < <( \
-    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
-      | rg '^(include|src|apps|tools)/.*\.(c|h)pp$' \
-      | rg -v '^(include/libtmux|src)/testing/' \
-  ) && \
-  mapfile -t add_cxx < <( \
-    git diff --name-only -M --diff-filter=A origin/master..HEAD \
-      | rg '^(include|src|apps|tools)/.*\.(c|h)pp$' \
-      | rg -v '^(include/libtmux|src)/testing/' \
-  ) && \
-  test $(( ${#mod_cxx[@]} + ${#add_cxx[@]} )) -gt 0 && \
-  { [ "${#mod_cxx[@]}" -eq 0 ] || \
-    git restore --source=origin/master --worktree -- "${mod_cxx[@]}"; } && \
-  { [ "${#add_cxx[@]}" -eq 0 ] || rm -f -- "${add_cxx[@]}"; } && \
-  ! (cmake --build --preset cxx-dev && \
-    ctest --preset cxx-dev --no-tests=error) && \
-  git restore --source=HEAD --worktree -- "${mod_cxx[@]}" "${add_cxx[@]}" && \
-  cmake --build --preset cxx-dev && \
-  ctest --preset cxx-dev --no-tests=error
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '^(include|src|apps|tools)/.*\.(c|h)pp$' | \
+    grep -Ev '^(include/libtmux|src)/testing/' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { { cmake --preset cxx-dev && \
+        cmake --build --preset cxx-dev && \
+        ctest --preset cxx-dev --no-tests=error \
+          -R "$BITE_TEST"; } 2>&1 | \
+      tee bite.log; \
+      grep -E '\*\*\*(Failed|Exception)' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
 ```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test's `ctest` name. `BITE_BASE` defaults to `origin/master`; set it to the
+pre-fix commit when the defect was introduced earlier in the same pull request.
+The command succeeds only when the runner reports that test as failed, and it
+prints the failure line. A missing runner, a build error or an import error
+prints no such line, so it is not a bite. Check that the printed failure is the
+assertion that describes the defect.
 
 **Errors are returned, never thrown.** The library reports failure as
 `expected<T, CommandFailure>`, and that is not a style preference: it is the
