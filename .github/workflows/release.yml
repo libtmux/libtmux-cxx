@@ -127,10 +127,13 @@ jobs:
         include:
           - runner: ubuntu-latest
             name: linux-x86_64
+            cmake_args: ''
           - runner: macos-latest
             name: macos-arm64
-          - runner: macos-15-intel
+            cmake_args: ''
+          - runner: macos-latest
             name: macos-x86_64
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES=x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -157,10 +160,18 @@ jobs:
 
       - name: Configure the server
         if: runner.os != 'Linux'
-        run: cmake -S . -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_FETCH_DEPS=ON -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF
+        env:
+          CMAKE_ARGS: ${{ matrix.cmake_args }}
+        run: |
+          # shellcheck disable=SC2086
+          cmake -S . -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release $CMAKE_ARGS -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_FETCH_DEPS=ON -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF
 
       - name: Build the server
         run: cmake --build build/rel
+
+      - name: Verify cross-compiled macOS architecture
+        if: matrix.name == 'macos-x86_64'
+        run: file build/rel/apps/mcp/libtmux-mcp-server | grep -q x86_64
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -211,7 +222,7 @@ jobs:
         run: cmake -S . -B build/rel -G "Visual Studio 17 2022" -A x64 -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_FETCH_DEPS=ON -DLIBTMUX_BUILD_TESTS=ON -DLIBTMUX_BUILD_EXAMPLES=ON -DLIBTMUX_BUILD_TESTING_LIBRARY=OFF -DLIBTMUX_BUILD_FUZZERS=OFF -DLIBTMUX_WARNINGS_AS_ERRORS=ON -DLIBTMUX_CXX_STANDARD=23 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 
       - name: Build the tagged Windows release
-        run: cmake --build build/rel --config Release
+        run: cmake --build build/rel --config Release -- /m
 
       - name: Install the tagged package
         env:
@@ -235,16 +246,38 @@ jobs:
           PORT_SHA512: ${{ needs.source.outputs.port_sha512 }}
         run: uv run scripts/vcpkg/vcpkg_registry.py release --version $env:VERSION --sha512 $env:PORT_SHA512 --enable-windows
 
+      - name: Cache bootstrapped vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\vcpkg
+          key: vcpkg-94a541197763a4f449a1b91478df48c0584a6256-${{ runner.os }}
+
       - name: Clone vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git clone --filter=blob:none https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP\vcpkg"
 
       - name: Check out the pinned vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git -C "$env:RUNNER_TEMP\vcpkg" checkout --detach 94a541197763a4f449a1b91478df48c0584a6256
 
       - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: '& "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics'
 
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\vcpkg-bincache
+          key: vcpkg-bin-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
+          restore-keys: vcpkg-bin-${{ runner.os }}-
+
+      - name: Ensure vcpkg binary cache directory exists
+        run: New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-bincache" | Out-Null
+
       - name: Hold the transitioned port to the Windows triplets
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}\vcpkg-bincache,readwrite
         run: uv run scripts/vcpkg/windows_port_gate.py --vcpkg "$env:RUNNER_TEMP\vcpkg"
 
       - name: Seal the validated port transition
@@ -451,14 +484,34 @@ jobs:
       - name: Give the commit author an address
         run: git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
+      - name: Cache bootstrapped vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vcpkg
+          key: vcpkg-94a541197763a4f449a1b91478df48c0584a6256-${{ runner.os }}
+
       - name: Clone vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git clone --filter=blob:none https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
 
       - name: Check out the pinned vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git -C "$RUNNER_TEMP/vcpkg" checkout --detach 94a541197763a4f449a1b91478df48c0584a6256
 
       - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: '"$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics'
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vcpkg-bincache
+          key: vcpkg-bin-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
+          restore-keys: vcpkg-bin-${{ runner.os }}-
+
+      - name: Ensure vcpkg binary cache directory exists
+        run: mkdir -p "$RUNNER_TEMP/vcpkg-bincache"
 
       - name: Commit the versions database
         if: steps.port.outputs.already != 'true'
@@ -470,6 +523,8 @@ jobs:
         run: uv run scripts/vcpkg/vcpkg_registry.py check
 
       - name: A consumer resolves the prepared registry
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite
         run: uv run scripts/vcpkg/vcpkg_registry.py probe --vcpkg "$RUNNER_TEMP/vcpkg" --triplet x64-linux --feature mcp
 
       - name: The tag still names the release commit
@@ -491,6 +546,8 @@ jobs:
         run: uv run scripts/release/release_steps.py head-is --commit "$BASELINE"
 
       - name: Resolve the public baseline
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite
         run: uv run scripts/vcpkg/vcpkg_registry.py probe --vcpkg "$RUNNER_TEMP/vcpkg" --triplet x64-linux --feature mcp --repository "https://github.com/$GITHUB_REPOSITORY"
 
   registry-windows:
@@ -510,14 +567,36 @@ jobs:
         with:
           version: "0.12.0"
 
+      - name: Cache bootstrapped vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\vcpkg
+          key: vcpkg-94a541197763a4f449a1b91478df48c0584a6256-${{ runner.os }}
+
       - name: Clone vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git clone --filter=blob:none https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP\vcpkg"
 
       - name: Check out the pinned vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git -C "$env:RUNNER_TEMP\vcpkg" checkout --detach 94a541197763a4f449a1b91478df48c0584a6256
 
       - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: '& "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics'
 
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\vcpkg-bincache
+          key: vcpkg-bin-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
+          restore-keys: vcpkg-bin-${{ runner.os }}-
+
+      - name: Ensure vcpkg binary cache directory exists
+        run: New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-bincache" | Out-Null
+
       - name: Resolve and consume the published Windows baseline
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}\vcpkg-bincache,readwrite
         run: uv run scripts/vcpkg/vcpkg_registry.py probe --vcpkg "$env:RUNNER_TEMP\vcpkg" --triplet x64-windows --feature mcp --repository "https://github.com/$env:GITHUB_REPOSITORY"

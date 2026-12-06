@@ -347,6 +347,9 @@ def run(
     preset: str,
     runner: t.Callable[[list[str]], subprocess.CompletedProcess[bytes]] | None = None,
     build_root: pathlib.Path | None = None,
+    *,
+    jobs: int = 1,
+    baseline_cache: dict[tuple[str, str], str] | None = None,
 ) -> Outcome:
     """Apply one mutation, build, run its target, and put the file back.
 
@@ -403,43 +406,22 @@ def run(
     test_regex = mutation.test_regex or mutation.target.replace(
         "libtmux_", "libtmux."
     ).replace("_test", "")
-    selected = execute(
-        [
-            "ctest",
-            "--preset",
-            preset,
-            "--show-only=json-v1",
-            "--tests-regex",
-            test_regex,
-        ]
-    )
-    if selected.returncode != 0:
-        return Outcome(mutation, "not a result", "the test selector could not be read")
-    try:
-        selection = json.loads(selected.stdout.decode("utf-8-sig"))
-    except (AttributeError, UnicodeDecodeError, json.JSONDecodeError):
-        return Outcome(
-            mutation, "not a result", "CTest returned an unreadable test list"
-        )
-    if not isinstance(selection, dict) or not selection.get("tests"):
-        return Outcome(mutation, "not a result", "the test selector matched no tests")
     test_command = [
         "ctest",
         "--preset",
         preset,
         "--no-tests=error",
         "--output-on-failure",
+        "--stop-on-failure",
+        *(["--parallel", str(jobs)] if jobs > 1 else []),
         "--tests-regex",
         test_regex,
     ]
-    baseline = execute(test_command)
-    if baseline.returncode != 0:
-        detail = "the selected tests already fail"
-        output = _output_tail(baseline)
-        if output:
-            detail += f":\n{output}"
-        return Outcome(mutation, "not a result", detail)
-    if _all_selected_tests_skipped(baseline.stdout, len(selection["tests"])):
+    cache_key = (mutation.target, test_regex)
+    cached_baseline = (
+        baseline_cache.get(cache_key) if baseline_cache is not None else None
+    )
+    if cached_baseline == "skipped":
         return Outcome(
             mutation,
             "skipped here",
@@ -447,6 +429,50 @@ def run(
             "could reach it -- likely a version floor this preset's tmux "
             "does not meet",
         )
+    if cached_baseline is None:
+        selected = execute(
+            [
+                "ctest",
+                "--preset",
+                preset,
+                "--show-only=json-v1",
+                "--tests-regex",
+                test_regex,
+            ]
+        )
+        if selected.returncode != 0:
+            return Outcome(
+                mutation, "not a result", "the test selector could not be read"
+            )
+        try:
+            selection = json.loads(selected.stdout.decode("utf-8-sig"))
+        except (AttributeError, UnicodeDecodeError, json.JSONDecodeError):
+            return Outcome(
+                mutation, "not a result", "CTest returned an unreadable test list"
+            )
+        if not isinstance(selection, dict) or not selection.get("tests"):
+            return Outcome(
+                mutation, "not a result", "the test selector matched no tests"
+            )
+        baseline = execute(test_command)
+        if baseline.returncode != 0:
+            detail = "the selected tests already fail"
+            output = _output_tail(baseline)
+            if output:
+                detail += f":\n{output}"
+            return Outcome(mutation, "not a result", detail)
+        if _all_selected_tests_skipped(baseline.stdout, len(selection["tests"])):
+            if baseline_cache is not None:
+                baseline_cache[cache_key] = "skipped"
+            return Outcome(
+                mutation,
+                "skipped here",
+                "the guarding test called GTEST_SKIP() before this environment "
+                "could reach it -- likely a version floor this preset's tmux "
+                "does not meet",
+            )
+        if baseline_cache is not None:
+            baseline_cache[cache_key] = "ok"
     with _mutated(source, mutation.find, mutation.replace) as applied:
         if not applied:
             return Outcome(

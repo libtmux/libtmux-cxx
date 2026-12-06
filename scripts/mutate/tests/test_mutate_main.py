@@ -213,3 +213,33 @@ class MutationMainTest(unittest.TestCase):
             self.assertEqual(mutation.target, "mcp_protocol_test")
             self.assertEqual(mutation.executable, "libtmux-mcp-server")
             self.assertEqual(mutation.test_regex, r"^consumer[.]mcp[.]protocol$")
+
+    def test_no_final_rebuild_skips_trailing_build(self) -> None:
+        """CI mode skips the discarded trailing full-tree rebuild."""
+        mutation = mutation_main.CATALOGUE[0]
+        with (
+            mock.patch.object(
+                mutation_main,
+                "run",
+                return_value=Outcome(mutation, "killed"),
+            ),
+            mock.patch.object(mutation_main.subprocess, "run") as rebuild,
+        ):
+            status = mutation_main.main(
+                ["--id", mutation.mutation_id, "--no-final-rebuild"]
+            )
+
+        self.assertEqual(status, 0)
+        rebuild.assert_not_called()
+
+    def test_shards_partition_catalogue_cleanly(self) -> None:
+        """Sharding 1..N covers every matching mutation without duplicates."""
+        wanted = [m for m in mutation_main.CATALOGUE if m.applies_to("cxx-dev")]
+        shard1 = mutation_main.select_shard(wanted, "1/2")
+        shard2 = mutation_main.select_shard(wanted, "2/2")
+        self.assertEqual(len(shard1) + len(shard2), len(wanted))
+        self.assertEqual(
+            {m.mutation_id for m in shard1} | {m.mutation_id for m in shard2},
+            {m.mutation_id for m in wanted},
+        )
+        self.assertEqual(mutation_main.main(["--shard", "3/2"]), 2)

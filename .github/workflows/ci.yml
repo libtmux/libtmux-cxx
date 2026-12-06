@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  merge_group:
   workflow_dispatch:
     inputs:
       scope:
@@ -52,7 +53,7 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
-      code: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule') && 'true' || steps.filter.outputs.code }}
+      code: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || github.event_name == 'merge_group') && 'true' || steps.filter.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
@@ -82,11 +83,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        standard: ['20', '23']
         toolchain:
           - cxx: g++
             flags: ''
@@ -96,7 +96,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: execution-cxx${{ matrix.standard }}-${{ matrix.toolchain.cxx }}
+          key: execution-${{ matrix.toolchain.cxx }}
+          restore-keys: execution-${{ matrix.toolchain.cxx }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
       - name: Install the adapter test toolchains
@@ -104,28 +105,84 @@ jobs:
         with:
           update: "true"
           args: install --yes g++ clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
-      - name: Configure the optional adapter
-        run: |
-          cmake -S . -B build/execution -G Ninja \
-            -DCMAKE_CXX_COMPILER=${{ matrix.toolchain.cxx }} \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_FLAGS="${{ matrix.toolchain.flags }}" \
-            -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} \
-            -DLIBTMUX_FETCH_DEPS=ON \
-            -DLIBTMUX_WARNINGS_AS_ERRORS=ON \
-            -DLIBTMUX_BUILD_TESTS=ON \
-            -DLIBTMUX_BUILD_EXECUTION_TESTS=ON \
-            -DLIBTMUX_BUILD_EXAMPLES=ON \
-            -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON
-      - name: Build the adapter tests and example
+      - name: Configure the optional adapter (C++20)
+        env:
+          CXX_COMPILER: ${{ matrix.toolchain.cxx }}
+          CXX_FLAGS: ${{ matrix.toolchain.flags }}
         run: >-
-          cmake --build build/execution
+          cmake -S . -B build/execution-20 -G Ninja
+          -DCMAKE_CXX_COMPILER="$CXX_COMPILER"
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_FLAGS="$CXX_FLAGS"
+          -DLIBTMUX_CXX_STANDARD=20
+          -DLIBTMUX_FETCH_DEPS=ON
+          -DLIBTMUX_WARNINGS_AS_ERRORS=ON
+          -DLIBTMUX_BUILD_TESTS=ON
+          -DLIBTMUX_BUILD_EXECUTION_TESTS=ON
+          -DLIBTMUX_BUILD_EXAMPLES=ON
+          -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON
+      - name: Build the adapter tests and example (C++20)
+        run: >-
+          cmake --build build/execution-20
           --target libtmux_execution_test libtmux_example_09_command_senders
           --parallel
-      - name: Test command composition and cancellation
-        run: ctest --test-dir build/execution -R '^libtmux\.execution$' --parallel --output-on-failure --no-tests=error
-      - name: Run the documented example
-        run: ctest --test-dir build/execution -R '^example\.09-command-senders$' --parallel --output-on-failure --no-tests=error
+      - name: Test command composition and cancellation (C++20)
+        run: ctest --test-dir build/execution-20 -R '^libtmux\.execution$' --parallel --output-on-failure --no-tests=error
+      - name: Run the documented example (C++20)
+        run: ctest --test-dir build/execution-20 -R '^example\.09-command-senders$' --parallel --output-on-failure --no-tests=error
+      - name: Configure the optional adapter (C++23)
+        env:
+          CXX_COMPILER: ${{ matrix.toolchain.cxx }}
+          CXX_FLAGS: ${{ matrix.toolchain.flags }}
+        run: >-
+          cmake -S . -B build/execution-23 -G Ninja
+          -DCMAKE_CXX_COMPILER="$CXX_COMPILER"
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_FLAGS="$CXX_FLAGS"
+          -DLIBTMUX_CXX_STANDARD=23
+          -DLIBTMUX_FETCH_DEPS=ON
+          -DLIBTMUX_WARNINGS_AS_ERRORS=ON
+          -DLIBTMUX_BUILD_TESTS=ON
+          -DLIBTMUX_BUILD_EXECUTION_TESTS=ON
+          -DLIBTMUX_BUILD_EXAMPLES=ON
+          -DLIBTMUX_EXAMPLES_BUILD_EXECUTION=ON
+      - name: Build the adapter tests and example (C++23)
+        run: >-
+          cmake --build build/execution-23
+          --target libtmux_execution_test libtmux_example_09_command_senders
+          --parallel
+      - name: Test command composition and cancellation (C++23)
+        run: ctest --test-dir build/execution-23 -R '^libtmux\.execution$' --parallel --output-on-failure --no-tests=error
+      - name: Run the documented example (C++23)
+        run: ctest --test-dir build/execution-23 -R '^example\.09-command-senders$' --parallel --output-on-failure --no-tests=error
+
+  build-cxx-dev:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: cxx-dev-clang-18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          append-timestamp: false
+          restore-keys: |
+            cxx-dev-clang-18-
+            mutation-
+          max-size: 400M
+          save: true
+      - name: Install the pinned toolchain and tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+      - name: Select clang 18
+        uses: ./.github/actions/select-clang
+      - name: Configure cxx-dev
+        run: cmake -DCMAKE_CXX_COMPILER_LAUNCHER=ccache --preset cxx-dev
+      - name: Build cxx-dev
+        run: cmake --build --preset cxx-dev
   plan:
     # The tmux axis of the matrix, from scripts/ci_plan/tmux_matrix.json and the
     # event. A push or pull request gets the oldest and newest released tmux;
@@ -171,7 +228,7 @@ jobs:
     # tests the ends of that range; the plan job says which versions a release
     # or a dispatch adds.
     name: compatibility (${{ matrix.slug }}, ${{ matrix.compiler }})
-    needs: [changes, plan]
+    needs: [changes, plan, build-cxx-dev]
     if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
@@ -190,10 +247,13 @@ jobs:
       # ubuntu-24.04.
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-dev-${{ matrix.compiler }}
-          restore-keys: ccache-mutation-
+          key: cxx-dev-${{ matrix.compiler }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          append-timestamp: false
+          restore-keys: |
+            cxx-dev-${{ matrix.compiler }}-
+            mutation-
           max-size: 400M
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          save: false
 
       - name: Install clang ${{ matrix.version }}
         if: matrix.family == 'clang'
@@ -289,7 +349,7 @@ jobs:
     # from every later release and keep a client's stdout open after it exits,
     # so their cells also hold the refusal to a time bound. They are part of
     # the whole table, so only a release and a full-scope dispatch run them.
-    needs: [changes, plan]
+    needs: [changes, plan, build-cxx-dev]
     if: needs.changes.outputs.code == 'true' && needs.plan.outputs.rejection_planned == 'true'
 
     runs-on: ubuntu-24.04
@@ -302,8 +362,11 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-dev-clang-18
-          restore-keys: ccache-mutation-
+          key: cxx-dev-clang-18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          append-timestamp: false
+          restore-keys: |
+            cxx-dev-clang-18-
+            mutation-
           max-size: 400M
           save: false
 
@@ -358,8 +421,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        standard: [20, 23]
-    # The preset intentionally targets Visual Studio 2022.
+        include:
+          - standard: 23
+            config: Debug
+          - standard: 20
+            config: Release
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
@@ -367,6 +433,19 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize MSVC command prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
+
+      - name: Cache sccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\sccache
+          key: sccache-win-cxx${{ matrix.standard }}-${{ matrix.config }}-${{ github.sha }}
+          restore-keys: sccache-win-cxx${{ matrix.standard }}-${{ matrix.config }}-
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -379,34 +458,71 @@ jobs:
       # Nothing here starts psmux: this lane builds and installs, and runs the
       # steps that need no tmux. The psmux tests are run by hand.
       - name: Configure the native Windows targets
-        run: cmake --preset windows-psmux "-DLIBTMUX_CXX_STANDARD=${{ matrix.standard }}"
+        env:
+          STD: ${{ matrix.standard }}
+          CFG: ${{ matrix.config }}
+          SCCACHE_DIR: ${{ runner.temp }}\sccache
+        run: >-
+          cmake -S . -B build/windows-psmux -G Ninja
+          "-DCMAKE_BUILD_TYPE=$env:CFG"
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
+          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          "-DLIBTMUX_CXX_STANDARD=$env:STD"
+          -DLIBTMUX_BUILD_TESTS=ON
+          -DLIBTMUX_BUILD_EXAMPLES=ON
+          -DLIBTMUX_BUILD_TESTING_LIBRARY=OFF
+          -DLIBTMUX_BUILD_FUZZERS=OFF
+          -DLIBTMUX_BUILD_MCP_SERVER=ON
+          -DLIBTMUX_FETCH_DEPS=ON
+          -DLIBTMUX_WARNINGS_AS_ERRORS=ON
 
       - name: Build the native Windows targets
-        run: cmake --build --preset windows-psmux
-
-      - name: Build the native Windows targets in Release
-        run: cmake --build build/windows-psmux --config Release
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache
+        run: cmake --build build/windows-psmux
 
       - name: Install the MSVC package
         env:
           PREFIX: ${{ github.workspace }}\build\windows-prefix
-        run: cmake --install build/windows-psmux --config Debug --prefix $env:PREFIX
+        run: cmake --install build/windows-psmux --prefix $env:PREFIX
 
       - name: Configure a consumer of the MSVC package
         env:
           PREFIX: ${{ github.workspace }}\build\windows-prefix
-        run: cmake -S examples/consume -B build/windows-consume -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:PREFIX"
+          CFG: ${{ matrix.config }}
+          SCCACHE_DIR: ${{ runner.temp }}\sccache
+        run: >-
+          cmake -S examples/consume -B build/windows-consume -G Ninja
+          "-DCMAKE_BUILD_TYPE=$env:CFG"
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
+          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          "-DCMAKE_PREFIX_PATH=$env:PREFIX"
 
       - name: Build the consumer of the MSVC package
-        run: cmake --build build/windows-consume --config Debug
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache
+        run: cmake --build build/windows-consume
+
+      - name: Print sccache statistics
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache
+        run: sccache --show-stats
 
       - name: Run the consumer of the MSVC package
-        run: .\build\windows-consume\Debug\consume.exe
+        run: .\build\windows-consume\consume.exe
 
       - name: Reject the POSIX-only testing component
         env:
           PREFIX: ${{ github.workspace }}\build\windows-prefix
-        run: uv run scripts/installed_probe/installed_probe.py testing-component -- -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:PREFIX"
+        run: uv run scripts/installed_probe/installed_probe.py testing-component -- -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$env:PREFIX"
 
       # Windows advertises the same registry as POSIX and lets psmux refuse what
       # it cannot do, rather than hiding those tools; see
@@ -430,7 +546,9 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: cxx-gcc
-          restore-keys: ccache-toolchains-
+          restore-keys: |
+            cxx-gcc
+            toolchains
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -469,7 +587,7 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: benchmarks-clang-18
-          restore-keys: ccache-benchmarks-
+          restore-keys: benchmarks
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -514,7 +632,9 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: cxx20-clang-18
-          restore-keys: ccache-standards-
+          restore-keys: |
+            cxx20-clang-18
+            standards
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -552,7 +672,7 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: fuzz-clang-18
-          restore-keys: ccache-fuzz-
+          restore-keys: fuzz
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -584,7 +704,7 @@ jobs:
     # separator this library asks it to print between format values is
     # multi-byte. A lane that is not UTF-8 is the only thing that checks the
     # library does not depend on its caller's locale.
-    needs: changes
+    needs: [changes, build-cxx-dev]
     if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
@@ -594,10 +714,14 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-dev-clang-18
-          restore-keys: ccache-mutation-
+          key: cxx-dev-clang-18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          append-timestamp: false
+          restore-keys: |
+            cxx-dev-clang-18-
+            locale-
+            mutation-
           max-size: 400M
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          save: false
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -645,7 +769,9 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: ${{ matrix.sanitizer }}
-          restore-keys: ccache-sanitizers-${{ matrix.sanitizer }}-
+          restore-keys: |
+            ${{ matrix.sanitizer }}
+            sanitizers-${{ matrix.sanitizer }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -676,20 +802,27 @@ jobs:
     # tmux does something quiet, and a survivor names what went unnoticed.
     # A mutation that no longer applies, or no longer builds, fails the job
     # too: run by hand that case prints nothing and reads like a pass.
-    needs: changes
+    needs: [changes, build-cxx-dev]
     if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-dev-clang-18
-          restore-keys: ccache-mutation-
+          key: cxx-dev-clang-18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          append-timestamp: false
+          restore-keys: |
+            cxx-dev-clang-18-
+            mutation-
           max-size: 400M
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          save: false
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -709,7 +842,9 @@ jobs:
         run: cmake -DCMAKE_CXX_COMPILER_LAUNCHER=ccache --preset cxx-dev
 
       - name: Break each guard and check something notices
-        run: uv run --project scripts --locked python scripts/mutate/mutate.py --preset cxx-dev
+        env:
+          MUTATION_SHARD: ${{ matrix.shard }}
+        run: uv run --project scripts --locked python scripts/mutate/mutate.py --preset cxx-dev --no-final-rebuild --shard "$MUTATION_SHARD"
 
   coverage:
     # Not here to police a percentage. Coverage tooling is used by nobody on
@@ -729,7 +864,9 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: cxx-coverage
-          restore-keys: ccache-coverage-
+          restore-keys: |
+            cxx-coverage
+            coverage
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -919,7 +1056,7 @@ jobs:
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: package-cxx${{ matrix.standard }}
-          restore-keys: ccache-package-cxx${{ matrix.standard }}-
+          restore-keys: package-cxx${{ matrix.standard }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -1086,14 +1223,34 @@ jobs:
       - name: The versions database describes the ports
         run: uv run scripts/vcpkg/vcpkg_registry.py check
 
+      - name: Cache bootstrapped vcpkg
+        id: vcpkg-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vcpkg
+          key: vcpkg-94a541197763a4f449a1b91478df48c0584a6256-${{ runner.os }}
+
       - name: Clone vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git clone --filter=blob:none https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
 
       - name: Check out the pinned vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: git -C "$RUNNER_TEMP/vcpkg" checkout --detach 94a541197763a4f449a1b91478df48c0584a6256
 
       - name: Bootstrap vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         run: '"$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics'
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vcpkg-bincache
+          key: vcpkg-bin-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
+          restore-keys: vcpkg-bin-${{ runner.os }}-
+
+      - name: Ensure vcpkg binary cache directory exists
+        run: mkdir -p "$RUNNER_TEMP/vcpkg-bincache"
 
       - name: Install Ninja
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -1106,6 +1263,8 @@ jobs:
       # place the shipped MCP server is run from an installed tree rather than
       # a build tree.
       - name: A consumer resolves the port and builds on it
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite
         run: |
           uv run scripts/vcpkg/vcpkg_registry.py probe \
             --vcpkg "$RUNNER_TEMP/vcpkg" \
@@ -1125,6 +1284,7 @@ jobs:
     needs:
       - changes
       - plan
+      - build-cxx-dev
       - compatibility
       - rejection
       - execution
