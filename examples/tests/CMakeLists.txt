@@ -52,4 +52,4 @@ target_compile_definitions(
 
 add_test(NAME examples.suite COMMAND libtmux_example_test)
 set_tests_properties(
-  examples.suite PROPERTIES LABELS "example;consumer;real-tmux" TIMEOUT 300)
+  examples.suite PROPERTIES LABELS "example;consumer;real-tmux" TIMEOUT 300 COST 100)

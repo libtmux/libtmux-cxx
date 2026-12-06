@@ -32,6 +32,8 @@ accepted, and nothing here needs to link or run.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import os
 import pathlib
 import re
 import subprocess
@@ -124,6 +126,12 @@ def main() -> int:
     parser.add_argument("--include", type=pathlib.Path, default=pathlib.Path("include"))
     parser.add_argument("--std", default="c++23")
     parser.add_argument("--compiler", default="g++")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=max(1, min(os.cpu_count() or 1, 8)),
+        help="Maximum parallel compiler invocations",
+    )
     arguments = parser.parse_args()
 
     available = regions(arguments.example)
@@ -137,15 +145,27 @@ def main() -> int:
         if header not in HARNESS_HEADERS
     ]
 
-    failures = 0
-    for name, body in available.items():
-        given, without = declarations(body)
+    prepared = [
+        (name, program(includes, *declarations(body)))
+        for name, body in available.items()
+    ]
+
+    def check_one(item: tuple[str, str]) -> tuple[str, bool, str]:
+        name, source = item
         ok, message = compile_alone(
-            program(includes, given, without),
+            source,
             arguments.include,
             arguments.std,
             arguments.compiler,
         )
+        return name, ok, message
+
+    max_workers = max(1, min(arguments.jobs, len(prepared)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        results = list(pool.map(check_one, prepared))
+
+    failures = 0
+    for name, ok, message in results:
         if ok:
             continue
         failures += 1

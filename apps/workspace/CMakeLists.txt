@@ -40,7 +40,7 @@ if(LIBTMUX_BUILD_TESTS AND NOT WIN32)
   add_test(NAME consumer.workspace.cli.rejected COMMAND workspace_cli_test
     "--gtest_filter=WorkspaceCliRejected.*")
   set_tests_properties(consumer.workspace.cli PROPERTIES LABELS "consumer;contract" TIMEOUT 5)
-  set_tests_properties(consumer.workspace.cli.real-tmux PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 120)
+  set_tests_properties(consumer.workspace.cli.real-tmux PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 120 COST 100)
   set_tests_properties(consumer.workspace.cli.rejected PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 120)
 
   # What the in-process suite cannot reach: a real controlling terminal and the

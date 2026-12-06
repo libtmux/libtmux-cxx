@@ -35,7 +35,7 @@ if(LIBTMUX_BUILD_TESTS AND NOT WIN32)
     NAME consumer.mcp.real-tmux
     COMMAND mcp_tools_test "--gtest_filter=McpToolsTmux.*")
   set_tests_properties(
-    consumer.mcp.real-tmux PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 30)
+    consumer.mcp.real-tmux PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 30 COST 100)
   add_test(
     NAME consumer.mcp.rejected
     COMMAND mcp_tools_test "--gtest_filter=McpToolsRejected.*")
@@ -64,7 +64,7 @@ if(LIBTMUX_BUILD_TESTS AND LIBTMUX_BUILD_MCP_SERVER AND NOT WIN32)
     NAME consumer.mcp.protocol
     COMMAND mcp_protocol_test "--gtest_filter=McpProtocolCli.*")
   set_tests_properties(
-    consumer.mcp.protocol PROPERTIES LABELS "consumer;contract" TIMEOUT 120)
+    consumer.mcp.protocol PROPERTIES LABELS "consumer;contract" TIMEOUT 120 COST 50)
   add_test(
     NAME consumer.mcp.protocol.rejected
     COMMAND mcp_protocol_test "--gtest_filter=McpProtocolRejected.*")
