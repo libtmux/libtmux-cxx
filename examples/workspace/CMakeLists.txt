@@ -34,7 +34,7 @@ if(LIBTMUX_BUILD_TESTS AND NOT WIN32)
 
   add_test(NAME consumer.workspace COMMAND workspace_builder_test)
   set_tests_properties(
-    consumer.workspace PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 60)
+    consumer.workspace PROPERTIES LABELS "consumer;real-tmux" TIMEOUT 60 COST 50)
 
   # Catching a yaml-cpp parse error means catching a std::runtime_error, and the
   # distribution's libc++abi is not instrumented: it frees the exception message

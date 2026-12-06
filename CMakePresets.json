@@ -160,6 +160,9 @@
     {
       "name": "cxx-dev",
       "configurePreset": "cxx-dev",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -167,6 +170,9 @@
     {
       "name": "cxx-sanitize",
       "configurePreset": "cxx-sanitize",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -174,6 +180,9 @@
     {
       "name": "cxx-sanitize-cxx20",
       "configurePreset": "cxx-sanitize-cxx20",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -181,6 +190,9 @@
     {
       "name": "cxx-tsan",
       "configurePreset": "cxx-tsan",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -188,6 +200,9 @@
     {
       "name": "cxx-gcc",
       "configurePreset": "cxx-gcc",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -195,6 +210,9 @@
     {
       "name": "cxx20",
       "configurePreset": "cxx20",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -202,6 +220,9 @@
     {
       "name": "cxx-coverage",
       "configurePreset": "cxx-coverage",
+      "execution": {
+        "jobs": 4
+      },
       "output": {
         "outputOnFailure": true
       },

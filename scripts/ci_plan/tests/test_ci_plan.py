@@ -215,6 +215,25 @@ def check_aggregate_refuses_anything_else() -> None:
     assert plan.verify_needs(unplanned, rejection_planned=False)
 
 
+def check_aggregate_docs_only_skips_code_jobs() -> None:
+    """Check that docs-only runs require changes and lint, and skip code jobs."""
+    docs_only = {
+        "changes": {"result": "success"},
+        "lint": {"result": "success"},
+        "plan": {"result": "skipped"},
+        "compatibility": {"result": "skipped"},
+    }
+    assert (
+        plan.verify_needs(docs_only, rejection_planned=False, code_changed=False) == []
+    )
+    unexpected_run = {**docs_only, "compatibility": {"result": "success"}}
+    assert plan.verify_needs(
+        unexpected_run, rejection_planned=False, code_changed=False
+    )
+    skipped_lint = {**docs_only, "lint": {"result": "skipped"}}
+    assert plan.verify_needs(skipped_lint, rejection_planned=False, code_changed=False)
+
+
 def always(value: object):
     """Return a stand-in rule that ignores its arguments."""
     return lambda *_args, **_kwargs: value
@@ -243,6 +262,7 @@ MUTANTS = {
     check_too_many_legs_is_refused: ("MAX_LEGS", 10_000),
     check_aggregate_accepts_success: ("expected_result", always("success")),
     check_aggregate_refuses_anything_else: ("expected_result", always("skipped")),
+    check_aggregate_docs_only_skips_code_jobs: ("expected_result", always("success")),
     check_matrix_is_never_empty: ("chosen_refs", always([])),
     check_edges_are_first_and_last_release: (
         "chosen_refs",
@@ -501,3 +521,6 @@ class CommandLineTest(unittest.TestCase):
         bad = json.dumps({"lint": {"result": "failure"}})
         self.assertEqual(plan.main(["verify", "--needs", good]), 0)
         self.assertEqual(plan.main(["verify", "--needs", bad]), 1)
+        self.assertEqual(
+            plan.main(["verify", "--needs", good, "--code-changed", ""]), 1
+        )

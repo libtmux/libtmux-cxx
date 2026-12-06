@@ -23,3 +23,9 @@ runs:
       env:
         COMPILER_VERSION: ${{ inputs.version }}
       run: sudo update-alternatives --install /usr/bin/clang++ clang++ "/usr/bin/clang++-$COMPILER_VERSION" 100
+
+    - name: Select ld.lld ${{ inputs.version }}
+      shell: bash
+      env:
+        COMPILER_VERSION: ${{ inputs.version }}
+      run: '[ ! -x "/usr/bin/ld.lld-$COMPILER_VERSION" ] || sudo update-alternatives --install /usr/bin/ld.lld ld.lld "/usr/bin/ld.lld-$COMPILER_VERSION" 100'

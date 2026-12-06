@@ -309,24 +309,34 @@ def make_plan(
     )
 
 
-def expected_result(job: str, *, rejection_planned: bool) -> str:
+def expected_result(
+    job: str, *, rejection_planned: bool, code_changed: bool = True
+) -> str:
     """Return the result a job must report for the aggregate to pass.
 
-    Every job must have succeeded. The refusal cells are the one exception:
-    they are skipped when the plan put them out of scope.
+    Every job must have succeeded, with two exceptions: when no code changed,
+    only ``changes`` and ``lint`` run and code-gated jobs must be skipped;
+    when code changed, the refusal cells are skipped outside full scope.
     """
+    if not code_changed:
+        return "success" if job in ("changes", "lint") else "skipped"
     if job == "rejection" and not rejection_planned:
         return "skipped"
     return "success"
 
 
 def verify_needs(
-    needs: Mapping[str, Mapping[str, object]], *, rejection_planned: bool
+    needs: Mapping[str, Mapping[str, object]],
+    *,
+    rejection_planned: bool,
+    code_changed: bool = True,
 ) -> list[str]:
     """Return what is wrong with the results the aggregate job saw."""
     problems = []
     for name, info in sorted(needs.items()):
-        expected = expected_result(name, rejection_planned=rejection_planned)
+        expected = expected_result(
+            name, rejection_planned=rejection_planned, code_changed=code_changed
+        )
         result = info.get("result")
         if result != expected:
             problems.append(f"{name} reported {result}, expected {expected}")
@@ -368,8 +378,18 @@ def _run_matrix(args: argparse.Namespace) -> int:
 
 
 def _run_verify(args: argparse.Namespace) -> int:
+    if args.code_changed not in ("true", "false"):
+        print(
+            f"code-changed must be 'true' or 'false', got {args.code_changed!r}",
+            file=sys.stderr,
+        )
+        return 1
     needs = json.loads(args.needs)
-    problems = verify_needs(needs, rejection_planned=args.rejection_planned == "true")
+    problems = verify_needs(
+        needs,
+        rejection_planned=args.rejection_planned == "true",
+        code_changed=args.code_changed == "true",
+    )
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
@@ -393,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     verify = subparsers.add_parser("verify", help="check the aggregate job's needs")
     verify.add_argument("--needs", required=True, help="the JSON of `needs`")
     verify.add_argument("--rejection-planned", default="false")
+    verify.add_argument("--code-changed", default="true")
     verify.set_defaults(handler=_run_verify)
 
     args = parser.parse_args(argv)

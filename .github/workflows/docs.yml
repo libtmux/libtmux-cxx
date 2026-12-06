@@ -11,6 +11,17 @@ name: docs
 
 on:
   pull_request:
+    paths:
+      - 'docs/**'
+      - 'include/**'
+      - 'examples/**'
+      - 'apps/**'
+      - 'tools/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'VERSION'
+      - 'Doxyfile'
+      - '.github/workflows/docs.yml'
   push:
     branches: [master]
     tags: ['v*']
@@ -59,14 +70,35 @@ permissions:
 jobs:
   # Partial reruns can reuse artifacts. Re-run all jobs to publish latest.
   latest-attempt:
-    if: >-
-      ${{ (github.event_name == 'push' && github.ref_type == 'branch') ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       attempt: ${{ steps.check.outputs.attempt }}
+      docs: ${{ (github.event_name == 'push' && github.ref_type == 'branch') && steps.filter.outputs.docs || 'true' }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        with:
+          fetch-depth: 2
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        id: filter
+        with:
+          filters: |
+            docs:
+              - 'docs/**'
+              - 'include/**'
+              - 'examples/**'
+              - 'apps/**'
+              - 'tools/**'
+              - 'README.md'
+              - 'CHANGELOG.md'
+              - 'VERSION'
+              - 'Doxyfile'
+              - '.github/workflows/docs.yml'
       - id: check
+        if: >-
+          ${{ (github.event_name == 'push' && github.ref_type == 'branch') ||
+              (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,8 +113,15 @@ jobs:
   build:
     needs: latest-attempt
     if: >-
-      ${{ !cancelled() && (needs.latest-attempt.result == 'skipped' ||
-          needs.latest-attempt.outputs.attempt == github.run_attempt) }}
+      ${{ !cancelled() && needs.latest-attempt.outputs.docs == 'true' &&
+          ((github.event_name != 'push' || github.ref_type != 'branch') &&
+           !(github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') ||
+           needs.latest-attempt.outputs.attempt == github.run_attempt) }}
+    concurrency:
+      group: >-
+        ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) ||
+            format('docs-build-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     uses: libtmux/docs/.github/workflows/port-docs.yml@191af5e536204d15812287dd0889a730c9583f21
     with:
       port: cxx
@@ -99,7 +138,8 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.build.result == 'success' &&
           needs.build.outputs.should-publish == 'true' &&
-          (needs.latest-attempt.result == 'skipped' ||
+          (!(github.event_name == 'push' && github.ref_type == 'branch') &&
+           !(github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') ||
            needs.latest-attempt.outputs.attempt == github.run_attempt) }}
     concurrency:
       group: docs-deploy-${{ github.repository }}

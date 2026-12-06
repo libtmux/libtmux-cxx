@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import pathlib
+import tempfile
 import unittest
+import unittest.mock
 
 import check_example_isolation as isolation
 
@@ -60,3 +65,54 @@ class ProgramTest(unittest.TestCase):
 
         self.assertIn("static int region(const libtmux::Server& server) {", source)
         self.assertIn("server.sessions();", source)
+
+
+class ParallelMainTest(unittest.TestCase):
+    """`main()` checks regions concurrently and reports failures in region order."""
+
+    def test_parallel_checks_report_failures_deterministically(self) -> None:
+        """Out-of-order completions still print failures in source order."""
+        with tempfile.TemporaryDirectory() as directory:
+            example = pathlib.Path(directory) / "05-readme.cpp"
+            example.write_text(
+                "#include <libtmux/libtmux.hpp>\n"
+                "// #region alpha\nalpha();\n// #endregion alpha\n"
+                "// #region beta\nbeta();\n// #endregion beta\n"
+            )
+            seen: list[str] = []
+
+            def fake_compile(
+                source: str,
+                include_dir: pathlib.Path,
+                standard: str,
+                compiler: str,
+            ) -> tuple[bool, str]:
+                del include_dir, standard, compiler
+                seen.append(source)
+                if "alpha();" in source:
+                    return False, "error: alpha failed"
+                return False, "error: beta failed"
+
+            stderr = io.StringIO()
+            with (
+                unittest.mock.patch.object(
+                    isolation, "compile_alone", side_effect=fake_compile
+                ),
+                unittest.mock.patch(
+                    "sys.argv",
+                    [
+                        "check_example_isolation.py",
+                        "--example",
+                        str(example),
+                        "--jobs",
+                        "2",
+                    ],
+                ),
+                contextlib.redirect_stderr(stderr),
+            ):
+                status = isolation.main()
+
+        self.assertEqual(status, 1)
+        self.assertEqual(len(seen), 2)
+        text = stderr.getvalue()
+        self.assertLess(text.index("region 'alpha'"), text.index("region 'beta'"))

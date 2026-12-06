@@ -48,7 +48,39 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      code: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule') && 'true' || steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        id: filter
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - '**'
+              - '!*.md'
+              - '!docs/**'
+              - '!.github/*.md'
+              - '!.github/PULL_REQUEST_TEMPLATE.md'
+              - '!.github/CODEOWNERS'
+              - '!.github/dependabot.yml'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/scorecard.yml'
+              - '!.github/workflows/codeql.yml'
+              - '!Doxyfile'
+
   execution:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -62,6 +94,11 @@ jobs:
             flags: '-stdlib=libc++'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: execution-cxx${{ matrix.standard }}-${{ matrix.toolchain.cxx }}
+          max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
       - name: Install the adapter test toolchains
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
@@ -71,6 +108,7 @@ jobs:
         run: |
           cmake -S . -B build/execution -G Ninja \
             -DCMAKE_CXX_COMPILER=${{ matrix.toolchain.cxx }} \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_FLAGS="${{ matrix.toolchain.flags }}" \
             -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} \
             -DLIBTMUX_FETCH_DEPS=ON \
@@ -83,11 +121,11 @@ jobs:
         run: >-
           cmake --build build/execution
           --target libtmux_execution_test libtmux_example_09_command_senders
-          --parallel 2
+          --parallel
       - name: Test command composition and cancellation
-        run: ctest --test-dir build/execution -R '^libtmux\.execution$' --output-on-failure --no-tests=error
+        run: ctest --test-dir build/execution -R '^libtmux\.execution$' --parallel --output-on-failure --no-tests=error
       - name: Run the documented example
-        run: ctest --test-dir build/execution -R '^example\.09-command-senders$' --output-on-failure --no-tests=error
+        run: ctest --test-dir build/execution -R '^example\.09-command-senders$' --parallel --output-on-failure --no-tests=error
   plan:
     # The tmux axis of the matrix, from scripts/ci_plan/tmux_matrix.json and the
     # event. A push or pull request gets the oldest and newest released tmux;
@@ -95,7 +133,9 @@ jobs:
     # also fails a dispatch that asks for something CI will not do before any
     # runner is spent on it.
 
-    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.plan.outputs.scope }}
@@ -131,7 +171,8 @@ jobs:
     # tests the ends of that range; the plan job says which versions a release
     # or a dispatch adds.
     name: compatibility (${{ matrix.slug }}, ${{ matrix.compiler }})
-    needs: plan
+    needs: [changes, plan]
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -149,15 +190,17 @@ jobs:
       # ubuntu-24.04.
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}-${{ matrix.compiler }}-tmux-${{ matrix.slug }}
+          key: cxx-dev-${{ matrix.compiler }}
+          restore-keys: ccache-mutation-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install clang ${{ matrix.version }}
         if: matrix.family == 'clang'
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-${{ matrix.version }} libc++-${{ matrix.version }}-dev libc++abi-${{ matrix.version }}-dev ninja-build
+          args: install --yes clang-${{ matrix.version }} lld-${{ matrix.version }} libc++-${{ matrix.version }}-dev libc++abi-${{ matrix.version }}-dev ninja-build
 
       - name: Select clang ${{ matrix.version }}
         if: matrix.family == 'clang'
@@ -225,7 +268,7 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TMPDIR: /tmp/mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
-        run: ctest --preset "$PRESET" --no-tests=error --output-on-failure
+        run: ctest --preset "$PRESET" --no-tests=error --output-on-failure -R '^(scoped_tmux_server_|libtmux\.sandbox\.|libtmux\.server\.identity\.|libtmux\.socket\.default\.|examples\.suite$|example\.|consumer\.workspace\.cli\.real-tmux$|consumer\.mcp\.(real-tmux|protocol\.real-tmux\.))'
 
       - name: Remove the macOS-length temporary directory
         if: ${{ !cancelled() && matrix.long_path }}
@@ -246,8 +289,8 @@ jobs:
     # from every later release and keep a client's stdout open after it exits,
     # so their cells also hold the refusal to a time bound. They are part of
     # the whole table, so only a release and a full-scope dispatch run them.
-    needs: plan
-    if: needs.plan.outputs.rejection_planned == 'true'
+    needs: [changes, plan]
+    if: needs.changes.outputs.code == 'true' && needs.plan.outputs.rejection_planned == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -259,14 +302,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}-tmux-${{ matrix.rejected-tmux }}
+          key: cxx-dev-clang-18
+          restore-keys: ccache-mutation-
           max-size: 400M
+          save: false
 
       - name: Install the pinned toolchain
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -307,6 +352,8 @@ jobs:
   windows:
     # Build and install the narrower Windows backend and package with MSVC;
     # a MinGW-only success cannot stand in for Windows support.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     strategy:
       fail-fast: false
@@ -372,6 +419,8 @@ jobs:
     # A second compiler and standard library. Everything here built and passed
     # only under clang and libc++ until three lines of duration arithmetic were
     # spelled explicitly, which no lane would have caught.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -380,8 +429,10 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: cxx-gcc
+          restore-keys: ccache-toolchains-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install GCC, tmux and Ninja
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -407,6 +458,8 @@ jobs:
     # what they measure - a build break, a lane no longer answering the
     # question it claims to - is caught here rather than the next time a
     # maintainer runs them by hand.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -415,14 +468,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: benchmarks-clang-18
+          restore-keys: ccache-benchmarks-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -448,6 +503,8 @@ jobs:
     # The C++20 configuration substitutes a different expected and carries its
     # own ABI namespace. Until this lane existed, the only thing that had ever
     # been built against it was one example program.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -456,14 +513,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: cxx20-clang-18
+          restore-keys: ccache-standards-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -482,6 +541,8 @@ jobs:
     # checked-in corpus is the gate; it found a real ambiguity between an
     # option name that ends in an asterisk and the marker tmux uses for an
     # inherited one.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -490,23 +551,27 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: fuzz-clang-18
+          restore-keys: ccache-fuzz-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 ninja-build
+          args: install --yes clang-18 lld-18 ninja-build
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
+        with:
+          version: '18'
 
       # The fuzzer runtime this toolchain ships is built against libstdc++,
       # which has no usable <expected> here, so the fuzzers build in the C++20
       # configuration over the pinned compatibility type.
       - name: Configure the fuzzers
-        run: cmake -S . -B build/fuzz -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DLIBTMUX_CXX_STANDARD=20 -DLIBTMUX_BUILD_FUZZERS=ON -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF -DLIBTMUX_FETCH_DEPS=ON
+        run: cmake -S . -B build/fuzz -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DLIBTMUX_CXX_STANDARD=20 -DLIBTMUX_BUILD_FUZZERS=ON -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_EXAMPLES=OFF -DLIBTMUX_FETCH_DEPS=ON
 
       - name: Build the fuzzers
         run: cmake --build build/fuzz
@@ -519,6 +584,8 @@ jobs:
     # separator this library asks it to print between format values is
     # multi-byte. A lane that is not UTF-8 is the only thing that checks the
     # library does not depend on its caller's locale.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -527,14 +594,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: cxx-dev-clang-18
+          restore-keys: ccache-mutation-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -559,6 +628,8 @@ jobs:
         run: ctest --preset cxx-dev --no-tests=error --output-on-failure
 
   sanitizers:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -573,14 +644,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}-${{ matrix.sanitizer }}
+          key: ${{ matrix.sanitizer }}
+          restore-keys: ccache-sanitizers-${{ matrix.sanitizer }}-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev ninja-build tmux
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -603,6 +676,8 @@ jobs:
     # tmux does something quiet, and a survivor names what went unnoticed.
     # A mutation that no longer applies, or no longer builds, fails the job
     # too: run by hand that case prints nothing and reads like a pass.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -611,8 +686,10 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: cxx-dev-clang-18
+          restore-keys: ccache-mutation-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -623,7 +700,7 @@ jobs:
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes tmux ninja-build clang-18 libc++-18-dev libc++abi-18-dev
+          args: install --yes tmux ninja-build clang-18 lld-18 libc++-18-dev libc++abi-18-dev
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -641,6 +718,8 @@ jobs:
     # floor is set well under the current figure so it catches a collapse —
     # instrumentation silently disabled, a suite that stopped running — and
     # not the ordinary drift of a few lines.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -649,8 +728,10 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}
+          key: cxx-coverage
+          restore-keys: ccache-coverage-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -661,7 +742,7 @@ jobs:
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 libc++-18-dev libc++abi-18-dev llvm-18 ninja-build tmux
+          args: install --yes clang-18 lld-18 libc++-18-dev libc++abi-18-dev llvm-18 ninja-build tmux
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
@@ -679,6 +760,7 @@ jobs:
         run: uv run scripts/coverage/coverage_report.py --build build/cxx-coverage --source . --floor 65
 
   lint:
+    needs: changes
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -693,11 +775,6 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.0"
-
-      - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
-        with:
-          key: ${{ github.job }}
-          max-size: 400M
 
       - name: Install the pinned toolchain
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -817,14 +894,18 @@ jobs:
         run: uv run scripts/docs/check_changelogs.py
 
       - name: Configure clang-tidy
+        if: needs.changes.outputs.code == 'true'
         run: cmake -S . -B build/tidy -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake -DLIBTMUX_ENABLE_CLANG_TIDY=ON -DLIBTMUX_BUILD_TESTS=OFF
 
       - name: Run clang-tidy over the library
+        if: needs.changes.outputs.code == 'true'
         run: cmake --build build/tidy
 
   package:
     # Proves the shipped package, not the build tree: install it and build an
     # outside project that knows only find_package.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -837,17 +918,21 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ github.job }}-cxx${{ matrix.standard }}
+          key: package-cxx${{ matrix.standard }}
+          restore-keys: ccache-package-cxx${{ matrix.standard }}-
           max-size: 400M
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install Clang 18 and Clang 20
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
-          args: install --yes clang-18 clang-20 libc++-18-dev libc++abi-18-dev ninja-build
+          args: install --yes clang-18 clang-20 lld-18 libc++-18-dev libc++abi-18-dev ninja-build
 
       - name: Select clang 18
         uses: ./.github/actions/select-clang
+        with:
+          version: '18'
 
       - name: Install the pinned Python tool runner
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -855,7 +940,7 @@ jobs:
           version: "0.12.0"
 
       - name: Configure the package build for C++${{ matrix.standard }}
-        run: cmake -S . -B build/pkg -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake -DCMAKE_BUILD_TYPE=Release -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_BUILD_WORKSPACE_CLI=ON -DLIBTMUX_BUILD_TESTING_LIBRARY=ON -DLIBTMUX_FETCH_DEPS=ON ${{ matrix.standard == '20' && '-DCMAKE_DISABLE_FIND_PACKAGE_tl-expected=ON' || '' }}
+        run: cmake -S . -B build/pkg -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-libcxx.cmake -DCMAKE_BUILD_TYPE=Release -DLIBTMUX_CXX_STANDARD=${{ matrix.standard }} -DLIBTMUX_BUILD_TESTS=OFF -DLIBTMUX_BUILD_MCP_SERVER=ON -DLIBTMUX_BUILD_WORKSPACE_CLI=ON -DLIBTMUX_BUILD_TESTING_LIBRARY=ON -DLIBTMUX_FETCH_DEPS=ON ${{ matrix.standard == '20' && '-DCMAKE_DISABLE_FIND_PACKAGE_tl-expected=ON' || '' }}
 
       - name: Build the package
         run: cmake --build build/pkg
@@ -878,7 +963,7 @@ jobs:
           --prefix build/prefix --standard ${{ matrix.standard }}
 
       - name: Configure a consumer of the installed package
-        run: cmake -S examples/consume -B build/consume -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/build/prefix" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++
+        run: cmake -S examples/consume -B build/consume -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/build/prefix" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
 
       - name: Build the consumer of the installed package
         run: cmake --build build/consume
@@ -947,13 +1032,13 @@ jobs:
           args: install --yes tmux
 
       - name: Configure the examples against the installed package
-        run: cmake -S examples -B build/examples -G Ninja -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/build/prefix" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DLIBTMUX_EXAMPLES_BUILD_TESTS=ON -DLIBTMUX_FETCH_DEPS=ON
+        run: cmake -S examples -B build/examples -G Ninja -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/build/prefix" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DLIBTMUX_EXAMPLES_BUILD_TESTS=ON -DLIBTMUX_FETCH_DEPS=ON
 
       - name: Build the examples against the installed package
         run: cmake --build build/examples
 
       - name: The installed package is enough to test the examples
-        run: ctest --test-dir build/examples --no-tests=error --output-on-failure
+        run: ctest --test-dir build/examples --parallel --no-tests=error --output-on-failure
 
       # The program is the half of the package a library consumer never
       # links, so building it is not enough: this runs the installed copy the
@@ -981,6 +1066,8 @@ jobs:
     # through `versions/` rather than from `ports/` directly. Two questions,
     # and the cheap one does not answer the expensive one: whether the database
     # still describes the ports, and whether vcpkg can actually resolve them.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1036,6 +1123,7 @@ jobs:
     # in this file is missing from the list.
     if: always()
     needs:
+      - changes
       - plan
       - compatibility
       - rejection
@@ -1052,7 +1140,7 @@ jobs:
       - lint
       - package
       - registry
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1066,6 +1154,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           REJECTION_PLANNED: ${{ needs.plan.outputs.rejection_planned }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
         run: |
           uv run scripts/ci_plan/ci_plan.py verify \
-            --needs "$NEEDS" --rejection-planned "$REJECTION_PLANNED"
+            --needs "$NEEDS" --rejection-planned "$REJECTION_PLANNED" --code-changed "$CODE_CHANGED"
