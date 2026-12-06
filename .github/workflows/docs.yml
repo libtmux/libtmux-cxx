@@ -25,6 +25,7 @@ on:
   push:
     branches: [master]
     tags: ['v*']
+  merge_group:
   workflow_dispatch:
     inputs:
       source-ref:

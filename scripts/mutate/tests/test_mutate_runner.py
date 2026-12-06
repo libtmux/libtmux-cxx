@@ -504,3 +504,62 @@ class MutationRunnerTest(unittest.TestCase):
             self.assertEqual(outcome.detail, "the mutation did not parse")
             self.assertEqual(unittest_runs, 1)  # only the baseline ran
             self.assertEqual(source.read_text(encoding="utf-8"), "guard = True\n")
+
+    def test_baseline_cache_and_parallel_stop_on_failure_flags(self) -> None:
+        """Reuse passed baselines and pass --stop-on-failure/--parallel."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "guard.cpp"
+            source.write_text("a = true;\nb = true;\n", encoding="utf-8")
+            executable = root / "build" / "cxx-dev" / "guard_test"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"0")
+            builds = 0
+            ctest_commands: list[list[str]] = []
+
+            def execute(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+                nonlocal builds
+                if argv[0] == "cmake":
+                    builds += 1
+                    executable.write_bytes(str(builds).encode())
+                    return subprocess.CompletedProcess(argv, 0, b"", b"")
+                ctest_commands.append(argv)
+                if "--show-only=json-v1" in argv:
+                    listing = json.dumps({"tests": [{"name": "guard"}]}).encode()
+                    return subprocess.CompletedProcess(argv, 0, listing, b"")
+                # Mutant runs fail; baseline & recovery pass.
+                # Mutation 1: baseline(1), mutant(2), recovery(3)
+                # Mutation 2 (cached baseline): mutant(4), recovery(5)
+                is_mutant = len(
+                    [c for c in ctest_commands if "--show-only=json-v1" not in c]
+                ) in (2, 4)
+                return subprocess.CompletedProcess(
+                    argv, 1 if is_mutant else 0, b"", b""
+                )
+
+            cache: dict[tuple[str, str], str] = {}
+            m1 = Mutation(
+                "m1", "guard.cpp", "a = true", "a = false", "guard_test", "guard a"
+            )
+            m2 = Mutation(
+                "m2", "guard.cpp", "b = true", "b = false", "guard_test", "guard b"
+            )
+            self.assertEqual(
+                run(
+                    m1, root, "cxx-dev", runner=execute, jobs=4, baseline_cache=cache
+                ).verdict,
+                "killed",
+            )
+            self.assertEqual(
+                run(
+                    m2, root, "cxx-dev", runner=execute, jobs=4, baseline_cache=cache
+                ).verdict,
+                "killed",
+            )
+            # 1 --show-only + 5 ctest runs (vs 2 + 6 without cache).
+            self.assertEqual(len(ctest_commands), 6)
+            exec_runs = [c for c in ctest_commands if "--show-only=json-v1" not in c]
+            self.assertEqual(len(exec_runs), 5)
+            for cmd in exec_runs:
+                self.assertIn("--stop-on-failure", cmd)
+                self.assertEqual(cmd[cmd.index("--parallel") + 1], "4")
