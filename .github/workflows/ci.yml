@@ -82,7 +82,7 @@ jobs:
   execution:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -96,8 +96,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: execution-${{ matrix.toolchain.cxx }}
-          restore-keys: execution-${{ matrix.toolchain.cxx }}
+          key: execution-${{ matrix.toolchain.cxx }}-${{ runner.arch }}
+          restore-keys: execution-${{ matrix.toolchain.cxx }}-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
       - name: Install the adapter test toolchains
@@ -538,17 +538,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-gcc
-          restore-keys: |
-            cxx-gcc
-            toolchains
+          key: cxx-gcc-${{ runner.arch }}
+          restore-keys: cxx-gcc-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -579,15 +577,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: benchmarks-clang-18
-          restore-keys: benchmarks
+          key: benchmarks-clang-18-${{ runner.arch }}
+          restore-keys: benchmarks-clang-18-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -624,17 +622,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx20-clang-18
-          restore-keys: |
-            cxx20-clang-18
-            standards
+          key: cxx20-clang-18-${{ runner.arch }}
+          restore-keys: cxx20-clang-18-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -664,15 +660,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: fuzz-clang-18
-          restore-keys: fuzz
+          key: fuzz-clang-18-${{ runner.arch }}
+          restore-keys: fuzz-clang-18-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -704,24 +700,20 @@ jobs:
     # separator this library asks it to print between format values is
     # multi-byte. A lane that is not UTF-8 is the only thing that checks the
     # library does not depend on its caller's locale.
-    needs: [changes, build-cxx-dev]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-dev-clang-18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          append-timestamp: false
-          restore-keys: |
-            cxx-dev-clang-18-
-            locale-
-            mutation-
+          key: locale-clang-18-${{ runner.arch }}
+          restore-keys: locale-clang-18-${{ runner.arch }}
           max-size: 400M
-          save: false
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Install the pinned toolchain and tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -755,7 +747,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -768,10 +760,8 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ${{ matrix.sanitizer }}
-          restore-keys: |
-            ${{ matrix.sanitizer }}
-            sanitizers-${{ matrix.sanitizer }}
+          key: ${{ matrix.sanitizer }}-${{ runner.arch }}
+          restore-keys: ${{ matrix.sanitizer }}-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -856,17 +846,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: cxx-coverage
-          restore-keys: |
-            cxx-coverage
-            coverage
+          key: cxx-coverage-${{ runner.arch }}
+          restore-keys: cxx-coverage-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -1044,7 +1032,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -1055,8 +1043,8 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: package-cxx${{ matrix.standard }}
-          restore-keys: package-cxx${{ matrix.standard }}
+          key: package-cxx${{ matrix.standard }}-${{ runner.arch }}
+          restore-keys: package-cxx${{ matrix.standard }}-${{ runner.arch }}
           max-size: 400M
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
