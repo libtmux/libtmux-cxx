@@ -16,6 +16,7 @@
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <poll.h>
@@ -598,21 +599,20 @@ private:
   pid_t pid_;
 };
 
-int python_nonblocking_record_lock(const std::filesystem::path& path) {
+bool child_can_lock(const std::filesystem::path& path) {
   const auto child = ::fork();
   if (child < 0) {
     throw std::runtime_error{std::strerror(errno)};
   }
   if (child == 0) {
-    const std::string program = "import fcntl,sys\n"
-                                "f=open(sys.argv[1],'r+')\n"
-                                "try:\n"
-                                " fcntl.lockf(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\n"
-                                "except BlockingIOError:\n"
-                                " raise SystemExit(0)\n"
-                                "raise SystemExit(1)\n";
-    ::execlp("python3", "python3", "-c", program.c_str(), path.c_str(), nullptr);
-    ::_exit(127);
+    const int descriptor = ::open(path.c_str(), O_RDWR);
+    if (descriptor < 0) {
+      ::_exit(2);
+    }
+    if (::lockf(descriptor, F_TLOCK, 0) == 0) {
+      ::_exit(0);
+    }
+    ::_exit(errno == EACCES || errno == EAGAIN ? 1 : 2);
   }
   int status{};
   while (::waitpid(child, &status, 0) < 0) {
@@ -620,7 +620,10 @@ int python_nonblocking_record_lock(const std::filesystem::path& path) {
       throw std::runtime_error{std::strerror(errno)};
     }
   }
-  return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
+  if (!WIFEXITED(status) || WEXITSTATUS(status) > 1) {
+    throw std::runtime_error{"POSIX record-lock probe failed"};
+  }
+  return WEXITSTATUS(status) == 0;
 }
 
 void write_file(const std::filesystem::path& path, std::string_view bytes,
@@ -1062,8 +1065,11 @@ TEST_F(McpSwapTransactionTest, ExistingLockMustAlreadyBePrivate) {
   EXPECT_TRUE(backups().empty());
 }
 
-TEST_F(McpSwapTransactionTest, HeldLockSerializesAConcurrentTransaction) {
-  const auto directory = runtime_.paths.state_home / "libtmux-mcp-dev/swap";
+enum class LockOwner { transaction, posix };
+
+void expect_serialized_acquisition(const std::filesystem::path& directory,
+                                   LockOwner owner) {
+  const auto path = directory / "state.lock";
   std::array<int, 2> ready{};
   std::array<int, 2> release{};
   std::array<int, 2> acquired{};
@@ -1077,11 +1083,23 @@ TEST_F(McpSwapTransactionTest, HeldLockSerializesAConcurrentTransaction) {
     static_cast<void>(::close(release[1]));
     static_cast<void>(::close(acquired[0]));
     static_cast<void>(::close(acquired[1]));
+    const auto wait_for_release = [&] {
+      char byte{};
+      if (::write(ready[1], "1", 1) != 1 || ::read(release[0], &byte, 1) != 1) {
+        ::_exit(1);
+      }
+    };
+    if (owner == LockOwner::posix) {
+      const int descriptor = ::open(path.c_str(), O_RDWR);
+      if (descriptor < 0 || ::lockf(descriptor, F_LOCK, 0) != 0) {
+        ::_exit(1);
+      }
+      wait_for_release();
+      ::_exit(0);
+    }
     try {
       detail::TransactionLock held{directory};
-      static_cast<void>(::write(ready[1], "1", 1));
-      char byte{};
-      static_cast<void>(::read(release[0], &byte, 1));
+      wait_for_release();
       ::_exit(0);
     } catch (...) {
       ::_exit(1);
@@ -1121,72 +1139,23 @@ TEST_F(McpSwapTransactionTest, HeldLockSerializesAConcurrentTransaction) {
   static_cast<void>(::close(acquired[0]));
 }
 
-TEST_F(McpSwapTransactionTest, PythonRecordLockSerializesNativeAcquisition) {
+TEST_F(McpSwapTransactionTest, HeldLockSerializesAConcurrentTransaction) {
+  expect_serialized_acquisition(swap_directory(), LockOwner::transaction);
+}
+
+TEST_F(McpSwapTransactionTest, PosixRecordLockSerializesNativeAcquisition) {
   detail::ensure_private_directory(swap_directory());
   write_file(lock_file(), "", 0600);
-  std::array<int, 2> ready{};
-  std::array<int, 2> release{};
-  std::array<int, 2> acquired{};
-  ASSERT_EQ(::pipe(ready.data()), 0) << std::strerror(errno);
-  ASSERT_EQ(::pipe(release.data()), 0) << std::strerror(errno);
-  ASSERT_EQ(::pipe(acquired.data()), 0) << std::strerror(errno);
-  const auto holder = ::fork();
-  ASSERT_GE(holder, 0) << std::strerror(errno);
-  if (holder == 0) {
-    static_cast<void>(::close(ready[0]));
-    static_cast<void>(::close(release[1]));
-    static_cast<void>(::close(acquired[0]));
-    static_cast<void>(::close(acquired[1]));
-    static_cast<void>(::dup2(ready[1], STDOUT_FILENO));
-    static_cast<void>(::close(ready[1]));
-    const std::string program = "import fcntl,os,sys\n"
-                                "f=open(sys.argv[1],'r+')\n"
-                                "fcntl.lockf(f,fcntl.LOCK_EX)\n"
-                                "os.write(1,b'1')\n"
-                                "os.read(int(sys.argv[2]),1)\n";
-    const auto release_descriptor = std::to_string(release[0]);
-    ::execlp("python3", "python3", "-c", program.c_str(), lock_file().c_str(),
-             release_descriptor.c_str(), nullptr);
-    ::_exit(127);
-  }
-  ScopedChild holder_guard{holder};
-  static_cast<void>(::close(ready[1]));
-  static_cast<void>(::close(release[0]));
-  pollfd signal{ready[0], POLLIN, 0};
-  ASSERT_EQ(::poll(&signal, 1, 2000), 1) << std::strerror(errno);
-  char byte{};
-  ASSERT_EQ(::read(ready[0], &byte, 1), 1) << std::strerror(errno);
-  static_cast<void>(::close(ready[0]));
-
-  const auto contender = ::fork();
-  ASSERT_GE(contender, 0) << std::strerror(errno);
-  if (contender == 0) {
-    try {
-      detail::TransactionLock waiting{swap_directory()};
-      static_cast<void>(::write(acquired[1], "1", 1));
-      ::_exit(0);
-    } catch (...) {
-      static_cast<void>(::write(acquired[1], "E", 1));
-      ::_exit(1);
-    }
-  }
-  ScopedChild contender_guard{contender};
-  static_cast<void>(::close(acquired[1]));
-  pollfd completion{acquired[0], POLLIN, 0};
-  const auto before_release = ::poll(&completion, 1, 150);
-  ASSERT_EQ(::write(release[1], "1", 1), 1) << std::strerror(errno);
-  static_cast<void>(::close(release[1]));
-  EXPECT_EQ(before_release, 0);
-  ASSERT_EQ(::poll(&completion, 1, 2000), 1) << std::strerror(errno);
-  ASSERT_EQ(::read(acquired[0], &byte, 1), 1) << std::strerror(errno);
-  EXPECT_EQ(byte, '1');
-  static_cast<void>(::close(acquired[0]));
+  expect_serialized_acquisition(swap_directory(), LockOwner::posix);
 }
 
 TEST_F(McpSwapTransactionTest, PostAcquireChecksKeepTheRecordLockHeld) {
+  detail::ensure_private_directory(swap_directory());
+  write_file(lock_file(), "", 0600);
+  ASSERT_TRUE(child_can_lock(lock_file()));
   detail::TransactionLock held{swap_directory()};
   const auto expect_contender_blocked = [&] {
-    EXPECT_EQ(python_nonblocking_record_lock(held.path()), 0);
+    EXPECT_FALSE(child_can_lock(held.path()));
   };
 
   expect_contender_blocked();
@@ -1205,7 +1174,7 @@ TEST_F(McpSwapTransactionTest, ConfigAliasCannotReleaseLockDuringAuthenticatedRe
   std::filesystem::create_hard_link(held.path(), config);
 
   EXPECT_THROW(static_cast<void>(detail::read_bound(config, &held)), Error);
-  EXPECT_EQ(python_nonblocking_record_lock(held.path()), 0);
+  EXPECT_FALSE(child_can_lock(held.path()));
 }
 
 TEST_F(McpSwapTransactionTest, PreflightCompletesBeforeWaitingForTheLock) {
