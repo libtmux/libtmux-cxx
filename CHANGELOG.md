@@ -205,7 +205,7 @@ was recorded as it landed.
   `Server::control_with_options()` using `#{session_id}` so
   `ExecutionPolicy::tmux_binary`, inode-pinned socket routes, and session names
   containing `.` or `:` work identically, and cap the `pane_gone` liveness
-  probe to the remaining wait deadline.
+  probe to the remaining wait deadline. (#267)
 
 - Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
   (matching `Pane::wait_for_text`). (#265)
