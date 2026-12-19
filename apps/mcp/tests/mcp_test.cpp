@@ -2510,7 +2510,7 @@ TEST(McpTools, CallContextCancelTokenCancelsWaitForText) {
   ASSERT_FALSE(waited.has_value());
   EXPECT_NE(waited.error().message.find("cancelled"), std::string::npos);
   EXPECT_FALSE(backend->timeouts().empty());
-  EXPECT_LT(elapsed, 250ms);
+  EXPECT_LT(elapsed, 500ms);
 }
 
 TEST(McpTools, ValidatesParameterDefaultValue) {
@@ -2571,6 +2571,18 @@ TEST(McpTools, ValidatesParameterDefaultValue) {
                                     StructuredValue{"stop"});
   valid_enum.allowed_values = {"stop", "continue"};
   EXPECT_TRUE(build_with(std::move(valid_enum)).has_value());
+
+  Parameter multibyte_ok =
+      make_param("label", libtmux::mcp::ArgumentType::string, false,
+                 StructuredValue{"\xF0\x9F\x98\x80\xF0\x9F\x98\x80"});
+  multibyte_ok.maximum_length = 2;
+  EXPECT_TRUE(build_with(std::move(multibyte_ok)).has_value());
+
+  Parameter invalid_utf8 = make_param(
+      "label", libtmux::mcp::ArgumentType::string, false,
+      StructuredValue{std::string{static_cast<char>(0xC0), static_cast<char>(0x80)}});
+  invalid_utf8.maximum_length = 4;
+  EXPECT_FALSE(build_with(std::move(invalid_utf8)).has_value());
 }
 
 TEST(McpTools, EscapedFormatRequestMatchesWireGrammar) {

@@ -386,8 +386,13 @@ validate_definition(const ToolDefinition& tool) {
           return libtmux::unexpected("schema field default must not be empty: " +
                                      parameter.name);
         }
+        const auto length = utf8_code_points(*value);
+        if (!length.has_value()) {
+          return libtmux::unexpected("schema field default must contain valid UTF-8: " +
+                                     parameter.name);
+        }
         if (parameter.maximum_length.has_value() &&
-            value->size() > *parameter.maximum_length) {
+            *length > *parameter.maximum_length) {
           return libtmux::unexpected("schema field default exceeds maximum length: " +
                                      parameter.name);
         }
