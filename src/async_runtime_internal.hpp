@@ -270,6 +270,8 @@ copy_runtime_launch_observer();
 [[nodiscard]] bool consume_runtime_action_failure(detail::RuntimeFailurePoint point);
 void notify_runtime_completion_observer() noexcept;
 #else
+// Constant-false stubs fold test-only branches out of shipped archives so
+// neither the lock nor fault-injection paths are linked.
 [[nodiscard]] constexpr bool consume_runtime_start_failure() noexcept { return false; }
 [[nodiscard]] constexpr bool consume_runtime_subscription_failure() noexcept {
   return false;

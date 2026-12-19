@@ -5673,7 +5673,8 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
   - [`FilterExpr::~FilterExpr`](#libtmux-filter-expr-hpp-filterexpr-filterexpr-4)
   - [`FilterExpr::operator()`](#libtmux-filter-expr-hpp-filterexpr-operator-3)
   - [`FilterExpr::node`](#libtmux-filter-expr-hpp-filterexpr-node-2)
-  - [`FilterExpr::combine`](#libtmux-filter-expr-hpp-filterexpr-combine)
+  - [`FilterExpr::operator&&`](#libtmux-filter-expr-hpp-filterexpr-operator-4)
+  - [`FilterExpr::operator||`](#libtmux-filter-expr-hpp-filterexpr-operator-5)
 - [`FilterExpr::StringTest`](#libtmux-filter-expr-hpp-filterexpr-stringtest)
   - [`FilterExpr::StringTest::field`](#libtmux-filter-expr-hpp-filterexpr-stringtest-field)
   - [`FilterExpr::StringTest::op`](#libtmux-filter-expr-hpp-filterexpr-stringtest-op)
@@ -5739,16 +5740,14 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
   - [`is_character_type_v`](#libtmux-filter-expr-hpp-free-symbols-is-character-type-v)
   - [`FlagOperand`](#libtmux-filter-expr-hpp-free-symbols-flagoperand)
   - [`NumberOperand`](#libtmux-filter-expr-hpp-free-symbols-numberoperand)
-  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator)
-  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-2)
-  - [`operator!`](#libtmux-filter-expr-hpp-free-symbols-operator-3)
-  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-4)
-  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-5)
-  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-6)
-  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-7)
-  - [`operator!`](#libtmux-filter-expr-hpp-free-symbols-operator-8)
-  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-9)
-  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-10)
+  - [`operator!`](#libtmux-filter-expr-hpp-free-symbols-operator)
+  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-2)
+  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-3)
+  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-4)
+  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-5)
+  - [`operator!`](#libtmux-filter-expr-hpp-free-symbols-operator-6)
+  - [`operator&&`](#libtmux-filter-expr-hpp-free-symbols-operator-7)
+  - [`operator||`](#libtmux-filter-expr-hpp-free-symbols-operator-8)
   - [`tmuxq::matching`](#libtmux-filter-expr-hpp-free-symbols-tmuxq-matching)
   - [`tmuxq::matching`](#libtmux-filter-expr-hpp-free-symbols-tmuxq-matching-2)
   - [`matching`](#libtmux-filter-expr-hpp-free-symbols-matching)
@@ -5960,11 +5959,18 @@ FilterExpr& operator=(FilterExpr&&) noexcept = default;
 [[nodiscard]] const Node& node() const noexcept;
 ```
 
-<a id="libtmux-filter-expr-hpp-filterexpr-combine"></a>
-#### `FilterExpr::combine`
+<a id="libtmux-filter-expr-hpp-filterexpr-operator-4"></a>
+#### `FilterExpr::operator&&`
 
 ```cpp
-[[nodiscard]] static FilterExpr combine(Combine mode, FilterExpr left, FilterExpr right);
+[[nodiscard]] friend FilterExpr operator&&(FilterExpr left, FilterExpr right);
+```
+
+<a id="libtmux-filter-expr-hpp-filterexpr-operator-5"></a>
+#### `FilterExpr::operator||`
+
+```cpp
+[[nodiscard]] friend FilterExpr operator||(FilterExpr left, FilterExpr right);
 ```
 
 <a id="libtmux-filter-expr-hpp-filterexpr-stringtest"></a>
@@ -6443,69 +6449,55 @@ template <typename Type> concept NumberOperand = std::integral<Type> && !std::sa
 What a numeric field is compared with: an integer that is neither a `bool` nor a character type, and whose every value the field's `long long` holds. A floating-point operand would be truncated, a character would become its code, and an unsigned type as wide as `long long` could wrap to a negative number, so none of them is an operand; `std::uint8_t` and `unsigned int` are. A caller who means one of the refused types converts it first and owns the conversion.
 
 <a id="libtmux-filter-expr-hpp-free-symbols-operator"></a>
-#### `operator&&`
-
-```cpp
-template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator&&(FilterExpr<Entity> left, FilterExpr<Entity> right);
-```
-
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-2"></a>
-#### `operator||`
-
-```cpp
-template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator||(FilterExpr<Entity> left, FilterExpr<Entity> right);
-```
-
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-3"></a>
 #### `operator!`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator!(FilterExpr<Entity> operand);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-4"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-2"></a>
 #### `operator&&`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator&&(FilterExpr<Entity> left, BoolFieldHandle<Entity> right);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-5"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-3"></a>
 #### `operator&&`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator&&(BoolFieldHandle<Entity> left, FilterExpr<Entity> right);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-6"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-4"></a>
 #### `operator||`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator||(FilterExpr<Entity> left, BoolFieldHandle<Entity> right);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-7"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-5"></a>
 #### `operator||`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator||(BoolFieldHandle<Entity> left, FilterExpr<Entity> right);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-8"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-6"></a>
 #### `operator!`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator!(BoolFieldHandle<Entity> operand);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-9"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-7"></a>
 #### `operator&&`
 
 ```cpp
 template <typename Entity> [[nodiscard]] FilterExpr<Entity> operator&&(BoolFieldHandle<Entity> left, BoolFieldHandle<Entity> right);
 ```
 
-<a id="libtmux-filter-expr-hpp-free-symbols-operator-10"></a>
+<a id="libtmux-filter-expr-hpp-free-symbols-operator-8"></a>
 #### `operator||`
 
 ```cpp
@@ -9678,7 +9670,7 @@ Wrap a variable name as a substitution. The name is not escaped: a name is chose
 <a id="libtmux-formatters-hpp"></a>
 ## `libtmux/formatters.hpp`
 
-Opt-in `std::formatter` specializations for core value types.  Kept out of `command.hpp` and `entities.hpp` so callers that do not use `std::format` do not parse `<format>`. Included automatically by the umbrella header `libtmux/libtmux.hpp`.  `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these specializations on Clang while keeping them on GCC.
+Opt-in `std::formatter` specializations for core value types.  Kept out of `command.hpp` and `entities.hpp` so callers that do not use `std::format` do not parse `<format>`. Included automatically by the umbrella header `libtmux/libtmux.hpp`.  Inheriting `std::formatter<std::string>` / `std::formatter<std::string_view>` keeps fill, alignment, and width specs working (`{:>40}`, `{:>24}`). `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these specializations on Clang while keeping them on GCC.
 
 **Symbols:**
 

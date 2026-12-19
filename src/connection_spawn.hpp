@@ -24,6 +24,9 @@ using BoundarySeed = std::array<unsigned char, 16>;
 
 inline constexpr std::size_t kMinimumBoundaryBytes = 128U;
 
+// Only exits are wanted; some platforms report stops from `waitid` anyway.
+// `LIBTMUX_SIMULATE_STOP_REPORTING_WAITID` requests stops to reproduce that
+// shutdown deadlock on platforms that do not.
 #if defined(LIBTMUX_SIMULATE_STOP_REPORTING_WAITID)
 inline constexpr int kChildWaitOptions = WEXITED | WSTOPPED | WNOWAIT;
 #else

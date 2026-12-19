@@ -112,6 +112,10 @@ void lower(const FilterExpr<Entity>& expr, Sink& sink) {
           sink.end_negation();
         } else {
           if (node == nullptr) {
+            // An empty disjunction evaluates to false, keeping lowering
+            // aligned with FilterExpr::evaluate() and brackets balanced.
+            sink.begin_group(false);
+            sink.end_group();
             return;
           }
           // The child was lowered when the relation was built, so it replays

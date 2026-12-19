@@ -110,15 +110,24 @@ was recorded as it landed.
 - Give small public enums across `libtmux/` and `libtmux::test` (including
   per-entity `Field` enums, `FailureKind`, `ServerImplementation`,
   `BackendKind`, `ServerFeature`, `CardinalityError`, `VersionError`,
-  `SocketMode`, `KeyError`, `LoweredNode::Kind`, `TargetError`,
-  `CommandResult::Disposition`, `Quantifier`, `StringOp`, `NumberOp`, `Combine`,
-  `LookupParseError`, `SocketError`, `SocketSource`, and `FormatArgument`) an
-  explicit `std::uint8_t` underlying type under ABI `v4`. ABI-breaking; rebuild
-  consumers. (#259)
+  `SocketMode`, `KeyError`, `LoweredNode::Kind`, `TargetError`, `Quantifier`,
+  `StringOp`, `NumberOp`, `Combine`, `LookupParseError`, `SocketError`, and
+  `SocketSource`) an explicit `std::uint8_t` underlying type under ABI `v4`.
+  ABI-breaking; rebuild consumers. (#259)
 
   Before: `enum class FailureKind { ... };` (default `int`)
 
   After: `enum class FailureKind : std::uint8_t { ... };`
+
+- Box `FilterExpr::RelationTest` behind `std::unique_ptr<RelationTest>` in
+  `FilterExpr::Node` (shrinking `FilterExpr<Pane>` from 128 bytes to 64 bytes
+  on libc++) and flatten same-mode `Group` operands in `operator&&` and
+  `operator||` while preserving mixed nesting. Source- and ABI-breaking for
+  code inspecting `FilterExpr::Node` directly. (#259)
+
+  Before: `std::variant<StringTest, BoolTest, NumberTest, Group, Negation, RelationTest>`
+
+  After: `std::variant<StringTest, BoolTest, NumberTest, Group, Negation, std::unique_ptr<RelationTest>>`
 
 - Remove superseded `Window::target()`. Source-breaking. Use
   `window.checked_target()` or typed `WindowId` / `Window` methods instead.
@@ -202,12 +211,6 @@ was recorded as it landed.
   execution during construction lets them propagate. (#255)
 
 ### Queries and identifiers
-
-- `FilterExpr::Node` boxes `RelationTest` behind `std::unique_ptr` (shrinking
-  `FilterExpr<Pane>` from 128 bytes to 64 bytes on libc++), and `operator&&` /
-  `operator||` flatten same-mode `Group` operands while preserving mixed
-  nesting. Source- and ABI-breaking for code inspecting `FilterExpr::Node`
-  directly. (#259)
 
 - Accept `std::span<const std::string_view>` (plus
   `std::initializer_list<std::string_view>` and `std::span<const std::string>`

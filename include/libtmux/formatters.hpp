@@ -6,6 +6,8 @@
 // `std::format` do not parse `<format>`. Included automatically by the
 // umbrella header `libtmux/libtmux.hpp`.
 //
+// Inheriting `std::formatter<std::string>` / `std::formatter<std::string_view>`
+// keeps fill, alignment, and width specs working (`{:>40}`, `{:>24}`).
 // `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it
 // undefined while `std::format` works, so guarding on it would drop these
 // specializations on Clang while keeping them on GCC.

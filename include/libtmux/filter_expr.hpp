@@ -163,6 +163,15 @@ public:
 
   [[nodiscard]] const Node& node() const noexcept { return node_; }
 
+  [[nodiscard]] friend FilterExpr operator&&(FilterExpr left, FilterExpr right) {
+    return combine(Combine::conjunction, std::move(left), std::move(right));
+  }
+
+  [[nodiscard]] friend FilterExpr operator||(FilterExpr left, FilterExpr right) {
+    return combine(Combine::disjunction, std::move(left), std::move(right));
+  }
+
+private:
   [[nodiscard]] static FilterExpr combine(Combine mode, FilterExpr left,
                                           FilterExpr right) {
     std::vector<FilterExpr> operands;
@@ -185,7 +194,6 @@ public:
     return FilterExpr{Group{mode, std::move(operands)}};
   }
 
-private:
   static Node clone(const Node& node) {
     return std::visit(
         [](const auto& alternative) -> Node {
@@ -463,20 +471,6 @@ template <typename Entity> struct BoolFieldHandle {
     return *this == !expected;
   }
 };
-
-template <typename Entity>
-[[nodiscard]] FilterExpr<Entity> operator&&(FilterExpr<Entity> left,
-                                            FilterExpr<Entity> right) {
-  return FilterExpr<Entity>::combine(Combine::conjunction, std::move(left),
-                                     std::move(right));
-}
-
-template <typename Entity>
-[[nodiscard]] FilterExpr<Entity> operator||(FilterExpr<Entity> left,
-                                            FilterExpr<Entity> right) {
-  return FilterExpr<Entity>::combine(Combine::disjunction, std::move(left),
-                                     std::move(right));
-}
 
 template <typename Entity>
 [[nodiscard]] FilterExpr<Entity> operator!(FilterExpr<Entity> operand) {

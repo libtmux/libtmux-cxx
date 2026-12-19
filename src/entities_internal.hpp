@@ -25,6 +25,10 @@ struct AttachCommand::State {
 
 namespace detail::entities {
 
+// tmux numbers ids per server, so `$0`, `@0`, and `%0` exist on unrelated
+// sockets; running a cross-server command reports success against the wrong
+// object, and nothing downstream can detect it. Unidentified recording values
+// are not on a different server and fall through to `run`.
 template <typename Left, typename Right>
 [[nodiscard]] inline bool from_different_servers(const Left& left,
                                                  const Right& right) noexcept {
@@ -73,6 +77,8 @@ listed(expected<std::string, CommandFailure> reply) {
   return parse_options(*reply);
 }
 
+// tmux answers a known unset option with an empty listing and exit 0, whereas
+// an unknown name is refused.
 [[nodiscard]] inline expected<OptionEntry, CommandFailure>
 named(expected<std::string, CommandFailure> reply, std::string_view name) {
   auto entries = listed(std::move(reply));
@@ -87,6 +93,7 @@ named(expected<std::string, CommandFailure> reply, std::string_view name) {
                        .diagnostic = "no value set for option " + std::string{name}});
   }
   OptionEntry entry = std::move(entries->front());
+  // A user option ending in `*` prints identically to the inheritance marker.
   if (entry.inherited && entry.name != name && entry.name + "*" == name) {
     entry.name = std::string{name};
     entry.inherited = false;
@@ -142,6 +149,8 @@ scoped(std::string_view verb, std::string_view scope, std::string_view target,
           .name = pane.session_name()};
 }
 
+// Each selects then reads the active object; promote a pre-dispatch read
+// failure so callers do not blindly retry the completed mutation.
 [[nodiscard]] inline CommandFailure after_selection_failure(CommandFailure failure,
                                                             std::string_view action) {
   if (failure.delivery == DeliveryStatus::not_started) {

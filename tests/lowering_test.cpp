@@ -194,4 +194,17 @@ TEST(Lowering, CopyingBoxedRelationTestPreservesLoweringAndEvaluation) {
   EXPECT_FALSE(copy(empty));
 }
 
+TEST(Lowering, NullRelationTestEvaluatesAndLowersToFalse) {
+  const libtmux::FilterExpr<Holder> empty_rel{
+      std::unique_ptr<libtmux::FilterExpr<Holder>::RelationTest>{}};
+  const Holder holder{};
+  EXPECT_FALSE(empty_rel(holder));
+  const auto expr =
+      empty_rel && libtmux::any_of<Holder>("panes", read_panes, pane::active);
+  EXPECT_FALSE(expr(holder));
+  TextSink sink;
+  lower(expr, sink);
+  EXPECT_EQ(sink.out, "(and (or ) (panes:0 pane_active:true ) ) ");
+}
+
 } // namespace

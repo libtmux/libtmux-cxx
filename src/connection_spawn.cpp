@@ -72,6 +72,8 @@ expected<BoundarySeed, ProtocolError> make_boundary_seed() {
   }
 }
 
+namespace {
+
 void append_hex64(std::string& output, std::uint64_t value) {
   constexpr std::string_view alphabet = "0123456789abcdef";
   for (std::size_t remaining = 16U; remaining != 0U; --remaining) {
@@ -79,6 +81,8 @@ void append_hex64(std::string& output, std::uint64_t value) {
     output.push_back(alphabet[(value >> shift) & 0x0fU]);
   }
 }
+
+} // namespace
 
 std::string boundary_name(const BoundarySeed& seed, std::uint64_t sequence) {
   std::string name{"__libtmux_request_"};
