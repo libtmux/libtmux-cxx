@@ -7345,7 +7345,7 @@ A human-readable command description with marked argument bytes masked.
 ```cpp
 std::span<const std::string> argv;
 ```
-One element per argument, with marked bytes replaced by `[REDACTED]` (or cleared when a marked secret is a substring of `[REDACTED]`). Empty when the report has no argv to give.
+One element per argument, with marked bytes replaced by `[REDACTED]` even when a secret is a substring of `[REDACTED]` (free-form `command` and failure diagnostics suppress the marker on collision instead). Empty when the report has no argv to give.
 
 <a id="libtmux-command-hpp-commandreport-failure"></a>
 #### `CommandReport::failure`

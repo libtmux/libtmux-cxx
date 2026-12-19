@@ -204,9 +204,6 @@ was recorded as it landed.
 - Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
   (matching `Pane::wait_for_text`). (#265)
 
-- Route `redacted_argv` through `redacted_text` so marked secrets that are
-  substrings of `[REDACTED]` cannot appear in `CommandReport::argv`. (#265)
-
 - Add `[[nodiscard]]` to `Parser::{feed,finish}` and
   `Connection::{execute,set_pane_output,shutdown}`. (#265)
 

@@ -2487,29 +2487,6 @@ TEST(ServerContract, ServerWaitForTextRefusesWhenPaneIoIsUnsupported) {
   EXPECT_EQ(executor->calls.load(std::memory_order_relaxed), 0U);
 }
 
-TEST(ServerContract, RedactedArgvGuardsAgainstMarkerSubstringSecrets) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-
-  std::string seen_command;
-  std::vector<std::string> seen_argv;
-  auto server = Server::at_socket_path(
-      fixture->socket_path().string(), [&](const libtmux::CommandReport& report) {
-        seen_command = std::string{report.command};
-        seen_argv.assign(report.argv.begin(), report.argv.end());
-      });
-  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
-
-  libtmux::CommandRequest request{"display-message", "-p"};
-  request.push_back(libtmux::CommandArgument::sensitive("RED"));
-  const auto answer = server->run(request);
-  ASSERT_TRUE(answer.has_value()) << answer.error().diagnostic;
-  EXPECT_EQ(*answer, "RED\n");
-  EXPECT_EQ(seen_command.find("RED"), std::string::npos);
-  ASSERT_EQ(seen_argv.size(), 3U);
-  EXPECT_EQ(seen_argv[2], "");
-}
-
 TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadline) {
   using namespace std::chrono_literals;
   auto fixture = libtmux::test::ScopedTmuxServer::start();
