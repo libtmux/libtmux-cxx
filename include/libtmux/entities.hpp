@@ -855,9 +855,6 @@ public:
   /// it names, and the link a move or a kill lands on then depend on a choice
   /// the caller did not make. Qualifying by the session this window was listed
   /// from names one link.
-  ///
-  /// Prefer `checked_target()`; this source-compatible form returns an empty
-  /// string when psmux cannot bind a reusable target without a stale race.
   [[nodiscard]] expected<std::string, CommandFailure> checked_target() const;
 
   [[nodiscard]] expected<Session, CommandFailure> session() const;

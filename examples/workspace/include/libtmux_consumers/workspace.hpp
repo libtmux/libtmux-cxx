@@ -467,8 +467,12 @@ build_windows(const Server& server, const Workspace& description,
         return fail(index, placed.error().diagnostic);
       }
       if (placed->index() != desired) {
+        const auto source = placed->checked_target();
+        if (!source.has_value()) {
+          return fail(index, source.error().diagnostic);
+        }
         const auto moved = server.run(
-            {"move-window", "-s", placed->checked_target().value_or(""), "-t",
+            {"move-window", "-s", *source, "-t",
              std::string{built->id().str()} + ":" + std::to_string(desired)});
         if (!moved.has_value()) {
           return fail(index, moved.error().diagnostic);

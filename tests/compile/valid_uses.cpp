@@ -544,4 +544,7 @@ void typed_ids_flow_through_lookups_filters_and_relations(
   const std::array<std::string_view, 1> echoes{"typed"};
   (void)libtmux::output_confirms("typed\noutput\n", "output", echoes);
   (void)libtmux::output_confirms("typed\noutput\n", "output", {"typed"});
+  libtmux::Chain chain;
+  chain.new_window("s", {}).new_window(session_id, {}).split_window("s", {});
+  chain.new_window("s", "editor").split_window("s", "editor");
 }

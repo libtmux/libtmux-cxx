@@ -2947,7 +2947,7 @@ Two values are the same window when they name the same tmux object on the same c
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> checked_target() const;
 ```
-How to address this window, and the reason a window id alone will not do.  The same window can be linked into several sessions, and a bare `@id` leaves tmux to pick one of those homes: the index it reports, the session it names, and the link a move or a kill lands on then depend on a choice the caller did not make. Qualifying by the session this window was listed from names one link.  Prefer `checked_target()`; this source-compatible form returns an empty string when psmux cannot bind a reusable target without a stale race.
+How to address this window, and the reason a window id alone will not do.  The same window can be linked into several sessions, and a bare `@id` leaves tmux to pick one of those homes: the index it reports, the session it names, and the link a move or a kill lands on then depend on a choice the caller did not make. Qualifying by the session this window was listed from names one link.
 
 <a id="libtmux-entities-hpp-window-session"></a>
 #### `Window::session`
@@ -6131,6 +6131,8 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-2)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-3)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-4)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-5)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-6)
 
 <a id="libtmux-relations-hpp-quantifier"></a>
 ### `Quantifier`
@@ -6160,7 +6162,7 @@ enum class Quantifier;
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child, typename Range> requires std::ranges::borrowed_range<Range> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
+template <typename Parent, typename Child, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
 ```
 Join two listings on the id one of them carries.  A relation predicate has to reach the related rows without running tmux, so the caller lists both kinds once and links them here. The result borrows the rows it was given, exactly as a filtered view does, so it must not outlive the listing it reads.
 
@@ -6175,7 +6177,7 @@ template <typename Parent, typename Child, typename Range> requires(!std::ranges
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
+template <typename Parent, typename Child, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-children-of-4"></a>
@@ -6189,7 +6191,7 @@ template <typename Parent, typename Child, typename Kind, typename Range> requir
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent, typename Range> requires std::ranges::borrowed_range<Range> && std::same_as<std::ranges::range_value_t<Range>, Parent> [[nodiscard]] auto parent_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
+template <typename Child, typename Parent, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> && std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>, Parent> [[nodiscard]] auto parent_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
 ```
 The same join read the other way: the one row a child points at, or none. Keep `rows` alive while using the lookup or a row it returns.
 
@@ -6249,17 +6251,31 @@ An absent to-one link never satisfies `is`: a window with no active pane is not 
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::same_as<std::ranges::range_value_t<Range>, Parent> [[nodiscard]] auto parent_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
+template <typename Child, typename Parent, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> && std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>, Parent> [[nodiscard]] auto parent_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of-3"></a>
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent, typename Kind, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+template <typename Child, typename Parent, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must " "yield lvalue references");
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of-4"></a>
+#### `parent_of`
+
+```cpp
+template <typename Child, typename Parent, typename Range> requires std::ranges::borrowed_range<Range> && (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must " "yield lvalue references");
+```
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-5"></a>
+#### `parent_of`
+
+```cpp
+template <typename Child, typename Parent, typename Kind, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+```
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-6"></a>
 #### `parent_of`
 
 ```cpp
@@ -8281,14 +8297,14 @@ Chain& new_session(NewSessionOptions options);
 #### `Chain::new_window`
 
 ```cpp
-Chain& new_window(std::string_view session, std::string_view name);
+template <std::convertible_to<std::string_view> Name> Chain& new_window(std::string_view session, Name&& name);
 ```
 
 <a id="libtmux-chain-hpp-chain-new-window-2"></a>
 #### `Chain::new_window`
 
 ```cpp
-Chain& new_window(const SessionId& session, std::string_view name);
+template <std::convertible_to<std::string_view> Name> Chain& new_window(const SessionId& session, Name&& name);
 ```
 
 <a id="libtmux-chain-hpp-chain-new-window-3"></a>
@@ -8309,7 +8325,7 @@ Chain& new_window(const SessionId& session, NewWindowOptions options);
 #### `Chain::split_window`
 
 ```cpp
-Chain& split_window(std::string_view session, std::string_view window);
+template <std::convertible_to<std::string_view> WindowName> Chain& split_window(std::string_view session, WindowName&& window);
 ```
 
 <a id="libtmux-chain-hpp-chain-split-window-2"></a>

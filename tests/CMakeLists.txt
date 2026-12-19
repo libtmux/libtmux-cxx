@@ -1076,6 +1076,7 @@ foreach(
   parse_refuses_a_const_temporary
   relation_join_refuses_a_temporary
   parent_join_refuses_a_temporary
+  parent_join_refuses_a_produced_element
   entity_ids_do_not_mix
   entity_id_value_refuses_a_temporary
   session_name_refuses_a_temporary
@@ -1114,6 +1115,9 @@ foreach(
   elseif(probe STREQUAL "parent_join_refuses_a_temporary")
     set(probe_source relation_join_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_PARENT_JOIN)
+  elseif(probe STREQUAL "parent_join_refuses_a_produced_element")
+    set(probe_source relation_join_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PARENT_PRODUCED)
   elseif(probe STREQUAL "session_name_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
   elseif(probe STREQUAL "window_layout_refuses_a_temporary")

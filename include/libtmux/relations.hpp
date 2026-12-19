@@ -9,6 +9,7 @@
 // silently changes which entities a filter returns.
 
 #include "libtmux/abi.hpp"
+#include <concepts>
 #include <functional>
 #include <ranges>
 #include <string>
@@ -34,6 +35,7 @@ enum class Quantifier { any_of, all_of, none_of, is };
 /// the listing it reads.
 template <typename Parent, typename Child, typename Range>
   requires std::ranges::borrowed_range<Range> &&
+           std::ranges::range<const std::views::all_t<Range>> &&
            std::same_as<std::ranges::range_value_t<Range>, Child>
 [[nodiscard]] auto children_of(Range&& rows, StringFieldHandle<Child> foreign_key,
                                StringFieldHandle<Parent> key) {
@@ -54,6 +56,7 @@ auto children_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) =
 
 template <typename Parent, typename Child, typename Kind, typename Range>
   requires std::ranges::borrowed_range<Range> &&
+           std::ranges::range<const std::views::all_t<Range>> &&
            std::same_as<std::ranges::range_value_t<Range>, Child>
 [[nodiscard]] auto children_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key,
                                IdFieldHandle<Parent, Kind> key) {
@@ -71,7 +74,10 @@ auto children_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind
 /// Keep `rows` alive while using the lookup or a row it returns.
 template <typename Child, typename Parent, typename Range>
   requires std::ranges::borrowed_range<Range> &&
-           std::same_as<std::ranges::range_value_t<Range>, Parent>
+           std::ranges::range<const std::views::all_t<Range>> &&
+           std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> &&
+           std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>,
+                        Parent>
 [[nodiscard]] auto parent_of(Range&& rows, StringFieldHandle<Child> foreign_key,
                              StringFieldHandle<Parent> key) {
   auto view = std::views::all(std::forward<Range>(rows));
@@ -160,12 +166,31 @@ template <typename Entity>
 
 template <typename Child, typename Parent, typename Kind, typename Range>
   requires std::ranges::borrowed_range<Range> &&
-           std::same_as<std::ranges::range_value_t<Range>, Parent>
+           std::ranges::range<const std::views::all_t<Range>> &&
+           std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> &&
+           std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>,
+                        Parent>
 [[nodiscard]] auto parent_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key,
                              IdFieldHandle<Parent, Kind> key) {
   return parent_of<Child, Parent>(std::forward<Range>(rows),
                                   foreign_key.as_string_field(), key.as_string_field());
 }
+
+template <typename Child, typename Parent, typename Kind, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+               (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) &&
+               std::same_as<std::ranges::range_value_t<Range>, Parent>
+auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) =
+    LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must "
+                    "yield lvalue references");
+
+template <typename Child, typename Parent, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+               (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) &&
+               std::same_as<std::ranges::range_value_t<Range>, Parent>
+auto parent_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) =
+    LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must "
+                    "yield lvalue references");
 
 template <typename Child, typename Parent, typename Kind, typename Range>
   requires(!std::ranges::borrowed_range<Range>) &&

@@ -352,8 +352,7 @@ expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) c
                   "psmux can report a failed new-window as an existing window")) {
     return unexpected(std::move(*refusal));
   }
-  const std::string_view window_name =
-      options.name.has_value() ? std::string_view{*options.name} : std::string_view{};
+  const std::string_view window_name = *options.name;
   if (backend() != nullptr) {
     if (auto invalid =
             detail::refuse_name_on_exact_37(*backend(), window_name, "window")) {

@@ -5,6 +5,7 @@
 // Each step validates its arguments as it is added, stopping at the first
 // validation failure so a later valid step cannot mask it.
 
+#include <concepts>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -68,22 +69,26 @@ public:
     return add(std::move(command));
   }
 
-  Chain& new_window(std::string_view session, std::string_view name) {
+  template <std::convertible_to<std::string_view> Name>
+  Chain& new_window(std::string_view session, Name&& name) {
+    const std::string_view window_name{name};
     const auto target = session_target(session);
     if (!target.has_value()) {
       return fail("session name cannot address itself");
     }
-    if (!path_component(name).has_value()) {
+    if (!path_component(window_name).has_value()) {
       return fail("window name cannot address itself");
     }
-    return add(CommandRequest{"new-window", "-t", *target, "-n", escape_literal(name)});
+    return add(
+        CommandRequest{"new-window", "-t", *target, "-n", escape_literal(window_name)});
   }
 
-  Chain& new_window(const SessionId& session, std::string_view name) {
+  template <std::convertible_to<std::string_view> Name>
+  Chain& new_window(const SessionId& session, Name&& name) {
     if (!valid_typed_id(session.value(), '$')) {
       return fail("invalid SessionId: " + session.str());
     }
-    return new_window(session.value(), name);
+    return new_window(session.value(), std::string_view{name});
   }
 
   Chain& new_window(std::string_view session, NewWindowOptions options) {
@@ -129,8 +134,9 @@ public:
     return new_window(session.value(), std::move(options));
   }
 
-  Chain& split_window(std::string_view session, std::string_view window) {
-    const auto target = window_target(session, window);
+  template <std::convertible_to<std::string_view> WindowName>
+  Chain& split_window(std::string_view session, WindowName&& window) {
+    const auto target = window_target(session, std::string_view{window});
     if (!target.has_value()) {
       return fail("window target cannot be addressed");
     }

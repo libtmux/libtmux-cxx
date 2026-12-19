@@ -72,9 +72,9 @@ was recorded as it landed.
   call `matched()`, `timed_out()`, `pane_died()`), check optional presence on
   `pane_id` / `reason`, and assign callbacks under `options.hooks`. (#253)
 
-  Before: `if (waited->present_unconfirmed) report(waited->reason);`
+  Before: `if (waited->pane_died) report(waited->reason);`
 
-  After: `if (waited->outcome == WaitOutcome::timed_out_unconfirmed) report(waited->reason.value_or(""));`
+  After: `if (waited->outcome == WaitOutcome::pane_died) report(waited->reason.value_or(""));`
 
 - Replace bare `bool` parameters with typed option structs: remove
   `Pane::respawn(bool)` in favour of `Pane::respawn(RespawnOptions = {})`, add

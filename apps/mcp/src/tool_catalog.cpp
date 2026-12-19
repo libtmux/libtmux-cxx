@@ -2646,10 +2646,10 @@ resolve_session(const Server& server, std::string_view target) {
         options.first_window_name = optional(arguments, "windowName");
         options.start_directory = optional(arguments, "startDirectory");
         if (arguments.contains("width")) {
-          options.width = static_cast<int>(integer(arguments, "width"));
+          options.width = integer(arguments, "width");
         }
         if (arguments.contains("height")) {
-          options.height = static_cast<int>(integer(arguments, "height"));
+          options.height = integer(arguments, "height");
         }
         const auto session = server.new_session(std::move(options));
         return session.has_value()

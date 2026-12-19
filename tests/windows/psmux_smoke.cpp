@@ -1766,7 +1766,7 @@ int main() {
 
   const auto attach = first_session->attach_command();
   const auto checked_target = first_window->checked_target();
-  if (!require(!attach && !checked_target && !first_window->checked_target() &&
+  if (!require(!attach && !checked_target &&
                    attach.error().kind == libtmux::FailureKind::unsupported &&
                    checked_target.error().kind == libtmux::FailureKind::unsupported &&
                    not_started(attach.error()) && not_started(checked_target.error()),
