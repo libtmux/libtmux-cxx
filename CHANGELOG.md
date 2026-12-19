@@ -97,7 +97,7 @@ was recorded as it landed.
 
   After: `if (!options.name.has_value() || options.name->empty()) reject();`
 
-- Move `std::formatter` specializations for `CommandFailure`, `EntityId`,
+- Move `std::formatter` specialisations for `CommandFailure`, `EntityId`,
   `Session`, `Window`, `Pane`, and `Client` from `libtmux/command.hpp` and
   `libtmux/entities.hpp` into opt-in `libtmux/formatters.hpp` (included by
   `libtmux/libtmux.hpp`). Source-breaking for callers that format those types
@@ -143,12 +143,13 @@ was recorded as it landed.
   private behind `detail::SnapshotFactory` and `detail::Row`. Keep
   `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
   `parse_option`, and `parse_options` public. Source- and ABI-breaking. Use
-  `Snapshot::from_recording` for offline fixtures and `parse_option` /
+  `Snapshot::format_request` (added in #263) for format strings,
+  `Snapshot::from_recording` for offline fixtures, and `parse_option` /
   `parse_options` for option output. (#255)
 
   Before: `libtmux::format_request(fields);`
 
-  After: `libtmux::detail::format_request(fields);`
+  After: `libtmux::Snapshot::format_request(fields);`
 
 - Move 20 auxiliary `Server` methods into four owning value sub-handles:
   `server.buffers()` (`list`, `set`, `load`, `save`), `server.keys()` (`bind`,
@@ -295,9 +296,6 @@ was recorded as it landed.
   audited psmux version. (#269)
 
 - List `error.hpp` and `layout.hpp` in `include/libtmux/README.md`. (#269)
-
-- Note in `CHANGELOG.md` that `Server::bind_key` moved to `server.keys().bind`
-  in #255. (#269)
 
 - Fix British spellings in `docs/compatibility.md` and `docs/windows.md`.
   (#269)

@@ -1378,7 +1378,7 @@ See the [AI policy](https://libtmux.org/en/meta/ai-policy/), also kept as
 
 MIT. See [LICENSE](LICENSE).
 
-All 19 language ports and companion APIs are indexed at
+Other language ports and companion APIs are indexed at
 [libtmux.org](https://libtmux.org/).
 
 [example-api-build]: examples/api/README.md#build-a-standalone-consumer

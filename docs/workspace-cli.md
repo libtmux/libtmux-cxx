@@ -387,7 +387,7 @@ settings and foreground ownership. Shell execution has no fixed deadline.
 Plugin/custom-builder execution, dynamic session/configuration-name completion, full
 configuration/import/capture coverage and supported-platform packaging remain
 incomplete. Terminal suspend/resume job
-control and non-Linux terminal behavior still need verification. Unsupported
+control and non-Linux terminal behaviour still need verification. Unsupported
 extensions return explicit errors; parser coverage alone does not establish
 support for every configuration or execution path.
 

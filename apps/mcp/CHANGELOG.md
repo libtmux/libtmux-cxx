@@ -19,20 +19,24 @@ was recorded as it landed.
 ## Unreleased
 
 - `find_pane_by_position` uses `Server::panes()` instead of raw `list-panes`
-  tab parsing, and `wait_for_text` caps the `resolve_pane_server_identity`
-  probe to 500 ms and re-checks cancellation immediately after it returns. (#265)
+  tab parsing. (#265)
+- `wait_for_text` caps the `resolve_pane_server_identity` probe to 500 ms and
+  re-checks cancellation immediately after it returns. (#265)
 - `wait_for_text` returns cancellation immediately when pre-cancelled before
-  running `resolve_pane_server_identity`; `pane_preflight.cpp` reuses
-  `libtmux::Snapshot::format_request` instead of a duplicate encoder; and
-  `environment_value.hpp` uses `_dupenv_s` on MSVC with no warning pragma. (#263)
+  running `resolve_pane_server_identity`. (#263)
+- `pane_preflight.cpp` reuses `libtmux::Snapshot::format_request` instead of a
+  duplicate encoder. (#263)
+- `environment_value.hpp` uses `_dupenv_s` on MSVC with no warning pragma.
+  (#263)
 - `tmux_error()` formats failures with `libtmux::to_string(error)`, reporting
   failure kind, diagnostic, and delivery status for retry decisions. (#257)
 - `CallContext::cancel` accepts a portable `libtmux::CancellationToken` and
   `wait_for_text` honours it directly. (#257)
 - `Parameter::default_value` publishes JSON Schema `default` values on optional
   parameters (validated against required, type, range, length, and enum
-  constraints); `send_key_operations` documents its item fields; server
-  `instructions` points callers to `call_read_tools_batch` and
+  constraints). (#257)
+- `send_key_operations` documents its item fields. (#257)
+- Server `instructions` points callers to `call_read_tools_batch` and
   `wait_for_text`. (#257)
 
 ## 0.1.2 (2026-12-18)

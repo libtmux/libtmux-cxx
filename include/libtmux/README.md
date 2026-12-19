@@ -66,7 +66,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 |---|---|
 | [`server.hpp`](server.hpp) | `Server`, `ServerGuard`, `ServerSnapshot`, and sub-handles (`buffers()`, `keys()`, `environment()`, `options()`) |
 | [`capabilities.hpp`](capabilities.hpp) | Local backend and feature discovery, including the bounded psmux surface |
-| [`entities.hpp`](entities.hpp) | `Session`, `Window`, `Pane`, `Client`, `Buffer`, and the option structs their creators take |
+| [`entities.hpp`](entities.hpp) | `Session`, `Window`, `Pane`, `Client`, `Buffer`, `CaptureOptions`, and the option structs their creators take |
 | [`socket.hpp`](socket.hpp) | How a server is addressed, and what makes an address valid |
 | [`target.hpp`](target.hpp) | The id-based targets every operation is addressed by |
 | [`delivery.hpp`](delivery.hpp) | `DeliveryStatus` — whether a failed command was not started, written, answered, or left indeterminate |
@@ -83,7 +83,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`snapshot.hpp`](snapshot.hpp) | The shared listing an entity is one row of, and `kFormatSeparator` |
 | [`format.hpp`](format.hpp) | Composing format strings, escaping the `#` that would otherwise expand |
 | [`formatters.hpp`](formatters.hpp) | Opt-in `std::formatter` specialisations for `CommandFailure`, `EntityId`, `Session`, `Window`, `Pane`, and `Client` |
-| [`capture.hpp`](capture.hpp) | `CaptureOptions` — what to read out of a pane, and how much |
+| [`capture.hpp`](capture.hpp) | `capture_lines`, `without_trailing_blanks`, and `output_confirms` — framing and confirming captured pane output |
 
 ### Sending work
 

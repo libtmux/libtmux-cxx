@@ -141,7 +141,6 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
   const auto started = std::chrono::steady_clock::now();
 
   libtmux::WaitOptions options;
-  options.timeout = budget;
   // Retain submitted echoes across TTL expiry, but re-read pending input.
   const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
       budget - (std::chrono::steady_clock::now() - started));

@@ -378,8 +378,12 @@ poll_for_text(Wait& wait, WaitPath path, std::string last) {
   return timed_out(wait, path, std::move(last), last_cursor);
 }
 
+constexpr std::string_view kPaneIoRefusal =
+    "psmux can capture the active pane for a stale target";
+
 [[nodiscard]] expected<WaitResult, CommandFailure>
-stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
+stream_for_text(Wait& wait, std::string_view session_id, std::string screen,
+                std::optional<PaneCursor> entry_cursor) {
   if (gave_up(wait.options)) {
     return unexpected(cancelled_failure());
   }
@@ -388,7 +392,8 @@ stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
   }
   const auto remaining = wait.deadline.remaining();
   if (!remaining.has_value()) {
-    return timed_out(wait, WaitPath::capture_before_control, std::move(screen));
+    return timed_out(wait, WaitPath::capture_before_control, std::move(screen),
+                     entry_cursor);
   }
 
   ConnectionOptions options;
@@ -398,8 +403,12 @@ stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
   options.pause_after = std::chrono::seconds{2};
   auto connected = wait.server.control_with_options(session_id, std::move(options));
   if (!connected.has_value()) {
+    if (gave_up(wait.options)) {
+      return unexpected(cancelled_failure());
+    }
     if (wait.deadline.expired()) {
-      return timed_out(wait, WaitPath::capture_before_control, std::move(screen));
+      return timed_out(wait, WaitPath::capture_before_control, std::move(screen),
+                       entry_cursor);
     }
     return poll_for_text(wait, WaitPath::capture_polling, std::move(screen));
   }
@@ -564,15 +573,14 @@ stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
     }
     wait.session_known = true;
   }
-  return stream_for_text(wait, wait.session_id, std::move(screen));
+  return stream_for_text(wait, wait.session_id, std::move(screen), cursor);
 }
 
 } // namespace
 
 expected<WaitResult, CommandFailure>
 Pane::wait_for_text(std::string_view wanted, const WaitOptions& options) const {
-  if (auto refusal = refused(ServerFeature::pane_io,
-                             "psmux can capture the active pane for a stale target")) {
+  if (auto refusal = refused(ServerFeature::pane_io, kPaneIoRefusal)) {
     return unexpected(std::move(*refusal));
   }
   auto server = this->server();
@@ -593,11 +601,10 @@ expected<WaitResult, CommandFailure>
 Server::wait_for_text(std::string_view target, std::string_view wanted,
                       const WaitOptions& options) const {
   if (capabilities().refuses(ServerFeature::pane_io)) {
-    return unexpected(CommandFailure{
-        .kind = FailureKind::unsupported,
-        .delivery = DeliveryStatus::not_started,
-        .exit_code = 0,
-        .diagnostic = "psmux can capture the active pane for a stale target"});
+    return unexpected(CommandFailure{.kind = FailureKind::unsupported,
+                                     .delivery = DeliveryStatus::not_started,
+                                     .exit_code = 0,
+                                     .diagnostic = std::string{kPaneIoRefusal}});
   }
   // One deadline covers the lookup and the wait, because the caller's budget is
   // for the whole question: a target that will not resolve must not be able to

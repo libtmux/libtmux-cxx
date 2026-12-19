@@ -72,7 +72,7 @@ tmux dispatch are not atomic; the MCP never exits or cancels a pane mode.
 itself and the self-bounded `wait_for_text`. Exact tool exclusions prune its
 published variants, declared authority, and dispatch together. Selecting only
 the aggregate keeps those nested operations callable without advertising them
-separately. `onError` selects stop or continue behavior. Completed rows remain
+separately. `onError` selects stop or continue behaviour. Completed rows remain
 in order, and oversized nested payloads are marked and elided to keep the
 complete newline-terminated JSON-RPC response, including its request ID, within
 exactly 1,000,000 serialized bytes.
@@ -714,7 +714,7 @@ errors.
 The `2025-11-25` and current `2026-07-28` revisions report missing, unknown,
 wrongly typed, out-of-range, or oversized tool arguments as a completed
 `tools/call` result with `isError: true`, so a model can correct the input. The
-three older legacy revisions retain their deployed `-32602` behavior. A
+three older legacy revisions retain their deployed `-32602` behaviour. A
 malformed `tools/call` envelope, such as a non-object `arguments`, remains
 `-32602` in every revision. Current results also carry `resultType: "complete"`;
 legacy results do not. Tmux refusing a well-formed call is a tool result with

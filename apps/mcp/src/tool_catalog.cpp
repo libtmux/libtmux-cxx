@@ -696,24 +696,25 @@ resolve_session(const Server& server, std::string_view target) {
       },
       "Return bytes after a bounded client cursor and a replacement cursor.");
 
-  inspect_terminal("snapshot_pane", "Snapshot a tmux pane",
-                   {field("paneId", "Stable pane ID.", InputSink::tmux_lookup, true,
-                          ArgumentType::string, {}, {}, detail::kTargetCharacters)},
-                   OutputShape::object,
-                   [](const Server& server, const Arguments& arguments,
-                      const CallContext&) -> ToolResult {
-                     const auto pane = server.pane(required(arguments, "paneId"));
-                     if (!pane.has_value()) {
-                       return failure(pane.error());
-                     }
-                     const auto captured = pane->capture();
-                     return captured.has_value()
-                                ? detail::output({{"pane", detail::pane_value(*pane)},
-                                                  {"text", *captured}})
-                                : failure(captured.error());
-                   },
-                   "Return pane metadata and visible terminal content from one call.",
-                   {OutputClass::tmux_metadata, OutputClass::terminal_content});
+  inspect_terminal(
+      "snapshot_pane", "Snapshot a tmux pane",
+      {field("paneId", "Stable pane ID.", InputSink::tmux_lookup, true,
+             ArgumentType::string, {}, {}, detail::kTargetCharacters)},
+      OutputShape::object,
+      [](const Server& server, const Arguments& arguments,
+         const CallContext&) -> ToolResult {
+        const auto pane = server.pane(required(arguments, "paneId"));
+        if (!pane.has_value()) {
+          return failure(pane.error());
+        }
+        const auto captured = pane->capture();
+        return captured.has_value()
+                   ? detail::output(
+                         {{"pane", detail::pane_value(*pane)}, {"text", *captured}})
+                   : failure(captured.error());
+      },
+      "Return pane metadata and visible terminal content in one tool call.",
+      {OutputClass::tmux_metadata, OutputClass::terminal_content});
 
   inspect_terminal(
       "search_panes", "Search tmux panes",

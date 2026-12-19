@@ -142,7 +142,7 @@ keep the stable IDs they return. These are the common workflows:
 | [`create_window`][tool-create_window] | `session`, `name?`, `startDirectory?` | New window ID and owning session ID |
 | [`capture_pane`][tool-capture_pane] | `paneId`, `history?` | Visible or retained pane text |
 | [`capture_since`][tool-capture_since] | `paneId`, `cursor?` | Text after a byte cursor and a replacement cursor |
-| [`snapshot_pane`][tool-snapshot_pane] | `paneId` | Pane metadata and visible text from one call |
+| [`snapshot_pane`][tool-snapshot_pane] | `paneId` | Pane metadata and visible text in one tool call |
 | [`paste_text`][tool-paste_text] | `paneId`, `text` | Pane ID after pasting literal text |
 | [`send_keys`][tool-send_keys] | `paneId`, `keys` | Pane ID and every resolved synchronized target |
 | [`wait_for_text`][tool-wait_for_text] | `target`, `text`, `timeout_ms?` | Match, timeout, elapsed time, transport mode, and final capture |
