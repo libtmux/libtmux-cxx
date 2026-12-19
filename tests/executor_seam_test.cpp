@@ -492,17 +492,29 @@ TEST(ExecutorSeam, AnArgumentMarkedSensitiveIsRedactedFromASuccessfulReport) {
       record(observed));
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
 
-  // The structured field keeps its placeholder even when it spells the value.
-  const std::string value{"NAME=RED"};
-  CommandRequest request{"set-environment", "-g"};
-  request.push_back(libtmux::CommandArgument::sensitive_range(value, 5U, 3U));
-  ASSERT_TRUE(server->run(request).has_value());
+  // Non-colliding secrets keep the placeholder for the marked range only.
+  const std::string non_colliding{"NAME=secret-value"};
+  CommandRequest clean_request{"set-environment", "-g"};
+  clean_request.push_back(
+      libtmux::CommandArgument::sensitive_range(non_colliding, 5U, 12U));
+  ASSERT_TRUE(server->run(clean_request).has_value());
 
   ASSERT_EQ(observed.size(), 1U);
-  // Only the marked range goes, and the argument stays one element.
-  EXPECT_EQ(observed.front().argv,
+  EXPECT_EQ(observed.back().argv,
             (std::vector<std::string>{"set-environment", "-g", "NAME=[REDACTED]"}));
-  EXPECT_FALSE(observed.front().failure.has_value());
+  EXPECT_FALSE(observed.back().failure.has_value());
+
+  // Marker-substring secrets clear the placeholder so argv cannot echo the
+  // secret inside `[REDACTED]`, matching `rendered_command`.
+  const std::string colliding{"NAME=RED"};
+  CommandRequest request{"set-environment", "-g"};
+  request.push_back(libtmux::CommandArgument::sensitive_range(colliding, 5U, 3U));
+  ASSERT_TRUE(server->run(request).has_value());
+
+  ASSERT_EQ(observed.size(), 2U);
+  EXPECT_EQ(observed.back().argv,
+            (std::vector<std::string>{"set-environment", "-g", "NAME="}));
+  EXPECT_FALSE(observed.back().failure.has_value());
 }
 
 TEST(ExecutorSeam, ListingsOverAControlConnectionMatchTheLaunchingPath) {
