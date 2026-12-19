@@ -771,44 +771,26 @@ resolve_session(const Server& server, std::string_view target) {
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
-        const auto reply = server.run({"list-panes", "-a", "-F",
-                                       "#{pane_id}\t#{window_id}\t#{pane_left}\t"
-                                       "#{pane_top}\t#{pane_width}\t#{pane_height}"});
-        if (!reply.has_value()) {
-          return failure(reply.error());
+        const auto panes = server.panes();
+        if (!panes.has_value()) {
+          return failure(panes.error());
         }
         const long long row = integer(arguments, "row");
         const long long column = integer(arguments, "column");
         const std::string window = optional(arguments, "windowId");
-        for (const std::string_view line : lines(*reply)) {
-          std::vector<std::string_view> parts;
-          std::size_t offset = 0U;
-          while (offset <= line.size()) {
-            const auto end = line.find('\t', offset);
-            parts.push_back(line.substr(offset, end == std::string_view::npos
-                                                    ? std::string_view::npos
-                                                    : end - offset));
-            if (end == std::string_view::npos) {
-              break;
-            }
-            offset = end + 1U;
-          }
-          if (parts.size() != 6U || (!window.empty() && parts[1] != window)) {
+        for (const Pane& pane : *panes) {
+          const libtmux::WindowId window_id = pane.window_id();
+          if (!window.empty() && window_id.value() != window) {
             continue;
           }
-          const auto number = [](std::string_view text) {
-            long long result = 0;
-            static_cast<void>(
-                std::from_chars(text.data(), text.data() + text.size(), result));
-            return result;
-          };
-          const long long left = number(parts[2]);
-          const long long top = number(parts[3]);
-          const long long width = number(parts[4]);
-          const long long height = number(parts[5]);
+          const long long left = pane.left();
+          const long long top = pane.top();
+          const long long width = pane.width();
+          const long long height = pane.height();
           if (column >= left && column < left + width && row >= top &&
               row < top + height) {
-            return detail::output({{"pane_id", parts[0]}, {"window_id", parts[1]}});
+            return detail::output(
+                {{"pane_id", pane.id().str()}, {"window_id", window_id.str()}});
           }
         }
         return libtmux::unexpected(ToolError{true, "no pane contains that position"});

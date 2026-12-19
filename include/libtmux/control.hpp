@@ -94,8 +94,9 @@ public:
   Parser(std::size_t retained_reply_bytes, std::size_t line_bytes) noexcept
       : retained_reply_bytes_{retained_reply_bytes}, line_bytes_{line_bytes} {}
 
-  expected<std::vector<Event>, ProtocolError> feed(std::span<const std::byte> bytes);
-  expected<void, ProtocolError> finish();
+  [[nodiscard]] expected<std::vector<Event>, ProtocolError>
+  feed(std::span<const std::byte> bytes);
+  [[nodiscard]] expected<void, ProtocolError> finish();
 
 private:
   std::vector<std::byte> pending_;
@@ -274,8 +275,8 @@ public:
   /// A refusal comes back as a `connection_error` with
   /// `DeliveryStatus::not_started` and leaves the connection usable. A command
   /// held in a string tmux parses later is not read; see the README.
-  ControlRequestResult execute(ControlRequest request,
-                               std::chrono::steady_clock::time_point deadline);
+  [[nodiscard]] ControlRequestResult
+  execute(ControlRequest request, std::chrono::steady_clock::time_point deadline);
   /// Every outside-block event tmux has written since the last call.
   ///
   /// Taking drains: what comes back will not come back again. It says nothing
@@ -335,7 +336,7 @@ public:
   ///     The pane freezes for every attached client and tool, not only this
   ///     connection, and what it printed while muted arrives as a backlog on
   ///     resume (measured against raw tmux, both directions).
-  expected<void, ProtocolError>
+  [[nodiscard]] expected<void, ProtocolError>
   set_pane_output(std::string_view pane, bool deliver,
                   std::chrono::steady_clock::time_point deadline);
 
@@ -366,7 +367,7 @@ public:
   /// missed to keep the shared log bounded. Each watch has its own count.
   [[nodiscard]] std::size_t dropped_notifications() const noexcept;
   [[nodiscard]] std::int64_t native_child_pid() const noexcept;
-  expected<void, ProtocolError>
+  [[nodiscard]] expected<void, ProtocolError>
   shutdown(std::chrono::steady_clock::time_point deadline);
 
 private:

@@ -201,6 +201,25 @@ was recorded as it landed.
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
 
+- Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
+  (matching `Pane::wait_for_text`) and reuse `detail::is_typed_id` in the
+  `PaneId` overload.
+
+- Route `redacted_argv` through `redacted_text` so marked secrets that are
+  substrings of `[REDACTED]` cannot appear in `CommandReport::argv`.
+
+- Add `[[nodiscard]]` to `Parser::{feed,finish}` and
+  `Connection::{execute,set_pane_output,shutdown}`.
+
+- Release `CancellationCallback`'s `CancellationState` reference before inline
+  execution on an already-stopped token, and replace `submitting_thread_` /
+  `submitting_` in `execution.hpp` with a single
+  `std::atomic<std::thread::id>`.
+
+- Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
+  doc comments, replace `<code>\%output</code>` with backticks, and check
+  `ControlBlock::terminal` in `examples/06-streaming.cpp`.
+
 - Add `Snapshot::format_request(std::span<const std::string_view>)` as the
   single public tmux `-F` format encoder alongside `Snapshot::from_recording`
   and `kFormatSeparator` / `kFormatEscape`. (#263)

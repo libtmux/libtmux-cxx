@@ -4100,7 +4100,7 @@ The visible contents, as tmux printed them. `capture_lines` frames it into lines
 ```cpp
 [[nodiscard]] expected<WaitResult, CommandFailure> wait_for_text(std::string_view wanted, const WaitOptions& options = {}) const;
 ```
-Wait until this pane produces `wanted`, rather than until it merely appears on screen. Prefers the control stream's <code>\%output</code> and falls back to re-reading the screen when no connection can be opened; `WaitOptions` says which, and `WaitResult::path` says which answered. A caller that typed the text it is waiting for names it in `WaitOptions::sent`, or the shell's echo of its own command is credited to the pane as output.
+Wait until this pane produces `wanted`, rather than until it merely appears on screen. Prefers the control stream's `%output` and falls back to re-reading the screen when no connection can be opened; `WaitOptions` says which, and `WaitResult::path` says which answered. A caller that typed the text it is waiting for names it in `WaitOptions::sent`, or the shell's echo of its own command is credited to the pane as output.
 
 <a id="libtmux-entities-hpp-pane-set-width"></a>
 #### `Pane::set_width`
@@ -4209,7 +4209,7 @@ Forget the scrollback, which is the only way to bound a pane's memory without re
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> expand(std::string_view format) const;
 ```
-Ask tmux to expand a format against this pane. `#{pane_current_command}` and `#{pane_current_path}` are the two most callers reach for, and neither is a field this class carries: both change under a value that stays still.  Guarded like the session and window forms, because tmux answers a pane that has gone with a blank and a zero exit status.
+Ask tmux to expand a format against this pane, useful for dynamic tokens outside the snapshot (`#{pane_pid}`, `#{cursor_x}`) or for re-reading one pane without listing every pane on the server.  Guarded like the session and window forms, because tmux answers a pane that has gone with a blank and a zero exit status.
 
 <a id="libtmux-entities-hpp-pane-show-message"></a>
 #### `Pane::show_message`
@@ -7325,7 +7325,7 @@ void push_back(CommandArgument argument);
 <a id="libtmux-command-hpp-commandreport"></a>
 ### `CommandReport`
 
-Told about every command, as it finishes.  The library masks marked argument bytes in the command description and argument list. It also filters exact byte matches from failure diagnostics. Escaped, truncated, or otherwise transformed copies can remain.  Synchronous calls invoke it on their caller's thread. Asynchronous calls invoke it only on the thread calling `CommandRuntime::dispatch_ready`. No internal lock is held; a shared observer must synchronise itself.
+Told about every command, as it finishes.  The library masks marked argument bytes in the command description and argument list. It also filters exact byte matches from failure diagnostics. Escaped, truncated, or otherwise transformed copies can remain.  Synchronous calls invoke it on their caller's thread. Asynchronous calls invoke it only on the thread calling `CommandRuntime::dispatch_ready`. No internal lock is held; a shared observer must synchronise itself. Every member expires on return; a caller keeping any of it copies it.
 
 ```cpp
 struct CommandReport;
@@ -7366,7 +7366,7 @@ How long the command took, measured around its dispatch. Absent when nothing was
 <a id="libtmux-command-hpp-commandobserver"></a>
 ### `CommandObserver`
 
-Every member expires on return; a caller keeping any of it copies it.  Accepts both copyable and move-only callables. Copyable callables are cloned on copy so observation teardown runs when an observation is discarded, matching `std::function`; move-only callables share storage via `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy the observer handle. Null pointers and empty `std::function` values produce an empty observer.
+Copyable observer callback invoked with a `CommandReport` for each command.  Accepts both copyable and move-only callables. Copyable callables are cloned on copy so observation teardown runs when an observation is discarded, matching `std::function`; move-only callables share storage via `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy the observer handle. Null pointers and empty `std::function` values produce an empty observer.
 
 ```cpp
 class CommandObserver final;
@@ -7865,14 +7865,14 @@ Zero means unbounded, which only a test that owns both ends should ask for.
 #### `Parser::feed`
 
 ```cpp
-expected<std::vector<Event>, ProtocolError> feed(std::span<const std::byte> bytes);
+[[nodiscard]] expected<std::vector<Event>, ProtocolError> feed(std::span<const std::byte> bytes);
 ```
 
 <a id="libtmux-control-hpp-parser-finish"></a>
 #### `Parser::finish`
 
 ```cpp
-expected<void, ProtocolError> finish();
+[[nodiscard]] expected<void, ProtocolError> finish();
 ```
 
 <a id="libtmux-control-hpp-controlcommand"></a>
@@ -8164,7 +8164,7 @@ Connection& operator=(const Connection&) = delete;
 #### `Connection::execute`
 
 ```cpp
-ControlRequestResult execute(ControlRequest request, std::chrono::steady_clock::time_point deadline);
+[[nodiscard]] ControlRequestResult execute(ControlRequest request, std::chrono::steady_clock::time_point deadline);
 ```
 Completes at this request's private protocol boundary and preserves every guarded block before it. This is wire evidence, not a final command result: tmux may end a block before a waiting job or file operation later reports unguarded output or failure. Use `Server::run` when final success or failure is required.  Each command is held to the checks `Server::run` applies to a literal command, under its alias or any unique prefix, before anything is written. A refusal comes back as a `connection_error` with `DeliveryStatus::not_started` and leaves the connection usable. A command held in a string tmux parses later is not read; see the README.
 
@@ -8204,7 +8204,7 @@ A descriptor that is readable exactly when a take would return something.  For a
 #### `Connection::set_pane_output`
 
 ```cpp
-expected<void, ProtocolError> set_pane_output(std::string_view pane, bool deliver, std::chrono::steady_clock::time_point deadline);
+[[nodiscard]] expected<void, ProtocolError> set_pane_output(std::string_view pane, bool deliver, std::chrono::steady_clock::time_point deadline);
 ```
 Stop or resume `%output` for one pane, on a connection that asked for it.  The direction is not symmetrical, because tmux is not: a connection that started without `pane_output` cannot be made to listen to anything, and muting is the only per-pane control it offers. So this narrows what a listening connection receives; it cannot widen a silent one.  Resuming clears both mute and pause, starting at tmux's current output offset. What a caller sees for output produced while muted differs by tmux version, and is not this library's choice either way:  - Before tmux 3.7, muting stops delivery to this connection only. What the pane printed while muted is lost — resuming never replays it. - On tmux 3.7+, muting stops tmux from reading the pane's pty at all. The pane freezes for every attached client and tool, not only this connection, and what it printed while muted arrives as a backlog on resume (measured against raw tmux, both directions).
 
@@ -8250,7 +8250,7 @@ How many outside-block events this Connection's legacy taking cursor missed to k
 #### `Connection::shutdown`
 
 ```cpp
-expected<void, ProtocolError> shutdown(std::chrono::steady_clock::time_point deadline);
+[[nodiscard]] expected<void, ProtocolError> shutdown(std::chrono::steady_clock::time_point deadline);
 ```
 
 <a id="libtmux-control-hpp-free-symbols"></a>

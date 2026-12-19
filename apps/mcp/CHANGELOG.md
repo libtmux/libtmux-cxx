@@ -18,6 +18,9 @@ was recorded as it landed.
 
 ## Unreleased
 
+- `find_pane_by_position` uses `Server::panes()` instead of raw `list-panes`
+  tab parsing, and `wait_for_text` caps the `resolve_pane_server_identity`
+  probe to 500 ms and re-checks cancellation immediately after it returns.
 - `wait_for_text` returns cancellation immediately when pre-cancelled before
   running `resolve_pane_server_identity`; `pane_preflight.cpp` reuses
   `libtmux::Snapshot::format_request` instead of a duplicate encoder; and

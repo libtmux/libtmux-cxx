@@ -2458,6 +2458,58 @@ TEST(ServerContract, AProbeThatUsesTheWholeDeadlineFailsBeforeDispatch) {
   EXPECT_LT(took, 450ms);
 }
 
+TEST(ServerContract, ServerWaitForTextRefusesWhenPaneIoIsUnsupported) {
+  struct CountingExecutor final : libtmux::CommandExecutor {
+    mutable std::atomic<std::size_t> calls{0U};
+    libtmux::expected<std::string, libtmux::CommandFailure>
+    run(const libtmux::CommandRequest&, std::optional<std::chrono::milliseconds>,
+        std::optional<std::size_t>) const override {
+      calls.fetch_add(1U, std::memory_order_relaxed);
+      return std::string{"%0\tmain\n"};
+    }
+  };
+  auto executor = std::make_shared<CountingExecutor>();
+  auto server = Server::over(
+      executor,
+      libtmux::ExecutorOptions{.implementation = libtmux::ServerImplementation::psmux});
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  ASSERT_TRUE(server->capabilities().refuses(libtmux::ServerFeature::pane_io));
+
+  const auto by_target = server->wait_for_text("main:0.0", "ready");
+  ASSERT_FALSE(by_target.has_value());
+  EXPECT_EQ(by_target.error().kind, libtmux::FailureKind::unsupported);
+  EXPECT_EQ(by_target.error().delivery, DeliveryStatus::not_started);
+
+  const auto by_id = server->wait_for_text(libtmux::PaneId{"%0"}, "ready");
+  ASSERT_FALSE(by_id.has_value());
+  EXPECT_EQ(by_id.error().kind, libtmux::FailureKind::unsupported);
+  EXPECT_EQ(by_id.error().delivery, DeliveryStatus::not_started);
+  EXPECT_EQ(executor->calls.load(std::memory_order_relaxed), 0U);
+}
+
+TEST(ServerContract, RedactedArgvGuardsAgainstMarkerSubstringSecrets) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+
+  std::string seen_command;
+  std::vector<std::string> seen_argv;
+  auto server = Server::at_socket_path(
+      fixture->socket_path().string(), [&](const libtmux::CommandReport& report) {
+        seen_command = std::string{report.command};
+        seen_argv.assign(report.argv.begin(), report.argv.end());
+      });
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+
+  libtmux::CommandRequest request{"display-message", "-p"};
+  request.push_back(libtmux::CommandArgument::sensitive("RED"));
+  const auto answer = server->run(request);
+  ASSERT_TRUE(answer.has_value()) << answer.error().diagnostic;
+  EXPECT_EQ(*answer, "RED\n");
+  EXPECT_EQ(seen_command.find("RED"), std::string::npos);
+  ASSERT_EQ(seen_argv.size(), 3U);
+  EXPECT_EQ(seen_argv[2].find("RED"), std::string::npos);
+}
+
 TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadline) {
   using namespace std::chrono_literals;
   auto fixture = libtmux::test::ScopedTmuxServer::start();

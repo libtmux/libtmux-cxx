@@ -207,8 +207,7 @@ std::vector<std::string> redacted_argv(const CommandRequest& command) {
   argv.reserve(command.size());
   for (const CommandArgument& argument : command.arguments()) {
     argv.push_back(parts.empty() ? argument.value()
-                                 : replace_sensitive_parts(argument.value(), parts,
-                                                           redaction_marker));
+                                 : redacted_text(argument.value(), parts));
   }
   return argv;
 }

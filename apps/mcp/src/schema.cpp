@@ -30,15 +30,17 @@ const std::string kInstructions =
 constexpr std::string_view kCapabilityMetadata = "com.git-pull.libtmux-mcp/capability";
 
 [[nodiscard]] std::string shell_quote(std::string_view value) {
-  std::string quoted{"'"};
+  std::string quoted;
+  quoted.reserve(value.size() + 2U);
+  quoted.push_back('\'');
   for (const char character : value) {
     if (character == '\'') {
       quoted += "'\"'\"'";
     } else {
-      quoted += character;
+      quoted.push_back(character);
     }
   }
-  quoted += '\'';
+  quoted.push_back('\'');
   return quoted;
 }
 

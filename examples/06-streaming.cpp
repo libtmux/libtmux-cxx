@@ -65,6 +65,16 @@ int main() {
     std::fprintf(stderr, "%s\n", ran.connection_error->message.c_str());
     return 1;
   }
+  for (const auto& block : ran.blocks) {
+    if (block.terminal == libtmux::ControlTerminal::error) {
+      std::fputs("control command failed: ", stderr);
+      for (const std::byte byte : block.body) {
+        std::fputc(std::to_integer<unsigned char>(byte), stderr);
+      }
+      std::fputc('\n', stderr);
+      return 1;
+    }
+  }
 
   // Wait for tmux to say so, rather than asking repeatedly. One loop: the
   // range waits, ends at its deadline, and hands back each answer read for

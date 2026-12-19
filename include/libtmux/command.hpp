@@ -242,6 +242,7 @@ private:
 /// Synchronous calls invoke it on their caller's thread. Asynchronous calls
 /// invoke it only on the thread calling `CommandRuntime::dispatch_ready`.
 /// No internal lock is held; a shared observer must synchronise itself.
+/// Every member expires on return; a caller keeping any of it copies it.
 struct CommandReport {
   /// A human-readable command description with marked argument bytes masked.
   std::string_view command;
@@ -263,7 +264,7 @@ struct IsStdFunction<std::function<Signature>> : std::true_type {};
 template <typename T> inline constexpr bool is_std_function_v = IsStdFunction<T>::value;
 } // namespace detail
 
-/// Every member expires on return; a caller keeping any of it copies it.
+/// Copyable observer callback invoked with a `CommandReport` for each command.
 ///
 /// Accepts both copyable and move-only callables. Copyable callables are
 /// cloned on copy so observation teardown runs when an observation is

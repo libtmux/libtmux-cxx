@@ -5,6 +5,7 @@
 
 #include "libtmux/detail/command_completion.hpp"
 #include "libtmux/server.hpp"
+#include <atomic>
 #include <cstdint>
 
 #include <exception>
@@ -128,10 +129,9 @@ private:
     explicit_cancellation_.reset();
     answer_.emplace(std::move(answer));
     std::unique_lock lock{handoff_};
-    submitting_thread_ = std::this_thread::get_id();
-    submitting_ = true;
+    submitting_thread_.store(std::this_thread::get_id(), std::memory_order_release);
     stdexec::start(delivery_);
-    submitting_ = false;
+    submitting_thread_.store(std::thread::id{}, std::memory_order_release);
     auto inline_result = std::move(inline_result_);
     lock.unlock();
     if (inline_result) {
@@ -140,7 +140,8 @@ private:
   }
 
   void scheduled(ScheduledResult result) noexcept {
-    if (std::this_thread::get_id() == submitting_thread_ && submitting_) {
+    if (std::this_thread::get_id() ==
+        submitting_thread_.load(std::memory_order_acquire)) {
       inline_result_.emplace(std::move(result));
       return;
     }
@@ -183,8 +184,7 @@ private:
   std::exception_ptr cancellation_error_;
   std::optional<Result> answer_;
   std::mutex handoff_;
-  std::thread::id submitting_thread_;
-  bool submitting_{};
+  std::atomic<std::thread::id> submitting_thread_{};
   std::optional<ScheduledResult> inline_result_;
   stdexec::connect_result_t<decltype(schedule_delivery(std::declval<Scheduler>())),
                             Delivery>
