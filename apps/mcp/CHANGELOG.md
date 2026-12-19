@@ -18,6 +18,8 @@ was recorded as it landed.
 
 ## Unreleased
 
+- Clarify `snapshot_pane` wording in `tool_catalog.cpp` and `README.md` ("in
+  one tool call"). (#271)
 - `find_pane_by_position` uses `Server::panes()` instead of raw `list-panes`
   tab parsing. (#265)
 - `wait_for_text` caps the `resolve_pane_server_identity` probe to 500 ms and

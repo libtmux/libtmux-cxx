@@ -207,9 +207,9 @@ was recorded as it landed.
   `Window::split()`, and `Pane::split()`. Behavioural-breaking. Pass
   `SplitOptions{.focus = true}` to keep switching focus to the new pane. (#271)
 
-  Before: `chain.split_window(session, "editor");`
+  Before: `chain.split_window("work", "editor");`
 
-  After: `chain.split_window("editor", {.focus = true});`
+  After: `chain.split_window("work:editor", {.focus = true});`
 
 ### Server
 
@@ -311,13 +311,11 @@ was recorded as it landed.
   `include/libtmux/README.md` and document that `NewWindowOptions::name` and
   `NewSessionOptions::name` are required and non-empty. (#271)
 
-- Fix residual American spellings in `formatters.hpp`, `docs/windows.md`,
-  `docs/mcp-server.md`, `docs/workspace-cli.md`, and `CHANGELOG.md`. (#271)
+- Fix residual American spellings in `formatters.hpp`, `docs/api.md`,
+  `docs/windows.md`, `docs/mcp-server.md`, `docs/workspace-cli.md`, and
+  `CHANGELOG.md`. (#271)
 
 - Reword the uncited language-port count in `README.md`. (#271)
-
-- Clarify `snapshot_pane` wording in `apps/mcp/src/tool_catalog.cpp` and
-  `apps/mcp/README.md` ("in one tool call"). (#271)
 
 - Update `Pane::wait_for_text` documentation to reference
   `WaitOptions::hooks.sent` (`WaitHooks::sent`) and remove the stale claim that
