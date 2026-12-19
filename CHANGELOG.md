@@ -201,6 +201,10 @@ was recorded as it landed.
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
 
+- Return `WaitPath::capture_before_control` directly when `wait_for_text`'s
+  control fallback fails after the deadline has expired instead of entering
+  `poll_for_text` with `WaitPath::capture_polling`. (#269)
+
 - Route `wait_for_text` control connections through
   `Server::control_with_options()` using `#{session_id}` so
   `ExecutionPolicy::tmux_binary`, inode-pinned socket routes, and session names
@@ -271,7 +275,23 @@ was recorded as it landed.
   `Command`, `Buffer`, and `Client` with per-entity `Field` enums and
   `field_name()`. (#251)
 
+### Chain
+
+- Add `-d` to `Chain::new_window(std::string_view, Name&&)` so it creates a
+  detached window matching `Chain::new_window(session, NewWindowOptions)` and
+  `Session::new_window(name)`, and report `"invalid literal text"` on non-empty
+  `literal_arguments()` failures in `Chain::send_text` (matching
+  `Chain::send_line`). (#269)
+
 ### Documentation
+
+- Update `Pane::wait_for_text` documentation to reference
+  `WaitOptions::hooks.sent` (`WaitHooks::sent`) and remove the stale claim that
+  `WaitOptions` selects the wait path, point `apps/mcp/README.md` at
+  `docs/windows.md#the-pinned-target` for the audited psmux version, list
+  `error.hpp` and `layout.hpp` in `include/libtmux/README.md`, note that
+  `Server::bind_key` moved to `server.keys().bind` in #255, and fix British
+  spellings in `docs/compatibility.md` and `docs/windows.md`. (#269)
 
 - Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
   doc comments, replace `<code>\%output</code>` with backticks, and check
