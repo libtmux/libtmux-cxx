@@ -68,7 +68,7 @@ A private tmux server, torn down with the scope that started it.  Exported as `l
 Whether the test server is addressed by `tmux -L name` or `tmux -S path`.
 
 ```cpp
-enum class SocketMode;
+enum class SocketMode : std::uint8_t;
 ```
 
 <a id="libtmux-testing-scoped-server-hpp-socketmode-name"></a>
