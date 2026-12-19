@@ -17,6 +17,7 @@
 #include "libtmux/expected.hpp"
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -147,7 +148,7 @@ format_request(std::span<const std::string_view> fields) {
 /// Where a tmux subcommand wants its format string. Most take `-F`;
 /// `display-message` takes the format as its message argument instead, and
 /// passing `-F` to it addresses a different thing entirely.
-enum class FormatArgument { flag, message };
+enum class FormatArgument : std::uint8_t { flag, message };
 
 } // namespace detail
 

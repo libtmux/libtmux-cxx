@@ -5,6 +5,7 @@
 
 #include "libtmux/detail/command_completion.hpp"
 #include "libtmux/server.hpp"
+#include <cstdint>
 
 #include <exception>
 #include <mutex>
@@ -74,7 +75,7 @@ public:
 private:
   using ReceiverStop = stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>;
 
-  enum class Disposition { value, error, stopped };
+  enum class Disposition : std::uint8_t { value, error, stopped };
 
   struct ScheduledResult final {
     Disposition disposition;

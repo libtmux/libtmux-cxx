@@ -30,7 +30,7 @@ LIBTMUX_NAMESPACE_BEGIN
 
 /// Why a command did not produce an answer, in the order a caller would
 /// diagnose them: bad before it left, then how it left, then what came back.
-enum class FailureKind {
+enum class FailureKind : std::uint8_t {
   validation,
   spawn,
   pre_exec,

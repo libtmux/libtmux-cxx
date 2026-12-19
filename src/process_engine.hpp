@@ -14,6 +14,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -34,7 +35,7 @@
 LIBTMUX_NAMESPACE_BEGIN
 namespace detail {
 
-enum class EngineReactorEvent {
+enum class EngineReactorEvent : std::uint8_t {
   waiting_for_launch,
   exited,
 };
@@ -111,7 +112,7 @@ private:
   friend class EngineChannel;
   EngineLaunchGate(std::unique_lock<std::mutex> lock,
                    std::optional<EngineFailure> failure) noexcept
-      : lock_{std::move(lock)}, failure_{std::move(failure)} {}
+      : lock_{std::move(lock)}, failure_{failure} {}
 
   std::unique_lock<std::mutex> lock_;
   std::optional<EngineFailure> failure_;
@@ -211,7 +212,7 @@ private:
 
 // Named here rather than inside the fault-injection guard below: the runtime
 // names these points in its own code, so the enum exists in every build.
-enum class RuntimeFailurePoint {
+enum class RuntimeFailurePoint : std::uint8_t {
   completion_queue,
   result_publication,
   observer_enqueue,

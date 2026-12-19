@@ -10,6 +10,7 @@
 
 #include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
+#include <cstdint>
 
 #include <chrono>
 #include <filesystem>
@@ -24,7 +25,7 @@
 LIBTMUX_TEST_NAMESPACE_BEGIN
 
 /// Whether the test server is addressed by `tmux -L name` or `tmux -S path`.
-enum class SocketMode { name, path };
+enum class SocketMode : std::uint8_t { name, path };
 
 /// What teardown could not clean up, so a suite can fail loudly rather than
 /// leave a server behind quietly.

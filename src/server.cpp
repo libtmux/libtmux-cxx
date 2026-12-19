@@ -193,11 +193,11 @@ expected<std::vector<std::string>, CommandFailure> default_selector() {
   return *std::move(arguments);
 }
 
-expected<Server, CommandFailure> subprocess_server(std::vector<std::string> connection,
-                                                   CommandObserver observer,
-                                                   ExecutionPolicy policy) {
-  auto backend = detail::SubprocessBackend::open(std::move(connection),
-                                                 std::move(observer), policy);
+expected<Server, CommandFailure>
+subprocess_server(const std::vector<std::string>& connection, CommandObserver observer,
+                  ExecutionPolicy policy) {
+  auto backend = detail::SubprocessBackend::open(connection, std::move(observer),
+                                                 std::move(policy));
   if (!backend.has_value()) {
     return unexpected(std::move(backend.error()));
   }
@@ -205,7 +205,7 @@ expected<Server, CommandFailure> subprocess_server(std::vector<std::string> conn
 }
 
 expected<Server, CommandFailure>
-startable_subprocess_server(std::vector<std::string> connection,
+startable_subprocess_server(const std::vector<std::string>& connection,
                             std::optional<std::filesystem::path> configuration,
                             CommandObserver observer, ExecutionPolicy policy) {
   std::optional<std::string> configuration_text;
@@ -213,8 +213,8 @@ startable_subprocess_server(std::vector<std::string> connection,
     configuration_text = configuration->string();
   }
   auto backend = detail::SubprocessBackend::open_startable(
-      std::move(connection), std::move(configuration_text), std::move(observer),
-      policy);
+      connection, std::move(configuration_text), std::move(observer),
+      std::move(policy));
   if (!backend.has_value()) {
     return unexpected(std::move(backend.error()));
   }
@@ -242,8 +242,8 @@ class ExecutorBackend final : public detail::Backend {
 public:
   ExecutorBackend(std::shared_ptr<const CommandExecutor> executor,
                   ExecutorOptions options, CommandObserver observer,
-                  const ExecutionPolicy& policy, BackendKind kind = BackendKind::custom)
-      : Backend{std::move(observer), policy}, executor_{std::move(executor)},
+                  ExecutionPolicy policy, BackendKind kind = BackendKind::custom)
+      : Backend{std::move(observer), std::move(policy)}, executor_{std::move(executor)},
         options_{std::move(options)}, kind_{kind} {}
 
   [[nodiscard]] expected<std::string, CommandFailure>
@@ -684,7 +684,7 @@ Server::over(std::shared_ptr<const CommandExecutor> executor, ExecutorOptions op
                                      .diagnostic = "no executor was given"});
   }
   return detail::server_over(std::make_shared<const ExecutorBackend>(
-      std::move(executor), std::move(options), std::move(observer), policy));
+      std::move(executor), std::move(options), std::move(observer), std::move(policy)));
 }
 
 expected<Server, CommandFailure> Server::at_socket_path(std::string_view path,
@@ -694,7 +694,8 @@ expected<Server, CommandFailure> Server::at_socket_path(std::string_view path,
   if (!arguments.has_value()) {
     return unexpected(rejected_selector(path, arguments.error()));
   }
-  return subprocess_server(*std::move(arguments), std::move(observer), policy);
+  return subprocess_server(*std::move(arguments), std::move(observer),
+                           std::move(policy));
 }
 
 expected<Server, CommandFailure>
@@ -706,7 +707,7 @@ Server::startable_at_socket_path(std::string_view path,
     return unexpected(rejected_selector(path, arguments.error()));
   }
   return startable_subprocess_server(*std::move(arguments), std::move(configuration),
-                                     std::move(observer), policy);
+                                     std::move(observer), std::move(policy));
 }
 
 expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
@@ -742,12 +743,12 @@ expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
     const auto name =
         separator == std::string_view::npos ? socket : socket.substr(separator + 1U);
     if (name == "default") {
-      return at_default(std::move(observer), policy);
+      return at_default(std::move(observer), std::move(policy));
     }
-    return at_socket_name(name, std::move(observer), policy);
+    return at_socket_name(name, std::move(observer), std::move(policy));
   }
 #endif
-  return at_socket_path(socket, std::move(observer), policy);
+  return at_socket_path(socket, std::move(observer), std::move(policy));
 }
 
 expected<Server, CommandFailure> Server::at_default(CommandObserver observer,
@@ -756,7 +757,8 @@ expected<Server, CommandFailure> Server::at_default(CommandObserver observer,
   if (!selector.has_value()) {
     return unexpected(std::move(selector.error()));
   }
-  return subprocess_server(*std::move(selector), std::move(observer), policy);
+  return subprocess_server(*std::move(selector), std::move(observer),
+                           std::move(policy));
 }
 
 expected<Server, CommandFailure>
@@ -767,7 +769,7 @@ Server::startable_at_default(std::optional<std::filesystem::path> configuration,
     return unexpected(std::move(selector.error()));
   }
   return startable_subprocess_server(*std::move(selector), std::move(configuration),
-                                     std::move(observer), policy);
+                                     std::move(observer), std::move(policy));
 }
 
 expected<Server, CommandFailure> Server::at_socket_name(std::string_view name,
@@ -783,7 +785,8 @@ expected<Server, CommandFailure> Server::at_socket_name(std::string_view name,
   if (!arguments.has_value()) {
     return unexpected(rejected_selector(name, arguments.error()));
   }
-  return subprocess_server(*std::move(arguments), std::move(observer), policy);
+  return subprocess_server(*std::move(arguments), std::move(observer),
+                           std::move(policy));
 }
 
 expected<Server, CommandFailure>
@@ -801,7 +804,7 @@ Server::startable_at_socket_name(std::string_view name,
     return unexpected(rejected_selector(name, arguments.error()));
   }
   return startable_subprocess_server(*std::move(arguments), std::move(configuration),
-                                     std::move(observer), policy);
+                                     std::move(observer), std::move(policy));
 }
 
 bool Server::refuses(ServerFeature feature) const noexcept {

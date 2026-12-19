@@ -17,7 +17,7 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 /// Why a tmux version string could not be read.
-enum class VersionError { missing_prefix, malformed };
+enum class VersionError : std::uint8_t { missing_prefix, malformed };
 
 [[nodiscard]] constexpr std::string_view to_string(VersionError error) noexcept {
   switch (error) {

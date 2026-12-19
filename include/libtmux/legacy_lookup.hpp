@@ -10,6 +10,7 @@
 
 #include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
+#include <cstdint>
 #include <span>
 #include <string_view>
 
@@ -18,7 +19,7 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 /// Why a legacy lookup string could not be read.
-enum class LookupParseError {
+enum class LookupParseError : std::uint8_t {
   missing_value,
   unknown_field,
   unknown_lookup,

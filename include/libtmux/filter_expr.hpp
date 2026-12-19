@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -29,14 +30,27 @@ LIBTMUX_NAMESPACE_BEGIN
 template <typename Kind> class EntityId;
 
 /// How a text field is compared. `iequals` folds case; the rest do not.
-enum class StringOp { equals, iequals, contains, starts_with, ends_with };
+enum class StringOp : std::uint8_t {
+  equals,
+  iequals,
+  contains,
+  starts_with,
+  ends_with
+};
 /// tmux renders a count, a size and an index as text. Comparing them as text
 /// puts "9" after "10", so a numeric field is its own kind with its own
 /// operations rather than a string field a caller must remember to convert.
 /// How a numeric field is compared, on the value rather than on its text.
-enum class NumberOp { equals, not_equals, less, less_equal, greater, greater_equal };
+enum class NumberOp : std::uint8_t {
+  equals,
+  not_equals,
+  less,
+  less_equal,
+  greater,
+  greater_equal
+};
 /// Whether a group's operands must all hold or any one of them.
-enum class Combine { conjunction, disjunction };
+enum class Combine : std::uint8_t { conjunction, disjunction };
 
 /// A field is a named accessor: the name is what a future tmux-format lowering
 /// needs, the accessor is what in-memory evaluation needs.

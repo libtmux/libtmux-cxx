@@ -9,6 +9,7 @@
 // workaround is a defect that exact releases have. Defects the library never
 // meets are not recorded.
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,7 +21,7 @@ LIBTMUX_NAMESPACE_BEGIN
 namespace support::capabilities {
 
 /// How the library answers where a capability is missing.
-enum class Handling { refuse, fallback, repair };
+enum class Handling : std::uint8_t { refuse, fallback, repair };
 
 /// A release as the gate compares it and as tmux prints it.
 struct Release {
@@ -35,7 +36,7 @@ struct CommandUse {
   std::span<const std::string_view> flags;
 };
 
-enum class CapabilityId {
+enum class CapabilityId : std::uint8_t {
   control_mode,
   control_transport,
   buffer_delete_named,
@@ -44,7 +45,7 @@ enum class CapabilityId {
   clipboard_query,
 };
 
-enum class WorkaroundId {
+enum class WorkaroundId : std::uint8_t {
   break_pane_misnames_windows,
   name_separators_rejected,
 };

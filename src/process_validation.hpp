@@ -1,15 +1,16 @@
 #pragma once
 
 #include "process.hpp"
+#include <cstdint>
 
 #include <cstddef>
 
 LIBTMUX_NAMESPACE_BEGIN
 namespace detail {
 
-enum class ProcessValidationMode { posix, windows };
+enum class ProcessValidationMode : std::uint8_t { posix, windows };
 
-enum class ProcessValidationFailure {
+enum class ProcessValidationFailure : std::uint8_t {
   none,
   structure,
   malformed_utf8,

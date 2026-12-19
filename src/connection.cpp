@@ -633,7 +633,7 @@ expected<Connection, ProtocolError> Connection::connect(ConnectionOptions option
     failure.delivery = DeliveryStatus::not_started;
     return unexpected(std::move(failure));
   }
-  auto state = std::make_unique<State>(std::move(options), *spawned, std::move(*seed));
+  auto state = std::make_unique<State>(std::move(options), *spawned, *seed);
   state->daemon_version = endpoint->version;
   try {
     state->waiter =
@@ -824,11 +824,11 @@ ControlRequestResult Connection::execute(ControlRequest request,
   }
   {
     std::lock_guard lock{state_->mutex};
-    if (pending->result.connection_error) {
+    if (auto& error = pending->result.connection_error; error.has_value()) {
       // A reader can fail the connection between the pre-write closure check
       // and the write itself. Use the final progress observed by this writer,
       // not the earlier snapshot fail_locked had available.
-      pending->result.connection_error->delivery = pending->delivery.load();
+      error->delivery = pending->delivery.load();
     }
   }
   return std::move(pending->result);

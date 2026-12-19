@@ -308,7 +308,12 @@ append_environment(CommandRequest& command,
                         "an '=': tmux would accept it and set nothing"});
     }
     command.emplace_back("-e");
-    command.push_back(CommandArgument::sensitive_range(name + "=" + value,
+    std::string assignment;
+    assignment.reserve(name.size() + 1U + value.size());
+    assignment.append(name);
+    assignment.push_back('=');
+    assignment.append(value);
+    command.push_back(CommandArgument::sensitive_range(std::move(assignment),
                                                        name.size() + 1U, value.size()));
   }
   return {};

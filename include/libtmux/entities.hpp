@@ -36,6 +36,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iosfwd>
 #include <memory>
@@ -509,7 +510,7 @@ private:
 class Session : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"session"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     name,
     attached,
@@ -730,7 +731,7 @@ class Window : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"window"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     name,
     active,
@@ -1036,7 +1037,7 @@ class Pane : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"pane"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     command,
     active,
@@ -1369,7 +1370,7 @@ public:
 class Command : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"command"};
-  enum class Field : std::size_t { name, alias, usage, count_ };
+  enum class Field : std::uint8_t { name, alias, usage, count_ };
   static constexpr std::array kFields = detail::make_field_names<Field>({{
       {Field::name, "command_list_name"},
       {Field::alias, "command_list_alias"},
@@ -1418,7 +1419,7 @@ public:
 class Buffer : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"buffer"};
-  enum class Field : std::size_t { name, size, sample, created, count_ };
+  enum class Field : std::uint8_t { name, size, sample, created, count_ };
   static constexpr std::array kFields = detail::make_field_names<Field>({{
       {Field::name, "buffer_name"},
       {Field::size, "buffer_size"},
@@ -1477,7 +1478,7 @@ private:
 class Client : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"client"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     name,
     session_name,
     read_only,

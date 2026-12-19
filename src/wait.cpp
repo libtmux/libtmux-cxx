@@ -101,8 +101,8 @@ struct Wait {
 // error.
 using BoundedOutput = expected<std::optional<std::string>, CommandFailure>;
 
-[[nodiscard]] BoundedOutput run_before_deadline(const Wait& wait,
-                                                std::vector<std::string> command) {
+[[nodiscard]] BoundedOutput
+run_before_deadline(const Wait& wait, const std::vector<std::string>& command) {
   if (gave_up(wait.options)) {
     return unexpected(cancelled_failure());
   }
@@ -132,16 +132,20 @@ using BoundedOutput = expected<std::optional<std::string>, CommandFailure>;
 [[nodiscard]] BoundedOutput capture_before_deadline(const Wait& wait) {
   auto captured =
       run_before_deadline(wait, {"capture-pane", "-p", "-J", "-t", wait.pane_id});
+  if (!captured.has_value()) {
+    return unexpected(std::move(captured.error()));
+  }
+  auto text = std::move(*captured);
   // A blank pane still has row terminators. Shutdown can instead end the
   // command with exit zero and no bytes; keep that out of the saved capture.
   // https://github.com/tmux/tmux/blob/3.4/client.c (client_dispatch_wait)
-  if (captured.has_value() && captured->has_value() && (**captured).empty()) {
+  if (text.has_value() && text->empty()) {
     return unexpected(CommandFailure{.kind = FailureKind::pipe,
                                      .delivery = DeliveryStatus::replied,
                                      .exit_code = 0,
                                      .diagnostic = "capture-pane returned no output"});
   }
-  return captured;
+  return text;
 }
 
 // A failed position lookup uses the capture-only fallback.
@@ -149,10 +153,14 @@ using BoundedOutput = expected<std::optional<std::string>, CommandFailure>;
   const auto reply =
       run_before_deadline(wait, {"display-message", "-p", "-t", wait.pane_id, "--",
                                  "#{cursor_y} #{pane_height}"});
-  if (!reply.has_value() || !reply->has_value()) {
+  if (!reply.has_value()) {
     return std::nullopt;
   }
-  std::string_view text = **reply;
+  const auto& body = *reply;
+  if (!body.has_value()) {
+    return std::nullopt;
+  }
+  std::string_view text = *body;
   while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
     text.remove_suffix(1);
   }
@@ -191,11 +199,12 @@ using BoundedGrid = expected<std::optional<GridSnapshot>, CommandFailure>;
   if (!captured.has_value()) {
     return unexpected(std::move(captured.error()));
   }
-  if (!captured->has_value()) {
+  auto text = std::move(*captured);
+  if (!text.has_value()) {
     return std::optional<GridSnapshot>{};
   }
   return std::optional<GridSnapshot>{
-      GridSnapshot{.cursor = cursor, .text = *std::move(*captured)}};
+      GridSnapshot{.cursor = cursor, .text = std::move(*text)}};
 }
 
 // Charge a search against the budget before running it. A pane printing faster
@@ -333,10 +342,11 @@ poll_for_text(Wait& wait, WaitPath path, std::string last) {
     if (!captured.has_value()) {
       return capture_failed(wait, path, std::move(captured.error()), std::move(last));
     }
-    if (!captured->has_value()) {
+    auto grid = std::move(*captured);
+    if (!grid.has_value()) {
       return timed_out(wait, path, std::move(last), last_cursor);
     }
-    GridSnapshot snapshot = *std::move(*captured);
+    GridSnapshot snapshot = std::move(*grid);
     last = std::move(snapshot.text);
     last_cursor = snapshot.cursor;
     if (wait.deadline.expired()) {
@@ -411,10 +421,11 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
     return capture_failed(wait, WaitPath::capture_after_control_connect,
                           std::move(after_connect.error()), std::move(screen));
   }
-  if (!after_connect->has_value()) {
+  auto connect_grid = std::move(*after_connect);
+  if (!connect_grid.has_value()) {
     return timed_out(wait, WaitPath::capture_after_control_connect, std::move(screen));
   }
-  GridSnapshot connect_snapshot = *std::move(*after_connect);
+  GridSnapshot connect_snapshot = std::move(*connect_grid);
   screen = std::move(connect_snapshot.text);
   std::optional<PaneCursor> cursor = connect_snapshot.cursor;
   if (wait.deadline.expired()) {
@@ -477,10 +488,11 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
         return capture_failed(wait, WaitPath::control_output,
                               std::move(captured.error()), std::move(screen));
       }
-      if (!captured->has_value()) {
+      auto output_grid = std::move(*captured);
+      if (!output_grid.has_value()) {
         return timed_out(wait, WaitPath::control_output, std::move(screen), cursor);
       }
-      GridSnapshot output_snapshot = *std::move(*captured);
+      GridSnapshot output_snapshot = std::move(*output_grid);
       screen = std::move(output_snapshot.text);
       cursor = output_snapshot.cursor;
       if (wait.deadline.expired()) {
@@ -511,10 +523,11 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
     return capture_failed(wait, WaitPath::capture_at_entry, std::move(captured.error()),
                           {});
   }
-  if (!captured->has_value()) {
+  auto entry_grid = std::move(*captured);
+  if (!entry_grid.has_value()) {
     return timed_out(wait, WaitPath::capture_at_entry, {});
   }
-  GridSnapshot snapshot = *std::move(*captured);
+  GridSnapshot snapshot = std::move(*entry_grid);
   std::string screen = std::move(snapshot.text);
   const std::optional<PaneCursor> cursor = snapshot.cursor;
   // The screen at entry is read before anything else runs, so a later capture
@@ -540,11 +553,13 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
     if (auto owning =
             run_before_deadline(wait, {"display-message", "-p", "-t", wait.pane_id,
                                        "--", "#{session_name}"});
-        owning.has_value() && owning->has_value()) {
-      wait.session_name = *std::move(*owning);
-      while (!wait.session_name.empty() &&
-             (wait.session_name.back() == '\n' || wait.session_name.back() == '\r')) {
-        wait.session_name.pop_back();
+        owning.has_value()) {
+      if (auto owner_name = std::move(*owning); owner_name.has_value()) {
+        wait.session_name = std::move(*owner_name);
+        while (!wait.session_name.empty() &&
+               (wait.session_name.back() == '\n' || wait.session_name.back() == '\r')) {
+          wait.session_name.pop_back();
+        }
       }
     }
     wait.session_known = true;
@@ -601,12 +616,13 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
     if (!reply.has_value()) {
       return unexpected(std::move(reply.error()));
     }
-    if (!reply->has_value()) {
+    auto reply_text = std::move(*reply);
+    if (!reply_text.has_value()) {
       return WaitResult{.outcome = WaitOutcome::timed_out,
                         .elapsed = deadline.elapsed(),
                         .path = WaitPath::pane_lookup};
     }
-    auto snapshot = Snapshot::from_recording(fields, *std::move(*reply));
+    auto snapshot = Snapshot::from_recording(fields, std::move(*reply_text));
     if (snapshot == nullptr || snapshot->rows().size() != 1U ||
         snapshot->rows().front()[0].empty()) {
       return unexpected(CommandFailure{

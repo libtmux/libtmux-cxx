@@ -90,7 +90,7 @@ struct CommandRuntime::State final {
 
   using Submission = expected<std::unique_ptr<CommandOperation::State>, CommandFailure>;
 
-  [[nodiscard]] Submission submit(std::shared_ptr<const detail::Backend> backend,
+  [[nodiscard]] Submission submit(const std::shared_ptr<const detail::Backend>& backend,
                                   CommandRequest command,
                                   std::optional<std::chrono::milliseconds> timeout,
                                   std::optional<std::size_t> output_limit,
@@ -113,12 +113,12 @@ struct CommandRuntime::State final {
       checked = subprocess->check_command(command, budget.remaining());
     }
 #endif
-    return submit_checked(std::move(backend), std::move(command), budget, output_limit,
+    return submit_checked(backend, std::move(command), budget, output_limit,
                           std::move(checked), completion);
   }
 
   [[nodiscard]] Submission submit_checked(
-      std::shared_ptr<const detail::Backend> backend, CommandRequest command,
+      const std::shared_ptr<const detail::Backend>& backend, CommandRequest command,
       const detail::Deadline& budget, std::optional<std::size_t> output_limit,
       [[maybe_unused]] Checked checked, detail::CommandCompletion* completion) {
     // The submission lock makes preflight, admission, engine submission, and task
@@ -289,7 +289,7 @@ struct CommandRuntime::State final {
         }};
 #endif
 
-    if (observation) {
+    if (observation && observer_token.has_value()) {
       const bool registered = observers_.register_record(
           *observer_token, ObserverRecord{observation, lease});
       if (!registered) {

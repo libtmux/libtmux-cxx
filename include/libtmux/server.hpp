@@ -424,7 +424,7 @@ public:
     const auto text = path.u8string();
     return at_socket_path(
         std::string_view{reinterpret_cast<const char*>(text.data()), text.size()},
-        std::move(observer), policy);
+        std::move(observer), std::move(policy));
   }
   /// `-L name`: resolved under tmux's socket directory, as the tmux flag does.
   [[nodiscard]] static expected<Server, CommandFailure>
@@ -450,7 +450,7 @@ public:
     const auto text = path.u8string();
     return startable_at_socket_path(
         std::string_view{reinterpret_cast<const char*>(text.data()), text.size()},
-        std::move(configuration), std::move(observer), policy);
+        std::move(configuration), std::move(observer), std::move(policy));
   }
   [[nodiscard]] static expected<Server, CommandFailure>
   startable_at_socket_name(std::string_view name,
@@ -854,11 +854,11 @@ public:
   /// Disarm and call `kill()` immediately. Because this disarms first, a
   /// failed `kill()` is not retried on destruction.
   [[nodiscard]] expected<void, CommandFailure> kill_now() {
-    if (!server_.has_value()) {
+    auto taken = std::exchange(server_, std::nullopt);
+    if (!taken.has_value()) {
       return {};
     }
-    Server target = std::exchange(server_, std::nullopt).value();
-    return target.kill();
+    return taken->kill();
   }
 
 private:

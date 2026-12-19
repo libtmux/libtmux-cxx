@@ -6,13 +6,14 @@
 // An unrecognised backend reports no features, so every check says no.
 
 #include "libtmux/abi.hpp"
+#include <cstdint>
 #include <string_view>
 
 LIBTMUX_NAMESPACE_BEGIN
 
 /// Which server answered: tmux, a compatible reimplementation, or not yet
 /// determined.
-enum class ServerImplementation {
+enum class ServerImplementation : std::uint8_t {
   unknown,
   tmux,
   psmux,
@@ -33,7 +34,7 @@ to_string(ServerImplementation implementation) noexcept {
 
 /// How commands reach the server: by spawning a process, or through a backend
 /// the caller supplied.
-enum class BackendKind {
+enum class BackendKind : std::uint8_t {
   custom,
   subprocess,
   /// Held-open control clients, with a launch for what they cannot answer
@@ -55,7 +56,7 @@ enum class BackendKind {
 
 /// Coarse-grained promises callers choose around. Raw commands remain unchecked;
 /// the psmux preview promises only exact inspection and namespace cleanup.
-enum class ServerFeature {
+enum class ServerFeature : std::uint8_t {
   /// Exact session/window/pane listings, traversal, refresh, and format reads.
   exact_inspection,
   /// Cleanup of the selected namespace under the Server's execution policy.

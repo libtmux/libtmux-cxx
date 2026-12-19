@@ -10,13 +10,14 @@
 
 #include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 LIBTMUX_NAMESPACE_BEGIN
 
 /// Why a target could not be built from a name.
-enum class TargetError {
+enum class TargetError : std::uint8_t {
   empty_name,
   /// A name holding a separator would re-parse as a different target.
   separator_in_name,

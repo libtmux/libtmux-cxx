@@ -187,9 +187,18 @@ std::string on_release_of(support::capabilities::WorkaroundId id, bool affected)
     const std::string term = std::string{"#{"} + (affected ? "==" : "!=") +
                              ":#{version}," + std::string{releases[index - 1U].text} +
                              "}";
-    condition = condition.empty() ? term
-                                  : std::string{"#{"} + (affected ? "||" : "&&") + ":" +
-                                        term + ',' + std::move(condition) + '}';
+    if (condition.empty()) {
+      condition = term;
+    } else {
+      std::string next{"#{"};
+      next += affected ? "||" : "&&";
+      next += ':';
+      next += term;
+      next += ',';
+      next += condition;
+      next += '}';
+      condition = std::move(next);
+    }
   }
   return condition;
 }
