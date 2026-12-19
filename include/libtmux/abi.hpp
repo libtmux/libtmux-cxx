@@ -14,9 +14,25 @@
 #include "libtmux/expected.hpp"
 
 #if defined(LIBTMUX_USE_TL_EXPECTED)
-#define LIBTMUX_ABI_NAMESPACE v3_cxx20
+#define LIBTMUX_ABI_NAMESPACE v4_cxx20
 #else
-#define LIBTMUX_ABI_NAMESPACE v3_cxx23
+#define LIBTMUX_ABI_NAMESPACE v4_cxx23
+#endif
+
+#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+#define LIBTMUX_DELETED(reason) delete (reason)
+#else
+#define LIBTMUX_DELETED(reason) delete
+#endif
+
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::lifetimebound)
+#define LIBTMUX_LIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define LIBTMUX_LIFETIMEBOUND
+#endif
+#else
+#define LIBTMUX_LIFETIMEBOUND
 #endif
 
 #define LIBTMUX_NAMESPACE_BEGIN                                                        \
