@@ -8,10 +8,12 @@
 // one parser means callers never hand-split option output again.
 
 #include "libtmux/abi.hpp"
+#include <charconv>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 LIBTMUX_NAMESPACE_BEGIN
@@ -152,15 +154,10 @@ struct OptionEntry {
     if (const std::size_t open = key.rfind('['); open != std::string_view::npos) {
       const std::string_view digits = key.substr(open + 1, key.size() - open - 2);
       std::size_t index = 0;
-      bool numeric = !digits.empty();
-      for (const char digit : digits) {
-        if (digit < '0' || digit > '9') {
-          numeric = false;
-          break;
-        }
-        index = index * 10 + static_cast<std::size_t>(digit - '0');
-      }
-      if (numeric) {
+      const char* const first = digits.data();
+      const char* const last = first + digits.size();
+      const auto [ptr, ec] = std::from_chars(first, last, index);
+      if (!digits.empty() && ec == std::errc{} && ptr == last) {
         entry.index = index;
         key = key.substr(0, open);
       }

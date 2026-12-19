@@ -4,6 +4,7 @@
 // apart only by a flag. Getting the flag wrong reads or writes the wrong
 // scope silently, which is why each scope is exercised against a real server.
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -214,6 +215,34 @@ TEST(Options, AHookIsSetOnASessionAndReadBack) {
     }
   }
   EXPECT_TRUE(found) << "the hook that was just set was not listed";
+}
+
+TEST(Options, ArrayIndexParsingChecksOverflowAndSyntax) {
+  const auto valid = parse_option("command-alias[0] split=split-window");
+  ASSERT_TRUE(valid.has_value());
+  EXPECT_EQ(valid->name, "command-alias");
+  EXPECT_EQ(valid->index, 0U);
+
+  const auto max_index = std::numeric_limits<std::size_t>::max();
+  const auto max_entry = parse_option("foo[" + std::to_string(max_index) + "] val");
+  ASSERT_TRUE(max_entry.has_value());
+  EXPECT_EQ(max_entry->name, "foo");
+  EXPECT_EQ(max_entry->index, max_index);
+
+  for (const std::string_view bad : {
+           "foo[99999999999999999999999999999] val",
+           "foo[abc] val",
+           "foo[] val",
+           "foo[-1] val",
+           "foo[+1] val",
+           "foo[1abc] val",
+           "foo[ 1] val",
+       }) {
+    const auto parsed = parse_option(bad);
+    ASSERT_TRUE(parsed.has_value()) << bad;
+    EXPECT_FALSE(parsed->index.has_value()) << bad;
+    EXPECT_NE(parsed->name.find('['), std::string::npos) << bad;
+  }
 }
 
 } // namespace

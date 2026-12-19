@@ -797,12 +797,21 @@ TEST(ServerFromEnvironment, RefusesWhenNotRunningInsideTmux) {
 }
 
 TEST(ServerFromEnvironment, RefusesAValueThatNamesNoSocket) {
-  const libtmux::test::EnvironmentGuard inside{"TMUX", ",1,0"};
+  for (const std::string_view value : {",1,0", ","}) {
+    const libtmux::test::EnvironmentGuard inside{"TMUX", value};
+    const auto server = Server::from_env();
+    ASSERT_FALSE(server.has_value()) << value;
+    EXPECT_EQ(server.error().kind, libtmux::FailureKind::validation) << value;
+    EXPECT_NE(server.error().diagnostic.find("no socket path"), std::string::npos)
+        << server.error().diagnostic;
+  }
+}
+
+TEST(ServerFromEnvironment, HandlesValueWithoutCommasWithoutUnderflow) {
+  const libtmux::test::EnvironmentGuard inside{"TMUX", "/tmp/no-commas"};
   const auto server = Server::from_env();
-  ASSERT_FALSE(server.has_value());
-  EXPECT_EQ(server.error().kind, libtmux::FailureKind::validation);
-  EXPECT_NE(server.error().diagnostic.find("no socket path"), std::string::npos)
-      << server.error().diagnostic;
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  EXPECT_EQ(server->socket_path(), "/tmp/no-commas");
 }
 
 TEST(ServerFromEnvironment, ReachesTheServerTheValueNames) {

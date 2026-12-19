@@ -729,7 +729,11 @@ expected<Server, CommandFailure> Server::from_env(CommandObserver observer,
   // trustworthy, and a socket path may itself contain a comma, so the split is
   // at the last one that could begin the pid.
   const std::string_view value{*inherited};
-  const auto pid_start = value.find_last_of(',', value.find_last_of(',') - 1U);
+  const auto last_comma = value.find_last_of(',');
+  const auto pid_start =
+      last_comma == std::string_view::npos
+          ? std::string_view::npos
+          : (last_comma == 0U ? 0U : value.find_last_of(',', last_comma - 1U));
   const std::string_view socket =
       pid_start == std::string_view::npos ? value : value.substr(0, pid_start);
   if (socket.empty()) {

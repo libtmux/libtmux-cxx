@@ -7487,14 +7487,14 @@ Named keys tmux accepts, taken from the table in its own key-string.c at the old
 #### `is_function_key`
 
 ```cpp
-[[nodiscard]] inline bool is_function_key(std::string_view name) noexcept;
+[[nodiscard]] constexpr bool is_function_key(std::string_view name) noexcept;
 ```
 
 <a id="libtmux-keys-hpp-free-symbols-is-key-name"></a>
 #### `is_key_name`
 
 ```cpp
-[[nodiscard]] inline bool is_key_name(std::string_view key) noexcept;
+[[nodiscard]] constexpr bool is_key_name(std::string_view key) noexcept;
 ```
 Accept a key with any number of C-, M-, or S- modifiers.
 

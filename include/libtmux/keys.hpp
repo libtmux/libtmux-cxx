@@ -58,7 +58,7 @@ inline constexpr std::array kNamedKeys{
     std::string_view{"Tab"},      std::string_view{"Up"},
 };
 
-[[nodiscard]] inline bool is_function_key(std::string_view name) noexcept {
+[[nodiscard]] constexpr bool is_function_key(std::string_view name) noexcept {
   if (name.size() < 2 || name.front() != 'F') {
     return false;
   }
@@ -80,7 +80,7 @@ inline constexpr std::array kNamedKeys{
 }
 
 /// Accept a key with any number of C-, M-, or S- modifiers.
-[[nodiscard]] inline bool is_key_name(std::string_view key) noexcept {
+[[nodiscard]] constexpr bool is_key_name(std::string_view key) noexcept {
   while (key.size() > 2 && key[1] == '-' &&
          (key[0] == 'C' || key[0] == 'M' || key[0] == 'S')) {
     key.remove_prefix(2);
@@ -89,9 +89,9 @@ inline constexpr std::array kNamedKeys{
     return false;
   }
   if (key.size() == 1) {
-    // tmux takes any printable character as itself, and rejects a control
-    // byte: `send-keys` with one delivers nothing.
-    return static_cast<unsigned char>(key.front()) >= 0x20U;
+    // tmux takes printable ASCII as itself and rejects control bytes or DEL.
+    const auto byte = static_cast<unsigned char>(key.front());
+    return byte >= 0x20U && byte < 0x7FU;
   }
   if (is_function_key(key)) {
     return true;
