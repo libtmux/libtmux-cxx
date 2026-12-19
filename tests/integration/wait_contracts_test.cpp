@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <fcntl.h>
 #include <signal.h>
@@ -326,26 +327,37 @@ TEST(WaitContracts, WaitForTextStreamsOverDottedSessionName) {
   EXPECT_EQ(waited->path, WaitPath::control_output);
 }
 
+void write_slow_control_proxy(const std::filesystem::path& dir,
+                              std::filesystem::path& proxy,
+                              const std::filesystem::path& entered_marker = {}) {
+  proxy = dir / "slow-control-tmux.sh";
+  std::ofstream script{proxy};
+  ASSERT_TRUE(script.is_open());
+  script << "#!/bin/sh\n"
+            "prev=\"\"\n"
+            "for arg in \"$@\"; do\n"
+            "  if [ \"$prev\" = \"-C\" ] && [ \"$arg\" = \"attach-session\" ]; then\n";
+  if (!entered_marker.empty()) {
+    ASSERT_EQ(entered_marker.string().find('\''), std::string::npos);
+    script << "    : > '" << entered_marker.string() << "'\n";
+  }
+  script << "    exec sleep 5\n"
+            "  fi\n"
+            "  prev=\"$arg\"\n"
+            "done\n"
+            "exec tmux \"$@\"\n";
+  script.close();
+  ASSERT_EQ(::chmod(proxy.c_str(), 0700), 0);
+}
+
 TEST(WaitContracts, ExpiredControlConnectReportsCaptureBeforeControl) {
   Lane lane = start_lane();
   if (lane.running < k37) {
     GTEST_SKIP() << "library-managed control mode starts at tmux 3.7";
   }
-  const auto proxy = lane.fixture.socket_path().parent_path() / "slow-control-tmux.sh";
-  {
-    std::ofstream script{proxy};
-    ASSERT_TRUE(script.is_open());
-    script << "#!/bin/sh\n"
-              "prev=\"\"\n"
-              "for arg in \"$@\"; do\n"
-              "  if [ \"$prev\" = \"-C\" ] && [ \"$arg\" = \"attach-session\" ]; then\n"
-              "    exec sleep 5\n"
-              "  fi\n"
-              "  prev=\"$arg\"\n"
-              "done\n"
-              "exec tmux \"$@\"\n";
-  }
-  ASSERT_EQ(::chmod(proxy.c_str(), 0700), 0);
+  std::filesystem::path proxy;
+  ASSERT_NO_FATAL_FAILURE(
+      write_slow_control_proxy(lane.fixture.socket_path().parent_path(), proxy));
 
   auto server =
       Server::at_socket_path(lane.fixture.socket_path(), {}, {.tmux_binary = proxy});
@@ -358,6 +370,94 @@ TEST(WaitContracts, ExpiredControlConnectReportsCaptureBeforeControl) {
   const auto waited = pane->wait_for_text("never-printed-marker", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
   EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::timed_out);
+  EXPECT_EQ(waited->path, WaitPath::capture_before_control);
+}
+
+TEST(WaitContracts, ExpiredControlConnectReportsCancelledWhenCancelled) {
+  Lane lane = start_lane();
+  if (lane.running < k37) {
+    GTEST_SKIP() << "library-managed control mode starts at tmux 3.7";
+  }
+  const auto entered = lane.fixture.socket_path().parent_path() / "control-entered";
+  std::filesystem::path proxy;
+  ASSERT_NO_FATAL_FAILURE(write_slow_control_proxy(
+      lane.fixture.socket_path().parent_path(), proxy, entered));
+
+  auto server =
+      Server::at_socket_path(lane.fixture.socket_path(), {}, {.tmux_binary = proxy});
+  ASSERT_TRUE(server.has_value());
+  auto pane = server->pane(lane.fixture.session_name());
+  ASSERT_TRUE(pane.has_value());
+
+  libtmux::CancellationSource source;
+  libtmux::WaitOptions options;
+  options.timeout = 1500ms;
+  options.cancel = source.token();
+  std::atomic<bool> saw_control{false};
+  std::thread canceller{[&] {
+    for (int attempt = 0; attempt < 200; ++attempt) {
+      if (std::filesystem::exists(entered)) {
+        saw_control = true;
+        break;
+      }
+      std::this_thread::sleep_for(10ms);
+    }
+    EXPECT_TRUE(source.request_stop());
+  }};
+  const auto waited = pane->wait_for_text("never-printed-marker", options);
+  canceller.join();
+  ASSERT_TRUE(saw_control.load()) << "control_with_options was never entered";
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_EQ(waited.error().kind, libtmux::FailureKind::cancelled);
+}
+
+TEST(WaitContracts, ExpiredControlConnectPreservesEntryCursor) {
+  Lane lane = start_lane();
+  if (lane.running < k37) {
+    GTEST_SKIP() << "library-managed control mode starts at tmux 3.7";
+  }
+  const auto made = lane.server.run({"split-window", "-d", "-P", "-F", "#{pane_id}",
+                                     "sh", "-c", "printf 'cursor-entry-ok'; sleep 60"});
+  ASSERT_TRUE(made.has_value()) << made.error().diagnostic;
+  std::string pane_id = *made;
+  while (!pane_id.empty() && (pane_id.back() == '\n' || pane_id.back() == '\r')) {
+    pane_id.pop_back();
+  }
+  std::filesystem::path proxy;
+  ASSERT_NO_FATAL_FAILURE(
+      write_slow_control_proxy(lane.fixture.socket_path().parent_path(), proxy));
+  auto server =
+      Server::at_socket_path(lane.fixture.socket_path(), {}, {.tmux_binary = proxy});
+  ASSERT_TRUE(server.has_value());
+  auto pane = server->pane(pane_id);
+  ASSERT_TRUE(pane.has_value());
+
+  bool visible = false;
+  for (int attempt = 0; attempt < 100 && !visible; ++attempt) {
+    const auto screen = pane->capture();
+    if (screen.has_value() && screen->find("cursor-entry-ok") != std::string::npos) {
+      visible = true;
+    } else {
+      std::this_thread::sleep_for(25ms);
+    }
+  }
+  ASSERT_TRUE(visible);
+
+  std::atomic<int> pending_calls{0};
+  libtmux::WaitOptions options;
+  options.timeout = 1500ms;
+  options.hooks.sent = [](std::string_view) {
+    return std::vector<std::string>{"unrelated-sent"};
+  };
+  options.hooks.input_pending = [&pending_calls](std::string_view) {
+    // Defer the entry check, then allow the final timeout check to confirm with
+    // the preserved entry cursor.
+    return pending_calls.fetch_add(1) == 0;
+  };
+  const auto waited = pane->wait_for_text("cursor-entry-ok", options);
+  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+  EXPECT_GE(pending_calls.load(), 2);
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::matched);
   EXPECT_EQ(waited->path, WaitPath::capture_before_control);
 }
 

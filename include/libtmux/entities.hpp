@@ -103,6 +103,7 @@ struct SplitOptions {
 /// Placing a window after the current one shifts the windows above it up, so
 /// an index a caller is holding can change.
 struct NewWindowOptions {
+  /// Required and non-empty; creation refuses an absent or empty name.
   std::optional<std::string> name{};
   std::optional<std::string> start_directory{};
   std::optional<std::string> shell_command{};
@@ -131,6 +132,7 @@ struct NewWindowOptions {
 /// optional in effect — leaving them absent takes tmux's defaults rather than
 /// creating nothing.
 struct NewSessionOptions {
+  /// Required and non-empty; creation refuses an absent or empty name.
   std::optional<std::string> name{};
   std::optional<std::string> start_directory{};
   /// The name of the window the session starts with.

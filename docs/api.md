@@ -2627,6 +2627,7 @@ struct NewWindowOptions;
 ```cpp
 std::optional<std::string> name{};
 ```
+Required and non-empty; creation refuses an absent or empty name.
 
 <a id="libtmux-entities-hpp-newwindowoptions-start-directory"></a>
 #### `NewWindowOptions::start_directory`
@@ -2688,6 +2689,7 @@ struct NewSessionOptions;
 ```cpp
 std::optional<std::string> name{};
 ```
+Required and non-empty; creation refuses an absent or empty name.
 
 <a id="libtmux-entities-hpp-newsessionoptions-start-directory"></a>
 #### `NewSessionOptions::start_directory`
@@ -9685,7 +9687,7 @@ Wrap a variable name as a substitution. The name is not escaped: a name is chose
 <a id="libtmux-formatters-hpp"></a>
 ## `libtmux/formatters.hpp`
 
-Opt-in `std::formatter` specializations for core value types.  Kept out of `command.hpp` and `entities.hpp` so callers that do not use `std::format` do not parse `<format>`. Included automatically by the umbrella header `libtmux/libtmux.hpp`.  Inheriting `std::formatter<std::string>` / `std::formatter<std::string_view>` keeps fill, alignment, and width specs working (`{:>40}`, `{:>24}`). `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these specializations on Clang while keeping them on GCC.
+Opt-in `std::formatter` specialisations for core value types.  Kept out of `command.hpp` and `entities.hpp` so callers that do not use `std::format` do not parse `<format>`. Included automatically by the umbrella header `libtmux/libtmux.hpp`.  Inheriting `std::formatter<std::string>` / `std::formatter<std::string_view>` keeps fill, alignment, and width specs working (`{:>40}`, `{:>24}`). `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these specialisations on Clang while keeping them on GCC.
 
 **Symbols:**
 

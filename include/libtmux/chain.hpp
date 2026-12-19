@@ -36,9 +36,10 @@ public:
   }
 
   Chain& new_session(NewSessionOptions options) {
-    const std::string_view name =
-        options.name.has_value() ? std::string_view{*options.name} : std::string_view{};
-    const auto target = session_target(name);
+    if (!options.name.has_value() || options.name->empty()) {
+      return fail("session name is empty");
+    }
+    const auto target = session_target(*options.name);
     if (!target.has_value()) {
       return fail("session name cannot address itself");
     }
@@ -96,8 +97,10 @@ public:
     if (!base.has_value()) {
       return fail("session name cannot address itself");
     }
-    const std::string_view name =
-        options.name.has_value() ? std::string_view{*options.name} : std::string_view{};
+    if (!options.name.has_value() || options.name->empty()) {
+      return fail("window name is empty");
+    }
+    const std::string_view name = *options.name;
     if (!path_component(name).has_value()) {
       return fail("window name cannot address itself");
     }
@@ -140,7 +143,7 @@ public:
     if (!target.has_value()) {
       return fail("window target cannot be addressed");
     }
-    return add(CommandRequest{"split-window", "-t", *target});
+    return add(CommandRequest{"split-window", "-t", *target, "-d"});
   }
 
   Chain& split_window(std::string_view target, SplitOptions options = {}) {

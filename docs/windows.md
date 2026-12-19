@@ -178,7 +178,7 @@ those operations psmux 3.3.7 actually supports and requires unsupported
 commands to fail explicitly.
 
 Psmux reports a tmux-shaped version but does not promise every command has
-identical behavior. The native smoke checks behavior and claims no compatibility
+identical behaviour. The native smoke checks behaviour and claims no compatibility
 level; it has run only against psmux 3.3.7. See its
 [integration guide][psmux-integration] and
 [compatibility notes][psmux-compatibility], and test the operations your program
@@ -187,7 +187,7 @@ depends on against the installed psmux release.
 ## Cleanup and the psmux registry
 
 Psmux 3.3.7 keeps its routing registry in the Windows profile's `.psmux`
-directory and does not honor `PSMUX_DATA_DIR`. The smoke therefore uses a
+directory and does not honour `PSMUX_DATA_DIR`. The smoke therefore uses a
 high-entropy `-L` selector, clears inherited routing variables, performs only
 exact per-session cleanup, and verifies that no exact registry file for its
 selector and sessions remains. A deliberately nested prefix is kept alive. It

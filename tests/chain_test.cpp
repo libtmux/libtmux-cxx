@@ -265,4 +265,53 @@ TEST(Chain, NewWindowByNameCreatesDetachedWindowMatchingOptions) {
   EXPECT_EQ(after_active->id(), initial_active->id());
 }
 
+TEST(Chain, SplitWindowByNameCreatesDetachedPaneMatchingOptions) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto server = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(server.has_value());
+
+  const auto session = server->session(fixture->session_name());
+  ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
+  const auto window = session->active_window();
+  ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
+  const auto initial_active = window->active_pane();
+  ASSERT_TRUE(initial_active.has_value()) << initial_active.error().diagnostic;
+
+  Chain chain;
+  chain.split_window(session->name(), window->name());
+  ASSERT_TRUE(chain.valid()) << chain.error();
+  const auto argv = chain.batch().argv();
+  EXPECT_NE(std::ranges::find(argv, "-d"), argv.end());
+
+  const auto applied = server->run_chain(chain);
+  ASSERT_TRUE(applied.has_value()) << applied.error().diagnostic;
+
+  const auto after_active = window->active_pane();
+  ASSERT_TRUE(after_active.has_value()) << after_active.error().diagnostic;
+  EXPECT_EQ(after_active->id(), initial_active->id());
+}
+
+TEST(Chain, OptionCreationRejectsMissingOrEmptyNames) {
+  Chain missing_session;
+  missing_session.new_session(libtmux::NewSessionOptions{});
+  EXPECT_FALSE(missing_session.valid());
+  EXPECT_EQ(missing_session.error(), "session name is empty");
+
+  Chain empty_session;
+  empty_session.new_session(libtmux::NewSessionOptions{.name = ""});
+  EXPECT_FALSE(empty_session.valid());
+  EXPECT_EQ(empty_session.error(), "session name is empty");
+
+  Chain missing_window;
+  missing_window.new_window("work", libtmux::NewWindowOptions{});
+  EXPECT_FALSE(missing_window.valid());
+  EXPECT_EQ(missing_window.error(), "window name is empty");
+
+  Chain empty_window;
+  empty_window.new_window("work", libtmux::NewWindowOptions{.name = ""});
+  EXPECT_FALSE(empty_window.valid());
+  EXPECT_EQ(empty_window.error(), "window name is empty");
+}
+
 } // namespace

@@ -1,6 +1,6 @@
 #pragma once
 
-// Opt-in `std::formatter` specializations for core value types.
+// Opt-in `std::formatter` specialisations for core value types.
 //
 // Kept out of `command.hpp` and `entities.hpp` so callers that do not use
 // `std::format` do not parse `<format>`. Included automatically by the
@@ -10,7 +10,7 @@
 // keeps fill, alignment, and width specs working (`{:>40}`, `{:>24}`).
 // `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it
 // undefined while `std::format` works, so guarding on it would drop these
-// specializations on Clang while keeping them on GCC.
+// specialisations on Clang while keeping them on GCC.
 
 #include "libtmux/command.hpp"
 #include "libtmux/entities.hpp"

@@ -97,7 +97,7 @@ was recorded as it landed.
 
   After: `if (!options.name.has_value() || options.name->empty()) reject();`
 
-- Move `std::formatter` specializations for `CommandFailure`, `EntityId`,
+- Move `std::formatter` specialisations for `CommandFailure`, `EntityId`,
   `Session`, `Window`, `Pane`, and `Client` from `libtmux/command.hpp` and
   `libtmux/entities.hpp` into opt-in `libtmux/formatters.hpp` (included by
   `libtmux/libtmux.hpp`). Source-breaking for callers that format those types
@@ -143,12 +143,13 @@ was recorded as it landed.
   private behind `detail::SnapshotFactory` and `detail::Row`. Keep
   `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
   `parse_option`, and `parse_options` public. Source- and ABI-breaking. Use
-  `Snapshot::from_recording` for offline fixtures and `parse_option` /
+  `Snapshot::format_request` (added in #263) for format strings,
+  `Snapshot::from_recording` for offline fixtures, and `parse_option` /
   `parse_options` for option output. (#255)
 
   Before: `libtmux::format_request(fields);`
 
-  After: `libtmux::detail::format_request(fields);`
+  After: `libtmux::Snapshot::format_request(fields);`
 
 - Move 20 auxiliary `Server` methods into four owning value sub-handles:
   `server.buffers()` (`list`, `set`, `load`, `save`), `server.keys()` (`bind`,
@@ -201,6 +202,15 @@ was recorded as it landed.
 
   After: `chain.new_window(session, {.name = "editor", .focus = true});`
 
+- Add `-d` to `Chain::split_window(std::string_view, WindowName&&)` so it
+  creates a detached pane matching `Chain::split_window(target, SplitOptions{})`,
+  `Window::split()`, and `Pane::split()`. Behavioural-breaking. Pass
+  `SplitOptions{.focus = true}` to keep switching focus to the new pane. (#271)
+
+  Before: `chain.split_window("work", "editor");`
+
+  After: `chain.split_window("work:editor", {.focus = true});`
+
 ### Server
 
 - Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
@@ -210,6 +220,10 @@ was recorded as it landed.
   and `panes()` once each for local navigation without per-hop tmux commands
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
+
+- Preserve the entry cursor on both `WaitPath::capture_before_control` timeouts
+  in `stream_for_text()` and report cancellation before deadline expiry when
+  `control_with_options()` fails. (#271)
 
 - Return `WaitPath::capture_before_control` directly when `wait_for_text`'s
   control fallback fails after the deadline has expired instead of entering
@@ -285,7 +299,23 @@ was recorded as it landed.
   `Command`, `Buffer`, and `Client` with per-entity `Field` enums and
   `field_name()`. (#251)
 
+- Report `"session name is empty"` and `"window name is empty"` from
+  `Chain::new_session(NewSessionOptions)` and
+  `Chain::new_window(std::string_view, NewWindowOptions)` when `options.name`
+  is absent or empty, matching `Server::new_session` and `Session::new_window`.
+  (#271)
+
 ### Documentation
+
+- Move `CaptureOptions` from `capture.hpp` to `entities.hpp` in
+  `include/libtmux/README.md` and document that `NewWindowOptions::name` and
+  `NewSessionOptions::name` are required and non-empty. (#271)
+
+- Fix residual American spellings in `formatters.hpp`, `docs/api.md`,
+  `docs/windows.md`, `docs/mcp-server.md`, `docs/workspace-cli.md`, and
+  `CHANGELOG.md`. (#271)
+
+- Reword the uncited language-port count in `README.md`. (#271)
 
 - Update `Pane::wait_for_text` documentation to reference
   `WaitOptions::hooks.sent` (`WaitHooks::sent`) and remove the stale claim that
@@ -295,9 +325,6 @@ was recorded as it landed.
   audited psmux version. (#269)
 
 - List `error.hpp` and `layout.hpp` in `include/libtmux/README.md`. (#269)
-
-- Note in `CHANGELOG.md` that `Server::bind_key` moved to `server.keys().bind`
-  in #255. (#269)
 
 - Fix British spellings in `docs/compatibility.md` and `docs/windows.md`.
   (#269)
