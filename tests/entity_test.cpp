@@ -72,7 +72,7 @@ TEST(Entity, ASessionReachesItsWindowsAndTheirPanes) {
   const auto created = session.new_window("editor");
   ASSERT_TRUE(created.has_value()) << created.error().diagnostic;
   EXPECT_EQ(created->name(), "editor");
-  EXPECT_EQ(created->session_id().value(), session.id().value());
+  EXPECT_EQ(created->session_id().value(), session.id().str());
 
   const auto windows = session.windows();
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
@@ -81,7 +81,7 @@ TEST(Entity, ASessionReachesItsWindowsAndTheirPanes) {
   const auto panes = created->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_EQ(panes->size(), 1U);
-  EXPECT_EQ(panes->front().window_id().value(), created->id().value());
+  EXPECT_EQ(panes->front().window_id().str(), created->id().value());
 }
 
 TEST(Entity, APaneReachesItsWindowAndSession) {
@@ -97,11 +97,11 @@ TEST(Entity, APaneReachesItsWindowAndSession) {
 
   const auto window = pane.window();
   ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
-  EXPECT_EQ(window->id().value(), pane.window_id().value());
+  EXPECT_EQ(window->id().value(), pane.window_id().str());
 
   const auto owner = pane.session();
   ASSERT_TRUE(owner.has_value()) << owner.error().diagnostic;
-  EXPECT_EQ(owner->id().value(), session.id().value());
+  EXPECT_EQ(owner->id().value(), session.id().str());
 }
 
 TEST(Entity, EntitiesOutliveTheCallThatListedThem) {
@@ -118,7 +118,7 @@ TEST(Entity, EntitiesOutliveTheCallThatListedThem) {
   }();
 
   ASSERT_FALSE(windows.empty());
-  EXPECT_FALSE(windows.front().id().value().empty());
+  EXPECT_FALSE(windows.front().id().str().empty());
 
   const auto panes = windows.front().panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
@@ -260,7 +260,7 @@ TEST(Entity, AnAnswerThatDoesNotFitIsReportedNotCut) {
   ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
   const auto panes = window->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
-  const std::string pane_id{panes->at(0).id().value()};
+  const std::string pane_id{panes->at(0).id().str()};
 
   ASSERT_TRUE(
       panes->at(0)
@@ -641,7 +641,7 @@ TEST(Entity, AWindowMovesToAnIndexInItsOwnSession) {
   const auto moved = window->refresh();
   ASSERT_TRUE(moved.has_value()) << moved.error().diagnostic;
   EXPECT_EQ(moved->index(), 9);
-  EXPECT_EQ(moved->session_id().value(), session.id().value());
+  EXPECT_EQ(moved->session_id().value(), session.id().str());
 
   const auto elsewhere = other->windows();
   ASSERT_TRUE(elsewhere.has_value()) << elsewhere.error().diagnostic;
@@ -678,7 +678,7 @@ TEST(Entity, MovingAWindowLeavesItsOtherLinksAlone) {
   ASSERT_TRUE(linked.has_value()) << linked.error().diagnostic;
   bool still_linked = false;
   for (const Window& window : *linked) {
-    if (window.id().value() == shared->id().value()) {
+    if (window.id().str() == shared->id().value()) {
       still_linked = true;
       EXPECT_EQ(window.index(), 9);
     }
@@ -746,7 +746,7 @@ TEST(Entity, BreakingAnOnlyPanePreservesItsWindow) {
   ASSERT_TRUE(broken.has_value()) << broken.error().diagnostic;
   EXPECT_EQ(broken->id().value(), original->id().value());
   EXPECT_EQ(broken->name(), "original");
-  EXPECT_EQ(broken->session_id().value(), source.id().value());
+  EXPECT_EQ(broken->session_id().value(), source.id().str());
   const auto moved = pane->refresh();
   ASSERT_TRUE(moved.has_value()) << moved.error().diagnostic;
   EXPECT_EQ(moved->window_id().value(), original->id().value());
@@ -772,7 +772,7 @@ TEST(Entity, NamingAnOnlyPaneRenamesItInPlace) {
   ASSERT_TRUE(broken.has_value()) << broken.error().diagnostic;
   EXPECT_EQ(broken->id().value(), original->id().value());
   EXPECT_EQ(broken->name(), requested);
-  EXPECT_EQ(broken->session_id().value(), source.id().value());
+  EXPECT_EQ(broken->session_id().value(), source.id().str());
   const auto moved = pane->refresh();
   ASSERT_TRUE(moved.has_value()) << moved.error().diagnostic;
   EXPECT_EQ(moved->window_id().value(), original->id().value());
@@ -1116,7 +1116,7 @@ TEST(Entity, ARecordingOfAnOlderSchemaReadsItsAbsentFieldsAsZero) {
   ASSERT_NE(recorded, nullptr);
 
   const Pane pane{recorded, 0};
-  EXPECT_EQ(pane.id().value(), "%0");
+  EXPECT_EQ(pane.id().str(), "%0");
   EXPECT_EQ(pane.command(), "nvim");
   EXPECT_EQ(pane.width(), 80);
   EXPECT_TRUE(pane.piping() == false);
@@ -1126,7 +1126,7 @@ TEST(Entity, ARecordingOfAnOlderSchemaReadsItsAbsentFieldsAsZero) {
 
   // The row index is the caller's too, and out of range is not a row.
   const Pane absent{recorded, 7};
-  EXPECT_TRUE(absent.id().value().empty());
+  EXPECT_TRUE(absent.id().str().empty());
   EXPECT_EQ(absent.left(), 0);
 }
 
@@ -1192,7 +1192,7 @@ TEST(Entity, ADeadPaneReportsWhatItExitedWith) {
   // Without this tmux destroys the pane and there is nothing left to ask.
   ASSERT_TRUE(pane.set_option("remain-on-exit", "on").has_value());
   ASSERT_TRUE(server
-                  .run({"set-hook", "-p", "-t", pane.id().value(), "pane-died",
+                  .run({"set-hook", "-p", "-t", pane.id().str(), "pane-died",
                         "wait-for -S exited"})
                   .has_value());
 

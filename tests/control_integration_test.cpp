@@ -733,7 +733,7 @@ TEST(ControlModeConnection, LayoutContainsPaneAnswersAfterTheObservedPaneIsKille
   auto panes = server->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_EQ(panes->size(), 1U);
-  const std::string kept{panes->front().id().value()};
+  const std::string kept{panes->front().id().str()};
   const auto split = panes->front().split();
   ASSERT_TRUE(split.has_value()) << split.error().diagnostic;
   const std::string doomed{split->id().value()};
@@ -1171,7 +1171,7 @@ TEST(ControlModeConnection, RenameNamesThatLookLikeIdsPreserveTheWindowId) {
   const auto windows = server->windows();
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
   ASSERT_EQ(windows->size(), 1U);
-  const std::string window_id{windows->front().id().value()};
+  const std::string window_id{windows->front().id().str()};
   auto connected = connect_to(*fixture);
   ASSERT_TRUE(connected.has_value()) << connected.error().message;
   auto connection = std::move(*connected);

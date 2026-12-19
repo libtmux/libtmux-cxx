@@ -462,7 +462,7 @@ built from a local string still works after that string has gone:
 
   for (const libtmux::Pane& shell : *panes | libtmux::matching(interesting)) {
     std::cout << std::format("{} is a live shell, {} columns wide\n",
-                             shell.id().value(), shell.width());
+                             shell.id().str(), shell.width());
   }
 
   // An expression owns what it compares against, so this one still works
@@ -533,7 +533,7 @@ if (panes->empty()) {
   return 1;
 }
 auto addressed =
-    *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().value());
+    *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().str());
 
 if (const auto one = libtmux::exactly_one(addressed); one.has_value()) {
   std::cout << std::format("exactly one: {}\n", one->get());
@@ -922,7 +922,7 @@ tmux reports, so nothing polls:
 ```cpp
 // Given: const libtmux::Server& server; const libtmux::Session& session
 // Hold one control connection open, then let tmux say what changed.
-auto connected = server.control(session.id().value());
+auto connected = server.control(session.id().str());
 if (!connected.has_value()) {
   std::cerr << std::format("{}\n", connected.error().message);
   return 1;
@@ -978,7 +978,7 @@ The calls stay the same:
 // Given: const libtmux::Server& server; const libtmux::Session& session
 // The same Server calls, sent over held-open control clients instead of
 // starting a tmux process for each one.
-const auto controlled = server.over_control(session.id().value());
+const auto controlled = server.over_control(session.id().str());
 if (!controlled.has_value()) {
   std::cerr << std::format("{}\n", controlled.error().message);
   return 1;

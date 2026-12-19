@@ -108,7 +108,7 @@ TEST(TargetComposition, PassesAnIdStraightThroughWithoutASession) {
   const auto panes = server.panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string id{panes->at(0).id().value()};
+  const std::string id{panes->at(0).id().str()};
 
   // An id is already unambiguous, so neither name is consulted — which is what
   // lets a caller pass one through without knowing the session it is in.

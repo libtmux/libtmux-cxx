@@ -340,7 +340,7 @@ TEST(McpToolsTmux, EchoShortUnsubmittedAnswerDoesNotMaskLongerRealOutput) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
 
   const auto typed =
@@ -366,7 +366,7 @@ TEST(McpToolsTmux, EchoWaitBeforeSendMatchesOutputNotEcho) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
   const std::string marker = "S2AMARKER";
 
@@ -409,7 +409,7 @@ TEST(McpToolsTmux, EchoWaitAfterSendMatchesOutputNotEcho) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
   const std::string marker = "S2BMARKER";
 
@@ -440,7 +440,7 @@ TEST(McpToolsTmux, EchoUnsubmittedTextTimesOut) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
 
   const auto typed = tools.call(
@@ -518,7 +518,7 @@ TEST(McpToolsTmux, EchoEditsAreAppliedAndKeyNamesNeverJoinTrackedText) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
 
   const auto typed = tools.call(server, "paste_text",
@@ -556,7 +556,7 @@ TEST(McpToolsTmux, EchoUnknownKeyFailsOpenRatherThanHidingRealOutput) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
 
   const auto typed = tools.call(server, "paste_text",
@@ -587,7 +587,7 @@ TEST(McpToolsTmux, EchoResizeControlStillMatchesRealOutputAfterReflow) {
   auto panes = session->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());
-  const std::string pane_id{panes->front().id().value()};
+  const std::string pane_id{panes->front().id().str()};
   const auto tools = all_tools();
 
   const auto typed =

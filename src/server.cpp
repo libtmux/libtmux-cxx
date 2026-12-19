@@ -109,7 +109,7 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
   exact.reserve(candidates->size());
   for (const Session& candidate : *candidates) {
     auto call_policy = remaining_policy(policy, started);
-    auto belongs = backend->session_belongs(candidate.id().value(), candidate.name(),
+    auto belongs = backend->session_belongs(candidate.id().str(), candidate.name(),
                                             call_policy.timeout);
     if (!belongs.has_value()) {
       if (unavailable_candidate(belongs.error())) {
@@ -122,8 +122,8 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
     }
 
     auto refreshed = detail::describe<Session>(
-        backend, ":", candidate.id().value(),
-        {.id = candidate.id().value(), .name = candidate.name()},
+        backend, ":", candidate.id().str(),
+        {.id = candidate.id().str(), .name = candidate.name()},
         remaining_policy(policy, started));
     if (!refreshed.has_value()) {
       if (unavailable_candidate(refreshed.error())) {
@@ -132,7 +132,7 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
       return unexpected(refreshed.error());
     }
     if (std::ranges::any_of(exact, [&](const Session& retained) {
-          return retained.id().value() == refreshed->id().value();
+          return retained.id().str() == refreshed->id().value();
         })) {
       return unexpected(
           CommandFailure{.kind = FailureKind::refused,
@@ -916,7 +916,7 @@ Server::control_with_options(std::string_view session,
     if (const auto owned = sessions(); owned.has_value()) {
       for (const Session& candidate : *owned) {
         if (candidate.name() == session) {
-          target = std::string{candidate.id().value()};
+          target = std::string{candidate.id().str()};
           break;
         }
       }
@@ -1130,7 +1130,7 @@ expected<std::vector<Window>, CommandFailure> Server::windows() const {
   for (const Session& session : *owned) {
     auto listed = detail::list_entities<Window>(
         backend_, {"list-windows", "-t", ":"},
-        {.id = session.id().value(), .name = session.name()},
+        {.id = session.id().str(), .name = session.name()},
         remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
@@ -1155,10 +1155,10 @@ expected<std::vector<Pane>, CommandFailure> Server::panes() const {
   }
   std::vector<Pane> panes;
   for (const Session& session : *owned) {
-    auto listed = detail::list_entities<Pane>(
-        backend_, {"list-panes", "-s", "-t", ":"},
-        {.id = session.id().value(), .name = session.name()},
-        remaining_policy(policy, started));
+    auto listed =
+        detail::list_entities<Pane>(backend_, {"list-panes", "-s", "-t", ":"},
+                                    {.id = session.id().str(), .name = session.name()},
+                                    remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
     }
@@ -1493,7 +1493,7 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
       exact.find_first_not_of("0123456789", 1U) == std::string_view::npos;
   std::optional<Session> found;
   for (const Session& candidate : *owned) {
-    if ((by_id && candidate.id().value() == exact) ||
+    if ((by_id && candidate.id().str() == exact) ||
         (!by_id && candidate.name() == exact)) {
       if (found.has_value()) {
         return unexpected(CommandFailure{

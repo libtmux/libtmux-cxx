@@ -1100,7 +1100,7 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
 
   try {
     auto settlement = std::make_shared<Settlement>(std::move(lease));
-    const std::string pane_id{pane.id().value()};
+    const std::string pane_id{pane.id().str()};
     const std::string endpoint = preflight.endpoint_path;
     const auto retained_endpoint = pane_input_endpoint_identity(endpoint);
     const auto same_endpoint = [endpoint, retained_endpoint] {
@@ -1181,7 +1181,7 @@ long long external_client_count(const Server& server, const Session& session) {
     return 0;
   }
   const auto clients = server.run(
-      {"list-clients", "-t", std::string{session.id().value()}, "-F", "#{client_pid}"});
+      {"list-clients", "-t", std::string{session.id().str()}, "-F", "#{client_pid}"});
   if (!clients.has_value()) {
     // A failed query is not evidence nobody is attached; fall back to
     // tmux's own raw count rather than report a confident-looking zero.
@@ -2007,8 +2007,8 @@ resolve_session(const Server& server, std::string_view target) {
                 return libtmux::unexpected(
                     ToolError{false, "search match limit exceeded"});
               }
-              matches.push_back(StructuredValue::Object{
-                  {"line", line}, {"pane_id", pane.id().value()}});
+              matches.push_back(StructuredValue::Object{{"line", line},
+                                                        {"pane_id", pane.id().str()}});
             }
           }
         }

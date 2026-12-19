@@ -3718,7 +3718,7 @@ TEST(WorkspaceCliTmux, ProgressSinkFailureReportsBorrowedWindowsAndOriginalStatu
       EXPECT_EQ(after->size(), previous->size() + 1);
       const auto id = retained.at("window_ids")[0].template get<std::string>();
       EXPECT_TRUE(std::any_of(after->begin(), after->end(), [&](const auto& window) {
-        return window.id().value() == id;
+        return window.id().str() == id;
       }));
     } else {
       EXPECT_EQ(result.at("status"), "error");

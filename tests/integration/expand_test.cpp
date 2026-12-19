@@ -47,7 +47,7 @@ TEST(Expand, EachPaneAnswersAboutItselfRatherThanTheActiveOne) {
   for (const libtmux::Pane& pane : *panes) {
     const auto answered = pane.expand("#{pane_id}");
     ASSERT_TRUE(answered.has_value()) << answered.error().diagnostic;
-    EXPECT_EQ(*answered, pane.id().value());
+    EXPECT_EQ(*answered, pane.id().str());
   }
 }
 
@@ -242,7 +242,7 @@ TEST(ShowMessage, APaneNamesItselfRatherThanTheActiveOne) {
   ASSERT_TRUE(active.has_value()) << active.error().diagnostic;
   const auto quiet =
       active->id().value() == second->id().value() ? window->panes()->front() : *second;
-  ASSERT_NE(quiet.id().value(), active->id().value());
+  ASSERT_NE(quiet.id().str(), active->id().value());
 
   auto watching = server.control(fixture->session_name());
   ASSERT_TRUE(watching.has_value()) << watching.error().message;
@@ -264,7 +264,7 @@ TEST(ShowMessage, APaneNamesItselfRatherThanTheActiveOne) {
       std::this_thread::sleep_for(5ms);
     }
   }
-  EXPECT_NE(seen.find("sent by " + std::string{quiet.id().value()}), std::string::npos)
+  EXPECT_NE(seen.find("sent by " + std::string{quiet.id().str()}), std::string::npos)
       << seen;
 }
 

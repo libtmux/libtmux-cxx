@@ -124,7 +124,7 @@ TEST(ValueSemantics, EntitiesKeyTheOrdinaryContainers) {
   const auto again = server.windows();
   ASSERT_TRUE(again.has_value()) << again.error().diagnostic;
   for (const Window& window : *again) {
-    EXPECT_TRUE(unique.contains(window)) << window.id().value() << " hashed elsewhere";
+    EXPECT_TRUE(unique.contains(window)) << window.id().str() << " hashed elsewhere";
   }
 
   std::unordered_map<Window, std::string> named;
@@ -496,6 +496,57 @@ TEST(ValueSemantics, CapabilitiesReportWhetherControlCanBeOpened) {
                                               libtmux::ServerImplementation::psmux,
                                           .backend = libtmux::BackendKind::subprocess};
   EXPECT_FALSE(psmux.supports(libtmux::ServerFeature::control_mode));
+}
+
+TEST(ValueSemantics, EntityIdOwnsItsStorageAndSupportsHashAndFormat) {
+  libtmux::PaneId pane_id;
+  libtmux::SessionId session_id;
+  {
+    const std::string row = "%42\x1f"
+                            "vim\x1f"
+                            "1\x1f"
+                            "@7\x1f"
+                            "$3\x1f"
+                            "0\x1f"
+                            "title\x1f"
+                            "123\x1f"
+                            "/dev/pts/0\x1f"
+                            "/tmp\x1f"
+                            "80\x1f"
+                            "24\x1f"
+                            "0\x1f"
+                            "0\x1f"
+                            "1\x1f"
+                            "1\x1f"
+                            "1\x1f"
+                            "1\x1f"
+                            "0\x1f"
+                            "0\x1f"
+                            "0\x1f"
+                            "\n";
+    auto snapshot = libtmux::Snapshot::from_recording(
+        libtmux::Pane::kFields, std::string{libtmux::kFormatMarker} +
+                                    std::string{libtmux::kFormatSeparator} + row);
+    ASSERT_TRUE(snapshot.has_value());
+    const libtmux::Pane pane{*snapshot, 0U};
+    pane_id = pane.id();
+    session_id = pane.session_id();
+  }
+  // Both ids remain valid after the snapshot and entity are destroyed.
+  EXPECT_EQ(pane_id.value(), "%42");
+  EXPECT_EQ(session_id.value(), "$3");
+  EXPECT_EQ(pane_id, "%42");
+
+  std::unordered_set<libtmux::PaneId> pane_ids;
+  pane_ids.insert(pane_id);
+  EXPECT_TRUE(pane_ids.contains(libtmux::PaneId{"%42"}));
+  std::unordered_map<libtmux::SessionId, int> session_counts;
+  session_counts.emplace(session_id, 7);
+  EXPECT_EQ(session_counts.at(libtmux::SessionId{"$3"}), 7);
+
+  EXPECT_EQ(std::format("{}", pane_id), "%42");
+  EXPECT_EQ(std::format("{:>6}", pane_id), "   %42");
+  EXPECT_EQ(std::format("{}", libtmux::PaneId{"%9"}), "%9");
 }
 
 } // namespace

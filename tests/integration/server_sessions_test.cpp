@@ -134,7 +134,7 @@ TEST(WindowFields, ReportsWhetherAWindowIsZoomed) {
   const auto windows = server.windows();
   ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
   ASSERT_FALSE(windows->empty());
-  const std::string id{windows->at(0).id().value()};
+  const std::string id{windows->at(0).id().str()};
   EXPECT_FALSE(windows->at(0).zoomed()) << "a fresh window reported zoomed";
 
   // Zooming needs something to zoom into, so split first.

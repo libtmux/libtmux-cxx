@@ -529,7 +529,7 @@ build_windows(const Server& server, const Workspace& description,
     const auto& panes = created_panes[index];
     if (auto error = notify(BuildPhase::window_started, index, 0,
                             std::string{built->id().value()},
-                            std::string{windows[index].id().value()}))
+                            std::string{windows[index].id().str()}))
       return libtmux::unexpected(std::move(*error));
     // The layout is applied before anything runs, so a command that reacts to
     // its pane's size sees the size it will keep.
@@ -541,10 +541,9 @@ build_windows(const Server& server, const Workspace& description,
     }
     for (std::size_t pane = 0; pane < described.panes.size(); ++pane) {
       const libtmux::Pane& target = panes[pane];
-      if (auto error = notify(BuildPhase::pane_started, index, pane,
-                              std::string{built->id().value()},
-                              std::string{windows[index].id().value()},
-                              std::string{target.id().value()}))
+      if (auto error = notify(
+              BuildPhase::pane_started, index, pane, std::string{built->id().value()},
+              std::string{windows[index].id().str()}, std::string{target.id().str()}))
         return libtmux::unexpected(std::move(*error));
       // A pane whose shell is replaced by a launcher command never draws an
       // interactive prompt, so there is nothing to wait for.
@@ -589,10 +588,9 @@ build_windows(const Server& server, const Workspace& description,
           return fail(index, selected.error().diagnostic);
         }
       }
-      if (auto error = notify(BuildPhase::pane_completed, index, pane,
-                              std::string{built->id().value()},
-                              std::string{windows[index].id().value()},
-                              std::string{target.id().value()}))
+      if (auto error = notify(
+              BuildPhase::pane_completed, index, pane, std::string{built->id().value()},
+              std::string{windows[index].id().str()}, std::string{target.id().str()}))
         return libtmux::unexpected(std::move(*error));
     }
     // Nothing in this window asked for the cursor, so it is left in the pane
@@ -613,7 +611,7 @@ build_windows(const Server& server, const Workspace& description,
     }
     if (auto error = notify(
             BuildPhase::window_completed, index, described.panes.size() - 1,
-            std::string{built->id().value()}, std::string{windows[index].id().value()}))
+            std::string{built->id().value()}, std::string{windows[index].id().str()}))
       return libtmux::unexpected(std::move(*error));
   }
 

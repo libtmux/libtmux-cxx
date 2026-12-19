@@ -27,13 +27,13 @@ LIBTMUX_NAMESPACE_BEGIN
 // whole of `<ostream>`, and the header that declares these is included by
 // nearly everything.
 template <typename Kind>
-std::ostream& operator<<(std::ostream& stream, EntityId<Kind> id) {
+std::ostream& operator<<(std::ostream& stream, const EntityId<Kind>& id) {
   return stream << id.value();
 }
 
-template std::ostream& operator<< <SessionIdKind>(std::ostream&, SessionId);
-template std::ostream& operator<< <WindowIdKind>(std::ostream&, WindowId);
-template std::ostream& operator<< <PaneIdKind>(std::ostream&, PaneId);
+template std::ostream& operator<< <SessionIdKind>(std::ostream&, const SessionId&);
+template std::ostream& operator<< <WindowIdKind>(std::ostream&, const WindowId&);
+template std::ostream& operator<< <PaneIdKind>(std::ostream&, const PaneId&);
 
 struct AttachCommand::State {
   State(std::vector<std::string> command,
@@ -240,20 +240,20 @@ std::string session_target(const Session& session) {
   static_cast<void>(session);
   return ":";
 #else
-  return std::string{session.id().value()};
+  return std::string{session.id().str()};
 #endif
 }
 
 detail::SessionRoute session_route(const Session& session) {
-  return {.id = session.id().value(), .name = session.name()};
+  return {.id = session.id().str(), .name = session.name()};
 }
 
 detail::SessionRoute session_route(const Window& window) {
-  return {.id = window.session_id().value(), .name = window.session_name()};
+  return {.id = window.session_id().str(), .name = window.session_name()};
 }
 
 detail::SessionRoute session_route(const Pane& pane) {
-  return {.id = pane.session_id().value(), .name = pane.session_name()};
+  return {.id = pane.session_id().str(), .name = pane.session_name()};
 }
 
 } // namespace
@@ -541,7 +541,7 @@ namespace {
 
 std::string window_command_target(const Window& window) {
 #if defined(_WIN32)
-  return std::string{window.id().value()};
+  return std::string{window.id().str()};
 #else
   return window.target();
 #endif
@@ -572,7 +572,7 @@ expected<std::vector<Pane>, CommandFailure> Window::panes() const {
   }
   std::vector<Pane> owned;
   for (Pane& pane : *all) {
-    if (pane.window_id().value() == id().value()) {
+    if (pane.window_id().str() == id().value()) {
       owned.push_back(std::move(pane));
     }
   }
@@ -893,7 +893,7 @@ std::string pane_target(const Pane& pane) {
 #if defined(_WIN32)
   static_cast<void>(pane);
 #endif
-  return std::string{pane.id().value()};
+  return std::string{pane.id().str()};
 }
 
 ExecutionPolicy
@@ -997,10 +997,10 @@ named_break_report(const std::shared_ptr<const detail::Backend>& backend,
   }
 
   Window window{*snapshot, 0U};
-  if (!is_canonical_tmux_id(window.id().value(), '@') ||
-      !is_canonical_tmux_id(window.session_id().value(), '$') ||
-      (!expected_window.empty() && window.id().value() != expected_window) ||
-      (!expected_session.empty() && window.session_id().value() != expected_session)) {
+  if (!is_canonical_tmux_id(window.id().str(), '@') ||
+      !is_canonical_tmux_id(window.session_id().str(), '$') ||
+      (!expected_window.empty() && window.id().str() != expected_window) ||
+      (!expected_session.empty() && window.session_id().str() != expected_session)) {
     return unexpected(CommandFailure{
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
@@ -1096,7 +1096,7 @@ expected<Window, CommandFailure> Pane::window() const {
     return unexpected(all.error());
   }
   for (Window& window : *all) {
-    if (window.id().value() == *current_window) {
+    if (window.id().str() == *current_window) {
       return std::move(window);
     }
   }
@@ -1303,10 +1303,10 @@ namespace {
   if (!is_canonical_tmux_id(pane_target(pane), '%')) {
     return rejected("break-pane requires a stable numeric pane id");
   }
-  if (!is_canonical_tmux_id(std::string{pane.session_id().value()}, '$')) {
+  if (!is_canonical_tmux_id(std::string{pane.session_id().str()}, '$')) {
     return rejected("break-pane requires a stable numeric session id");
   }
-  if (!is_canonical_tmux_id(std::string{pane.window_id().value()}, '@')) {
+  if (!is_canonical_tmux_id(std::string{pane.window_id().str()}, '@')) {
     return rejected("break-pane requires a stable numeric window id");
   }
   return std::nullopt;
@@ -1318,8 +1318,8 @@ namespace {
     const Pane& pane, const std::shared_ptr<const detail::Backend>& executor,
     const ExecutionPolicy& policy, std::chrono::steady_clock::time_point started) {
   const std::string target = pane_target(pane);
-  const std::string owner{pane.session_id().value()};
-  const std::string home{pane.window_id().value()};
+  const std::string owner{pane.session_id().str()};
+  const std::string home{pane.window_id().str()};
   if (!is_canonical_tmux_id(target, '%')) {
     return unexpected(rejected("break-pane requires a stable numeric pane id"));
   }
@@ -1375,9 +1375,9 @@ namespace {
                       ", but did not report one exact connected window row"});
   }
   Window created{*snapshot, 0U};
-  if (!is_canonical_tmux_id(created.id().value(), '@') ||
-      !is_canonical_tmux_id(created.session_id().value(), '$') ||
-      created.session_id().value() != owner) {
+  if (!is_canonical_tmux_id(created.id().str(), '@') ||
+      !is_canonical_tmux_id(created.session_id().str(), '$') ||
+      created.session_id().str() != owner) {
     return unexpected(CommandFailure{
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
@@ -1397,8 +1397,8 @@ break_out_named(const Pane& pane, std::string_view name,
                 const ExecutionPolicy& policy,
                 std::chrono::steady_clock::time_point started) {
   const std::string target = pane_target(pane);
-  const std::string owner{pane.session_id().value()};
-  const std::string home{pane.window_id().value()};
+  const std::string owner{pane.session_id().str()};
+  const std::string home{pane.window_id().str()};
   if (!is_canonical_tmux_id(target, '%')) {
     return unexpected(rejected("break-pane requires a stable numeric pane id"));
   }
@@ -1434,7 +1434,7 @@ break_out_named(const Pane& pane, std::string_view name,
     return unexpected(broken.error());
   }
   auto created =
-      named_break_report(executor, *std::move(broken), pane.id().value(), {}, owner);
+      named_break_report(executor, *std::move(broken), pane.id().str(), {}, owner);
   if (!created.has_value()) {
     return unexpected(created.error());
   }
@@ -1442,13 +1442,13 @@ break_out_named(const Pane& pane, std::string_view name,
   const bool raw_tmux_37 = support::capabilities::affects(
       support::capabilities::WorkaroundId::break_pane_misnames_windows,
       created->version);
-  const bool retained_window = created->window.id().value() == pane.window_id().value();
+  const bool retained_window = created->window.id().str() == pane.window_id().str();
   if (!raw_tmux_37 || (retained_window && !created->automatic_rename)) {
     return std::move(created->window);
   }
 
-  const std::string created_window{created->window.id().value()};
-  const std::string created_session{created->window.session_id().value()};
+  const std::string created_window{created->window.id().str()};
+  const std::string created_session{created->window.session_id().str()};
   const std::string repair_target = window_command_target(created->window);
   CommandBatch repair;
   static_cast<void>(
@@ -1471,13 +1471,13 @@ break_out_named(const Pane& pane, std::string_view name,
       failure.delivery = DeliveryStatus::replied;
     }
     failure.diagnostic =
-        "break-pane moved pane " + std::string{pane.id().value()} + " into window " +
+        "break-pane moved pane " + std::string{pane.id().str()} + " into window " +
         created_window +
         ", but its raw tmux 3.7 name repair failed: " + std::move(failure.diagnostic);
     return unexpected(std::move(failure));
   }
 
-  auto final = named_break_report(executor, *std::move(repaired), pane.id().value(),
+  auto final = named_break_report(executor, *std::move(repaired), pane.id().str(),
                                   created_window, created_session);
   if (!final.has_value()) {
     return unexpected(final.error());
@@ -1490,7 +1490,7 @@ break_out_named(const Pane& pane, std::string_view name,
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
         .exit_code = 0,
-        .diagnostic = "break-pane moved pane " + std::string{pane.id().value()} +
+        .diagnostic = "break-pane moved pane " + std::string{pane.id().str()} +
                       " into window " + created_window +
                       ", but its raw tmux 3.7 name repair was not durable"});
   }
@@ -1779,7 +1779,7 @@ expected<void, CommandFailure> Client::refresh() const {
 // One renderer per entity, so the streamed and the returned text cannot drift.
 std::string to_string(const Session& session) {
   std::string text{"Session("};
-  text += session.id().value();
+  text += session.id().str();
   text += ' ';
   text += session.name();
   text += ')';
@@ -1788,7 +1788,7 @@ std::string to_string(const Session& session) {
 
 std::string to_string(const Window& window) {
   std::string text{"Window("};
-  text += window.id().value();
+  text += window.id().str();
   text += ' ';
   text += std::to_string(window.index());
   text += ':';
@@ -1799,7 +1799,7 @@ std::string to_string(const Window& window) {
 
 std::string to_string(const Pane& pane) {
   std::string text{"Pane("};
-  text += pane.id().value();
+  text += pane.id().str();
   text += ' ';
   text += pane.command();
   text += ')';
@@ -1853,19 +1853,17 @@ std::size_t hash_identity(std::string_view connection,
 
 std::size_t
 std::hash<libtmux::Session>::operator()(const libtmux::Session& value) const noexcept {
-  return hash_identity<libtmux::Session>(value.connection_identity(),
-                                         value.id().value());
+  return hash_identity<libtmux::Session>(value.connection_identity(), value.id().str());
 }
 
 std::size_t
 std::hash<libtmux::Window>::operator()(const libtmux::Window& value) const noexcept {
 #if defined(_WIN32)
   return hash_mix(hash_identity<libtmux::Window>(value.connection_identity(),
-                                                 value.session_id().value()),
-                  std::hash<std::string_view>{}(value.id().value()));
+                                                 value.session_id().str()),
+                  std::hash<std::string_view>{}(value.id().str()));
 #else
-  return hash_identity<libtmux::Window>(value.connection_identity(),
-                                        value.id().value());
+  return hash_identity<libtmux::Window>(value.connection_identity(), value.id().str());
 #endif
 }
 
@@ -1873,10 +1871,10 @@ std::size_t
 std::hash<libtmux::Pane>::operator()(const libtmux::Pane& value) const noexcept {
 #if defined(_WIN32)
   return hash_mix(hash_identity<libtmux::Pane>(value.connection_identity(),
-                                               value.session_id().value()),
-                  std::hash<std::string_view>{}(value.id().value()));
+                                               value.session_id().str()),
+                  std::hash<std::string_view>{}(value.id().str()));
 #else
-  return hash_identity<libtmux::Pane>(value.connection_identity(), value.id().value());
+  return hash_identity<libtmux::Pane>(value.connection_identity(), value.id().str());
 #endif
 }
 

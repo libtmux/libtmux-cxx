@@ -689,7 +689,7 @@ std::function<void()> load_handoff(Session session, std::optional<Client> caller
       if (!server)
         throw unreachable();
       const auto switched =
-          server->run({"switch-client", "-t", std::string{session.id().value()}});
+          server->run({"switch-client", "-t", std::string{session.id().str()}});
       if (!switched)
         throw unswitched();
     } else {
@@ -868,7 +868,7 @@ Json capture(const Request& request) {
     // automatic-rename: off needs.
     auto options = capture_options(server,
                                    std::string{session->id().value()} + ":" +
-                                       std::string{window.id().value()},
+                                       std::string{window.id().str()},
                                    true);
     if (!options.empty())
       item["options_after"] = std::move(options);
@@ -1735,7 +1735,7 @@ static Execution execute_impl(const Request& request, const EventSink& event,
       } else if (interactive && !environment("TMUX").empty()) {
         if (!environment("TMUX_PANE").empty()) {
           const auto pane = current_pane(server);
-          caller = current_client(server, pane.id().value(), pane.window_id().value());
+          caller = current_client(server, pane.id().str(), pane.window_id().str());
         } else {
           // No controlling pane to name a client from (a run-shell key
           // binding sets TMUX but not TMUX_PANE): confirm this is still the
@@ -1877,7 +1877,7 @@ static Execution execute_impl(const Request& request, const EventSink& event,
             stage = "before-script";
             try {
               event("script-started",
-                    {{"input_index", index}, {"session_id", session.id().value()}});
+                    {{"input_index", index}, {"session_id", session.id().str()}});
               const auto child = run_child(
                   plan.before_script,
                   {.terminate_descendants = true,

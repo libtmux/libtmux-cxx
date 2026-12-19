@@ -201,26 +201,35 @@ struct CaptureOptions {
 template <typename Kind> class EntityId {
 public:
   EntityId() = default;
-  explicit constexpr EntityId(std::string_view value) noexcept : value_{value} {}
+  explicit EntityId(std::string_view value) : value_{value} {}
+  explicit EntityId(std::string value) noexcept : value_{std::move(value)} {}
 
-  [[nodiscard]] constexpr std::string_view value() const noexcept { return value_; }
-  [[nodiscard]] constexpr bool empty() const noexcept { return value_.empty(); }
+  [[nodiscard]] std::string_view value() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value_;
+  }
+  std::string_view value() const&& = LIBTMUX_DELETED(
+      "keep the EntityId alive while borrowing a string_view, or call str()");
+  [[nodiscard]] const std::string& str() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value_;
+  }
+  [[nodiscard]] std::string str() && noexcept { return std::move(value_); }
+  [[nodiscard]] bool empty() const noexcept { return value_.empty(); }
 
-  [[nodiscard]] friend constexpr bool operator==(EntityId left,
-                                                 EntityId right) noexcept {
+  [[nodiscard]] friend bool operator==(const EntityId& left,
+                                       const EntityId& right) noexcept {
     return left.value_ == right.value_;
   }
-  [[nodiscard]] friend constexpr bool operator==(EntityId left,
-                                                 std::string_view right) noexcept {
+  [[nodiscard]] friend bool operator==(const EntityId& left,
+                                       std::string_view right) noexcept {
     return left.value_ == right;
   }
-  [[nodiscard]] friend constexpr auto operator<=>(EntityId left,
-                                                  EntityId right) noexcept {
+  [[nodiscard]] friend auto operator<=>(const EntityId& left,
+                                        const EntityId& right) noexcept {
     return left.value_ <=> right.value_;
   }
 
 private:
-  std::string_view value_{};
+  std::string value_{};
 };
 
 /// Distinct types, not aliases of one: `Kind` is only ever named here.
@@ -229,7 +238,7 @@ using WindowId = EntityId<struct WindowIdKind>;
 using PaneId = EntityId<struct PaneIdKind>;
 
 template <typename Kind>
-std::ostream& operator<<(std::ostream& stream, EntityId<Kind> id);
+std::ostream& operator<<(std::ostream& stream, const EntityId<Kind>& id);
 
 namespace detail {
 
@@ -273,6 +282,14 @@ namespace detail {
   }
   return !scoped_by_session || left_session_id == right_session_id;
 }
+
+struct EntityFieldAccess {
+  template <typename Entity>
+  [[nodiscard]] static std::string_view read(const Entity& row,
+                                             typename Entity::Field field) noexcept {
+    return row.value(field);
+  }
+};
 
 void field_order_mismatch();
 
@@ -491,6 +508,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] SessionId id() const noexcept { return SessionId{value(Field::id)}; }
   [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
@@ -709,6 +727,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] WindowId id() const noexcept { return WindowId{value(Field::id)}; }
   [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
@@ -772,9 +791,9 @@ public:
   /// window refreshed after a rename equals the one it was refreshed from.
   [[nodiscard]] bool operator==(const Window& other) const noexcept {
     return same_connection(other) &&
-           detail::same_entity_id(ids_scoped_by_session(), id().value(),
-                                  session_id().value(), other.id().value(),
-                                  other.session_id().value());
+           detail::same_entity_id(ids_scoped_by_session(), value(Field::id),
+                                  value(Field::session_id), other.value(Field::id),
+                                  other.value(Field::session_id));
   }
 
   /// How to address this window, and the reason a window id alone will not do.
@@ -1028,6 +1047,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] PaneId id() const noexcept { return PaneId{value(Field::id)}; }
   /// What is running in the pane now, which is not what started it.
@@ -1123,9 +1143,9 @@ public:
   /// pane refreshed after a rename equals the one it was refreshed from.
   [[nodiscard]] bool operator==(const Pane& other) const noexcept {
     return same_connection(other) &&
-           detail::same_entity_id(ids_scoped_by_session(), id().value(),
-                                  session_id().value(), other.id().value(),
-                                  other.session_id().value());
+           detail::same_entity_id(ids_scoped_by_session(), value(Field::id),
+                                  value(Field::session_id), other.value(Field::id),
+                                  other.value(Field::session_id));
   }
 
   [[nodiscard]] expected<Window, CommandFailure> window() const;
@@ -1304,6 +1324,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
   /// tmux's short form, such as `lscm` for `list-commands`. Empty when the
@@ -1341,6 +1362,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   /// Named by the caller, or by tmux as `buffer0` and upward when it is not.
   [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
@@ -1419,6 +1441,7 @@ public:
 
   using Row::connection_identity;
   using Row::server;
+  friend struct detail::EntityFieldAccess;
 
   /// A client is named by its terminal path, which is the only stable handle
   /// tmux gives; there is no client id format.
@@ -1501,8 +1524,9 @@ std::ostream& operator<<(std::ostream& stream, const Client& client);
 namespace session {
 
 inline constexpr StringFieldHandle<Session> id{
-    {Session::field_name(Session::Field::id),
-     [](const Session& row) { return row.id().value(); }}};
+    {Session::field_name(Session::Field::id), [](const Session& row) {
+       return detail::EntityFieldAccess::read(row, Session::Field::id);
+     }}};
 inline constexpr StringFieldHandle<Session> name{
     {Session::field_name(Session::Field::name),
      [](const Session& row) { return row.name(); }}};
@@ -1537,8 +1561,9 @@ inline constexpr NumberFieldHandle<Session> created{
 namespace window {
 
 inline constexpr StringFieldHandle<Window> id{
-    {Window::field_name(Window::Field::id),
-     [](const Window& row) { return row.id().value(); }}};
+    {Window::field_name(Window::Field::id), [](const Window& row) {
+       return detail::EntityFieldAccess::read(row, Window::Field::id);
+     }}};
 inline constexpr StringFieldHandle<Window> name{
     {Window::field_name(Window::Field::name),
      [](const Window& row) { return row.name(); }}};
@@ -1546,8 +1571,9 @@ inline constexpr BoolFieldHandle<Window> active{
     {Window::field_name(Window::Field::active),
      [](const Window& row) { return row.active(); }}};
 inline constexpr StringFieldHandle<Window> session_id{
-    {Window::field_name(Window::Field::session_id),
-     [](const Window& row) { return row.session_id().value(); }}};
+    {Window::field_name(Window::Field::session_id), [](const Window& row) {
+       return detail::EntityFieldAccess::read(row, Window::Field::session_id);
+     }}};
 inline constexpr StringFieldHandle<Window> session_name{
     {Window::kSessionNameField, [](const Window& row) { return row.session_name(); }}};
 inline constexpr StringFieldHandle<Window> layout{
@@ -1583,8 +1609,9 @@ inline constexpr NumberFieldHandle<Window> linked_sessions{
 namespace pane {
 
 inline constexpr StringFieldHandle<Pane> id{
-    {Pane::field_name(Pane::Field::id),
-     [](const Pane& row) { return row.id().value(); }}};
+    {Pane::field_name(Pane::Field::id), [](const Pane& row) {
+       return detail::EntityFieldAccess::read(row, Pane::Field::id);
+     }}};
 inline constexpr StringFieldHandle<Pane> command{
     {Pane::field_name(Pane::Field::command),
      [](const Pane& row) { return row.command(); }}};
@@ -1592,11 +1619,13 @@ inline constexpr BoolFieldHandle<Pane> active{
     {Pane::field_name(Pane::Field::active),
      [](const Pane& row) { return row.active(); }}};
 inline constexpr StringFieldHandle<Pane> window_id{
-    {Pane::field_name(Pane::Field::window_id),
-     [](const Pane& row) { return row.window_id().value(); }}};
+    {Pane::field_name(Pane::Field::window_id), [](const Pane& row) {
+       return detail::EntityFieldAccess::read(row, Pane::Field::window_id);
+     }}};
 inline constexpr StringFieldHandle<Pane> session_id{
-    {Pane::field_name(Pane::Field::session_id),
-     [](const Pane& row) { return row.session_id().value(); }}};
+    {Pane::field_name(Pane::Field::session_id), [](const Pane& row) {
+       return detail::EntityFieldAccess::read(row, Pane::Field::session_id);
+     }}};
 inline constexpr StringFieldHandle<Pane> session_name{
     {Pane::kSessionNameField, [](const Pane& row) { return row.session_name(); }}};
 inline constexpr StringFieldHandle<Pane> title{
@@ -1691,14 +1720,16 @@ inline constexpr NumberFieldHandle<Client> pid{
     {Client::field_name(Client::Field::pid),
      [](const Client& row) { return row.pid(); }}};
 inline constexpr StringFieldHandle<Client> active_pane_id{
-    {Client::field_name(Client::Field::active_pane_id),
-     [](const Client& row) { return row.active_pane_id().value(); }}};
+    {Client::field_name(Client::Field::active_pane_id), [](const Client& row) {
+       return detail::EntityFieldAccess::read(row, Client::Field::active_pane_id);
+     }}};
 inline constexpr StringFieldHandle<Client> flags{
     {Client::field_name(Client::Field::flags),
      [](const Client& row) { return row.flags(); }}};
 inline constexpr StringFieldHandle<Client> window_id{
-    {Client::field_name(Client::Field::window_id),
-     [](const Client& row) { return row.window_id().value(); }}};
+    {Client::field_name(Client::Field::window_id), [](const Client& row) {
+       return detail::EntityFieldAccess::read(row, Client::Field::window_id);
+     }}};
 
 } // namespace client
 
@@ -1743,6 +1774,14 @@ inline constexpr NumberFieldHandle<Buffer> created{
 
 LIBTMUX_NAMESPACE_END
 
+/// Hashing an entity id hashes its text, keeping lookup consistent with equality.
+template <typename Kind> struct std::hash<libtmux::EntityId<Kind>> {
+  [[nodiscard]] std::size_t
+  operator()(const libtmux::EntityId<Kind>& value) const noexcept {
+    return std::hash<std::string_view>{}(value.value());
+  }
+};
+
 /// Hashing an entity uses exactly what its equality compares, so values from
 /// separate listings key an unordered container consistently.
 template <> struct std::hash<libtmux::Session> {
@@ -1768,6 +1807,13 @@ template <> struct std::hash<libtmux::Client> {
 /// deliberately not tested: libc++ 18 leaves it undefined while `std::format`
 /// works, so guarding on it would drop these from the clang lane and keep them
 /// on the GCC one.
+template <typename Kind>
+struct std::formatter<libtmux::EntityId<Kind>> : std::formatter<std::string_view> {
+  template <typename Context>
+  auto format(const libtmux::EntityId<Kind>& value, Context& context) const {
+    return std::formatter<std::string_view>::format(value.value(), context);
+  }
+};
 template <> struct std::formatter<libtmux::Session> : std::formatter<std::string> {
   template <typename Context>
   auto format(const libtmux::Session& value, Context& context) const {

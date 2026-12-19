@@ -48,7 +48,7 @@ TEST(PaneTopology, JoinMovesAPaneAndEmptiesTheWindowItLeft) {
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_EQ(panes->size(), 2U);
   EXPECT_TRUE(std::ranges::any_of(*panes, [&](const libtmux::Pane& one) {
-    return one.id().value() == split->id().value();
+    return one.id().str() == split->id().value();
   }));
 }
 
