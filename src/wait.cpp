@@ -398,6 +398,9 @@ stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
   options.pause_after = std::chrono::seconds{2};
   auto connected = wait.server.control_with_options(session_id, std::move(options));
   if (!connected.has_value()) {
+    if (wait.deadline.expired()) {
+      return timed_out(wait, WaitPath::capture_before_control, std::move(screen));
+    }
     return poll_for_text(wait, WaitPath::capture_polling, std::move(screen));
   }
   Connection connection = *std::move(connected);

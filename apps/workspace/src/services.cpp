@@ -688,8 +688,7 @@ std::function<void()> load_handoff(Session session, std::optional<Client> caller
       const auto server = session.server();
       if (!server)
         throw unreachable();
-      const auto switched =
-          server->run({"switch-client", "-t", std::string{session.id().str()}});
+      const auto switched = server->run({"switch-client", "-t", session.id().str()});
       if (!switched)
         throw unswitched();
     } else {
@@ -852,7 +851,7 @@ Json capture(const Request& request) {
     throw Failure{1, "tmux_failed", shell.error().diagnostic};
   const std::string login = fs::path{shell->value}.filename().string();
   Json document{{"session_name", session->name()},
-                {"options", capture_options(server, std::string{session->id().str()})},
+                {"options", capture_options(server, session->id().str())},
                 {"windows", Json::array()}};
   for (const auto& window : *windows) {
     const auto panes = window.panes();
@@ -865,9 +864,8 @@ Json capture(const Request& request) {
               {"panes", Json::array()}};
     // load applies options_after once the panes exist, which is what
     // automatic-rename: off needs.
-    auto options = capture_options(
-        server, std::string{session->id().str()} + ":" + std::string{window.id().str()},
-        true);
+    auto options =
+        capture_options(server, session->id().str() + ":" + window.id().str(), true);
     if (!options.empty())
       item["options_after"] = std::move(options);
     for (const auto& pane : *panes) {

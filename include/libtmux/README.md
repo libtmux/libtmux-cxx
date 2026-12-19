@@ -71,6 +71,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`target.hpp`](target.hpp) | The id-based targets every operation is addressed by |
 | [`delivery.hpp`](delivery.hpp) | `DeliveryStatus` — whether a failed command was not started, written, answered, or left indeterminate |
 | [`command.hpp`](command.hpp) | `CommandFailure`, `FailureKind` — the one command error type; `CommandExecutor`, the one method a transport owes |
+| [`error.hpp`](error.hpp) | Converting `ProtocolError` and validation enums to and from `CommandFailure` |
 
 ### Asking questions
 
@@ -96,6 +97,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`notification.hpp`](notification.hpp) | Raw and parsed notifications, plus independent consumer watches |
 | [`keys.hpp`](keys.hpp) | Key names, kept apart from the text a pane is sent |
 | [`options.hpp`](options.hpp) | Options at the scope that holds them, and what "inherited" means |
+| [`layout.hpp`](layout.hpp) | `LayoutRequest`, `LayoutFailure`, and offline `validate_layout` for saved v1/v2 layouts |
 | [`wait.hpp`](wait.hpp) | `WaitOutcome`, `to_string(WaitOutcome)`, `WaitPath`, `WaitResult`, `WaitHooks`, and `WaitOptions` |
 
 Command senders release the scheduler worker after admission. The adapter

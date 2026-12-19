@@ -249,7 +249,8 @@ was recorded as it landed.
 
 - Accept `std::span<const std::string_view>` (plus
   `std::initializer_list<std::string_view>` and `std::span<const std::string>`
-  overloads) in `Server::bind_key` and `output_confirms`, and accept any
+  overloads) in `Server::bind_key` (moved to `server.keys().bind` in #255) and
+  `output_confirms`, and accept any
   `std::ranges::borrowed_range` in `children_of` and `parent_of` while keeping
   non-borrowed rvalues deleted. (#253)
 

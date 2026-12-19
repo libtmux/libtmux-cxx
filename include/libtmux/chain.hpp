@@ -79,8 +79,8 @@ public:
     if (!path_component(window_name).has_value()) {
       return fail("window name cannot address itself");
     }
-    return add(
-        CommandRequest{"new-window", "-t", *target, "-n", escape_literal(window_name)});
+    return add(CommandRequest{"new-window", "-t", *target, "-n",
+                              escape_literal(window_name), "-d"});
   }
 
   template <std::convertible_to<std::string_view> Name>
@@ -201,7 +201,7 @@ public:
     }
     const auto arguments = literal_arguments(text);
     if (!arguments.has_value()) {
-      return fail("text to send is empty");
+      return fail(text.empty() ? "text to send is empty" : "invalid literal text");
     }
     CommandRequest command{"send-keys", "-t", std::string{target}};
     for (const std::string& argument : *arguments) {

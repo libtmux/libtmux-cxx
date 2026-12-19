@@ -31,7 +31,7 @@ open after it exits. The message says to upgrade tmux and restart the server,
 or stay on the previous libtmux release. Every later command to that daemon
 carries a check that fails the whole command list if another daemon has taken
 its place. `-V` and `-h` stay available below the floor as diagnostics and
-authorize nothing, and `tmux_version()` reports a daemon from 3.2 up that is
+authorise nothing, and `tmux_version()` reports a daemon from 3.2 up that is
 below it. Cleanup of an endpoint that is already gone, `kill-server` included,
 is a no-op. A program that launches tmux itself asks `Server::check_release()`
 first, which refuses a release below the floor as the first command would and

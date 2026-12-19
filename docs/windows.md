@@ -36,7 +36,7 @@ It resolves `tmux` with the caller's Windows `PATH` and an explicit `.exe`
 extension; a WinGet installation normally exposes
 `%LOCALAPPDATA%\Microsoft\WinGet\Links\tmux.exe`.
 It also disables psmux's warm-claim path for every child: psmux 3.3.7
-reserializes the caller's working directory through a command-line protocol,
+reserialises the caller's working directory through a command-line protocol,
 where a standalone semicolon can become another command.
 
 ## How it is checked
@@ -45,7 +45,7 @@ psmux is supported on a best-effort basis, and CI coverage for it is highly
 limited: CI builds and installs the Windows preview with MSVC but runs no psmux
 test, and the release builds the Windows binary and the vcpkg port without
 running them against psmux. To check a build, run the `windows-psmux` preset as
-the README describes, in C++20 and C++23, and repeat every Windows-labeled
+the README describes, in C++20 and C++23, and repeat every Windows-labelled
 CTest from a WSL import.
 
 ## The typed surface

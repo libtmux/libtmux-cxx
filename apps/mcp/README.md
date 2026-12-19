@@ -313,7 +313,7 @@ For Claude Desktop, the equivalent entry carries the same variables in `env`:
 - Windows MCP uses the same tool manifest through a trusted psmux route;
   unsupported psmux commands fail explicitly.
 - Build the `windows-psmux` preset with the audited psmux version in
-  [the library README](../../README.md#windows-through-psmux).
+  [the Windows guide](../../docs/windows.md#the-pinned-target).
 - The verified psmux build ignores `PSMUX_DATA_DIR`: use a high-entropy
   `--socket-name`, and set `PSMUX_CONFIG_FILE` to an explicit file.
 - The audited PowerShell fixture creates the socket, configuration and state
