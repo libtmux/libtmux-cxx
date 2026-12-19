@@ -536,7 +536,7 @@ public:
   using Row::server;
   friend struct detail::EntityFieldAccess;
 
-  [[nodiscard]] SessionId id() const noexcept { return SessionId{value(Field::id)}; }
+  [[nodiscard]] SessionId id() const { return SessionId{value(Field::id)}; }
   [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::name);
   }
@@ -767,7 +767,7 @@ public:
   using Row::server;
   friend struct detail::EntityFieldAccess;
 
-  [[nodiscard]] WindowId id() const noexcept { return WindowId{value(Field::id)}; }
+  [[nodiscard]] WindowId id() const { return WindowId{value(Field::id)}; }
   [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::name);
   }
@@ -778,7 +778,7 @@ public:
   }
   /// The link to the parent, carried in the row so traversal upward costs
   /// nothing until the parent itself is wanted.
-  [[nodiscard]] SessionId session_id() const noexcept {
+  [[nodiscard]] SessionId session_id() const {
     return SessionId{value(Field::session_id)};
   }
   /// Position within its session, which `base-index` is free to start anywhere.
@@ -1095,7 +1095,7 @@ public:
   using Row::server;
   friend struct detail::EntityFieldAccess;
 
-  [[nodiscard]] PaneId id() const noexcept { return PaneId{value(Field::id)}; }
+  [[nodiscard]] PaneId id() const { return PaneId{value(Field::id)}; }
   /// What is running in the pane now, which is not what started it.
   [[nodiscard]] std::string_view command() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::command);
@@ -1105,10 +1105,8 @@ public:
   [[nodiscard]] bool active() const noexcept {
     return detail::to_flag(value(Field::active));
   }
-  [[nodiscard]] WindowId window_id() const noexcept {
-    return WindowId{value(Field::window_id)};
-  }
-  [[nodiscard]] SessionId session_id() const noexcept {
+  [[nodiscard]] WindowId window_id() const { return WindowId{value(Field::window_id)}; }
+  [[nodiscard]] SessionId session_id() const {
     return SessionId{value(Field::session_id)};
   }
   [[nodiscard]] long long index() const noexcept {
@@ -1568,7 +1566,7 @@ public:
     return detail::to_number(value(Field::pid));
   }
   /// The session window's active pane, not independent client-local focus.
-  [[nodiscard]] PaneId active_pane_id() const noexcept {
+  [[nodiscard]] PaneId active_pane_id() const {
     return PaneId{value(Field::active_pane_id)};
   }
   [[nodiscard]] std::string_view flags() const& noexcept LIBTMUX_LIFETIMEBOUND {
@@ -1576,9 +1574,7 @@ public:
   }
   std::string_view
   flags() const&& = LIBTMUX_DELETED("keep the Client alive while using its flags()");
-  [[nodiscard]] WindowId window_id() const noexcept {
-    return WindowId{value(Field::window_id)};
-  }
+  [[nodiscard]] WindowId window_id() const { return WindowId{value(Field::window_id)}; }
 
   /// Two values are the same client when they name the same terminal on the
   /// same connection.

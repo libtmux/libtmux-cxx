@@ -1239,7 +1239,7 @@ int main() {
   }
   {
     std::ofstream duplicate{duplicate_sid};
-    duplicate << std::string_view{first_session->id().str()}.substr(1U) << '\n';
+    duplicate << first_session->id().str().substr(1U) << '\n';
     if (!duplicate) {
       std::cerr << "FAIL: could not create a duplicate psmux session id\n";
       return EXIT_FAILURE;

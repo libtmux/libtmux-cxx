@@ -22,8 +22,9 @@ was recorded as it landed.
 ### Breaking
 
 - Bump the inline ABI namespace from `v3_cxx20` / `v3_cxx23` to `v4_cxx20` /
-  `v4_cxx23` across `libtmux` and `libtmux::testing`. ABI-breaking. Rebuild all
-  consumers; objects compiled against `v3` fail to link against `v4`. (#251)
+  `v4_cxx23` across `libtmux` and `libtmux::test` (the `libtmux::testing`
+  CMake target). ABI-breaking. Rebuild all consumers; objects compiled against
+  `v3` fail to link against `v4`. (#251)
 
   Before: `libtmux::v3_cxx23::Server`
 

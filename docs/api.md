@@ -2390,7 +2390,7 @@ using Row::server;
 #### `Session::id`
 
 ```cpp
-[[nodiscard]] SessionId id() const noexcept;
+[[nodiscard]] SessionId id() const;
 ```
 
 <a id="libtmux-entities-hpp-session-name"></a>
@@ -2739,7 +2739,7 @@ using Row::server;
 #### `Window::id`
 
 ```cpp
-[[nodiscard]] WindowId id() const noexcept;
+[[nodiscard]] WindowId id() const;
 ```
 
 <a id="libtmux-entities-hpp-window-name"></a>
@@ -2767,7 +2767,7 @@ std::string_view name() const&& = LIBTMUX_DELETED("keep the Window alive while u
 #### `Window::session_id`
 
 ```cpp
-[[nodiscard]] SessionId session_id() const noexcept;
+[[nodiscard]] SessionId session_id() const;
 ```
 The link to the parent, carried in the row so traversal upward costs nothing until the parent itself is wanted.
 
@@ -3178,7 +3178,7 @@ using Row::server;
 #### `Pane::id`
 
 ```cpp
-[[nodiscard]] PaneId id() const noexcept;
+[[nodiscard]] PaneId id() const;
 ```
 
 <a id="libtmux-entities-hpp-pane-command"></a>
@@ -3207,14 +3207,14 @@ std::string_view command() const&& = LIBTMUX_DELETED("keep the Pane alive while 
 #### `Pane::window_id`
 
 ```cpp
-[[nodiscard]] WindowId window_id() const noexcept;
+[[nodiscard]] WindowId window_id() const;
 ```
 
 <a id="libtmux-entities-hpp-pane-session-id"></a>
 #### `Pane::session_id`
 
 ```cpp
-[[nodiscard]] SessionId session_id() const noexcept;
+[[nodiscard]] SessionId session_id() const;
 ```
 
 <a id="libtmux-entities-hpp-pane-index"></a>
@@ -4134,7 +4134,7 @@ A control-mode client is a program driving tmux, not a terminal.
 #### `Client::active_pane_id`
 
 ```cpp
-[[nodiscard]] PaneId active_pane_id() const noexcept;
+[[nodiscard]] PaneId active_pane_id() const;
 ```
 The session window's active pane, not independent client-local focus.
 
@@ -4156,7 +4156,7 @@ std::string_view flags() const&& = LIBTMUX_DELETED("keep the Client alive while 
 #### `Client::window_id`
 
 ```cpp
-[[nodiscard]] WindowId window_id() const noexcept;
+[[nodiscard]] WindowId window_id() const;
 ```
 
 <a id="libtmux-entities-hpp-client-operator"></a>

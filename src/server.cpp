@@ -947,7 +947,7 @@ Server::control_with_options(std::string_view session,
     if (const auto owned = sessions(); owned.has_value()) {
       for (const Session& candidate : *owned) {
         if (candidate.name() == session) {
-          target = std::string{candidate.id().str()};
+          target = candidate.id().str();
           break;
         }
       }
@@ -1178,7 +1178,8 @@ expected<std::vector<Window>, CommandFailure> Server::windows() const {
   for (const Session& session : *owned) {
     auto listed = detail::list_entities<Window>(
         backend_, {"list-windows", "-t", ":"},
-        {.id = session.id().str(), .name = session.name()},
+        {.id = detail::EntityFieldAccess::read(session, Session::Field::id),
+         .name = session.name()},
         remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
@@ -1203,10 +1204,11 @@ expected<std::vector<Pane>, CommandFailure> Server::panes() const {
   }
   std::vector<Pane> panes;
   for (const Session& session : *owned) {
-    auto listed =
-        detail::list_entities<Pane>(backend_, {"list-panes", "-s", "-t", ":"},
-                                    {.id = session.id().str(), .name = session.name()},
-                                    remaining_policy(policy, started));
+    auto listed = detail::list_entities<Pane>(
+        backend_, {"list-panes", "-s", "-t", ":"},
+        {.id = detail::EntityFieldAccess::read(session, Session::Field::id),
+         .name = session.name()},
+        remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
     }

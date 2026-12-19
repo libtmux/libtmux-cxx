@@ -240,7 +240,7 @@ std::string session_target(const Session& session) {
   static_cast<void>(session);
   return ":";
 #else
-  return std::string{session.id().str()};
+  return session.id().str();
 #endif
 }
 
@@ -547,7 +547,7 @@ namespace {
 
 std::string window_command_target(const Window& window) {
 #if defined(_WIN32)
-  return std::string{window.id().str()};
+  return window.id().str();
 #else
   return window.target();
 #endif
@@ -904,7 +904,7 @@ std::string pane_target(const Pane& pane) {
 #if defined(_WIN32)
   static_cast<void>(pane);
 #endif
-  return std::string{pane.id().str()};
+  return pane.id().str();
 }
 
 ExecutionPolicy
@@ -1318,10 +1318,10 @@ namespace {
   if (!is_canonical_tmux_id(pane_target(pane), '%')) {
     return rejected("break-pane requires a stable numeric pane id");
   }
-  if (!is_canonical_tmux_id(std::string{pane.session_id().str()}, '$')) {
+  if (!is_canonical_tmux_id(pane.session_id().str(), '$')) {
     return rejected("break-pane requires a stable numeric session id");
   }
-  if (!is_canonical_tmux_id(std::string{pane.window_id().str()}, '@')) {
+  if (!is_canonical_tmux_id(pane.window_id().str(), '@')) {
     return rejected("break-pane requires a stable numeric window id");
   }
   return std::nullopt;
@@ -1486,8 +1486,7 @@ break_out_named(const Pane& pane, std::string_view name,
       failure.delivery = DeliveryStatus::replied;
     }
     failure.diagnostic =
-        "break-pane moved pane " + std::string{pane.id().str()} + " into window " +
-        created_window +
+        "break-pane moved pane " + pane.id().str() + " into window " + created_window +
         ", but its raw tmux 3.7 name repair failed: " + std::move(failure.diagnostic);
     return unexpected(std::move(failure));
   }
@@ -1505,8 +1504,8 @@ break_out_named(const Pane& pane, std::string_view name,
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
         .exit_code = 0,
-        .diagnostic = "break-pane moved pane " + std::string{pane.id().str()} +
-                      " into window " + created_window +
+        .diagnostic = "break-pane moved pane " + pane.id().str() + " into window " +
+                      created_window +
                       ", but its raw tmux 3.7 name repair was not durable"});
   }
   return std::move(final->window);
