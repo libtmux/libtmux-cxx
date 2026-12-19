@@ -169,7 +169,7 @@ include(FetchContent)
 FetchContent_Declare(
   libtmux
   GIT_REPOSITORY https://github.com/libtmux/libtmux-cxx.git
-  GIT_TAG        v0.1.2  # or a commit; never a moving branch
+  GIT_TAG        v0.2.0  # or a commit; never a moving branch
 )
 FetchContent_MakeAvailable(libtmux)
 

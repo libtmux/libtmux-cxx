@@ -19,6 +19,17 @@ was recorded as it landed.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-19)
+
+Rebuild all consumers for the `v4_cxx20` / `v4_cxx23` inline ABI namespace,
+owning `EntityId<Kind>`, ref-qualified borrowed views, `WaitOutcome`, typed
+option structs, `Server` sub-handles, and opt-in `libtmux/formatters.hpp`.
+Adds `ServerGuard`, `ServerSnapshot`, portable cooperative cancellation
+(`libtmux/cancellation.hpp`), `Snapshot::format_request`, `Chain` `-d` parity
+for `new_window` and `split_window`, entry-cursor preservation and cancellation
+precedence in `wait_for_text`, and JSON Schema defaults plus cancellation in
+`libtmux-mcp-server`.
+
 ### Breaking
 
 - Bump the inline ABI namespace from `v3_cxx20` / `v3_cxx23` to `v4_cxx20` /
