@@ -20,7 +20,6 @@
 #include <condition_variable>
 #include <csignal>
 #include <cstddef>
-#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>

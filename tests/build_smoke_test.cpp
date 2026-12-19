@@ -24,12 +24,6 @@
 #endif
 #endif
 
-#if defined(LIBTMUX_USE_TL_EXPECTED)
-#include <tl/expected.hpp>
-#else
-#include <expected>
-#endif
-
 TEST(BuildSmoke, TheExpectedBackendIsTheOneThisStandardSelects) {
 #if defined(LIBTMUX_USE_TL_EXPECTED)
   static_assert(std::is_same_v<libtmux::expected<int, int>, tl::expected<int, int>>,

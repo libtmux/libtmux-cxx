@@ -1,11 +1,11 @@
 #include "libtmux/control.hpp"
+#include "libtmux/expected.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <optional>
 #include <span>
 #include <string>
