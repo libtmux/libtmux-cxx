@@ -2459,6 +2459,139 @@ TEST(McpTools, CountsUtf8CodePointsLikeThePublishedSchema) {
   }
 }
 
+TEST(McpTools, TmuxErrorIncludesKindAndDeliveryStatus) {
+  const libtmux::CommandFailure failure{
+      .kind = libtmux::FailureKind::missing,
+      .delivery = libtmux::DeliveryStatus::replied,
+      .exit_code = 0,
+      .diagnostic = {},
+  };
+  const auto error = libtmux::mcp::detail::tmux_error(failure);
+  EXPECT_FALSE(error.caller_error);
+  EXPECT_NE(error.message.find(libtmux::to_string(libtmux::FailureKind::missing)),
+            std::string::npos)
+      << error.message;
+  EXPECT_NE(error.message.find(libtmux::to_string(libtmux::DeliveryStatus::replied)),
+            std::string::npos)
+      << error.message;
+
+  const libtmux::CommandFailure validation{
+      .kind = libtmux::FailureKind::validation,
+      .delivery = libtmux::DeliveryStatus::not_started,
+      .exit_code = 0,
+      .diagnostic = "bad target",
+  };
+  const auto caller_err = libtmux::mcp::detail::tmux_error(validation);
+  EXPECT_TRUE(caller_err.caller_error);
+  EXPECT_NE(caller_err.message.find("bad target"), std::string::npos);
+  EXPECT_NE(
+      caller_err.message.find(libtmux::to_string(libtmux::DeliveryStatus::not_started)),
+      std::string::npos);
+}
+
+TEST(McpTools, CallContextCancelTokenCancelsWaitForText) {
+  using namespace std::chrono_literals;
+  auto backend = std::make_shared<DeadlineBackend>(6ms);
+  const Server server = libtmux::detail::server_over(backend);
+  libtmux::CancellationSource source;
+  std::thread cancel{[&source] {
+    std::this_thread::sleep_for(12ms);
+    source.request_stop();
+  }};
+  libtmux::mcp::CallContext context;
+  context.cancel = source.token();
+  const auto started = std::chrono::steady_clock::now();
+  const auto waited = all_tools().call(
+      server, "wait_for_text",
+      {{"target", "mcp"}, {"text", "never appears"}, {"timeout_ms", "1000"}}, context);
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  cancel.join();
+
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_NE(waited.error().message.find("cancelled"), std::string::npos);
+  EXPECT_FALSE(backend->timeouts().empty());
+  EXPECT_LT(elapsed, 500ms);
+}
+
+TEST(McpTools, ValidatesParameterDefaultValue) {
+  using libtmux::mcp::Parameter;
+  auto complete = default_tools(ToolSelection::all());
+  ASSERT_TRUE(complete.has_value()) << complete.error();
+  const ToolDefinition* const base = complete->find("capture_pane");
+  ASSERT_NE(base, nullptr);
+
+  const auto build_with = [&](Parameter param) {
+    ToolDefinition tool = *base;
+    tool.schema.input = {std::move(param)};
+    tool.authority.input_sinks = {
+        {tool.schema.input.front().name,
+         {libtmux::mcp::Sink{libtmux::mcp::InputSink::none}}}};
+    return ToolRegistry::create({std::move(tool)}, ToolSelection::all());
+  };
+
+  const auto make_param = [](std::string name, libtmux::mcp::ArgumentType type,
+                             bool required, std::optional<StructuredValue> def) {
+    Parameter param;
+    param.name = std::move(name);
+    param.description = "test parameter";
+    param.type = type;
+    param.required = required;
+    param.default_value = std::move(def);
+    return param;
+  };
+
+  EXPECT_FALSE(build_with(make_param("flag", libtmux::mcp::ArgumentType::boolean, true,
+                                     StructuredValue{false}))
+                   .has_value());
+
+  EXPECT_FALSE(build_with(make_param("flag", libtmux::mcp::ArgumentType::boolean, false,
+                                     StructuredValue{"false"}))
+                   .has_value());
+
+  Parameter out_of_range = make_param("count", libtmux::mcp::ArgumentType::integer,
+                                      false, StructuredValue{0});
+  out_of_range.minimum = 1;
+  out_of_range.maximum = 10;
+  EXPECT_FALSE(build_with(std::move(out_of_range)).has_value());
+
+  EXPECT_FALSE(build_with(make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                     StructuredValue{""}))
+                   .has_value());
+
+  Parameter bad_enum = make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                  StructuredValue{"ignore"});
+  bad_enum.allowed_values = {"stop", "continue"};
+  EXPECT_FALSE(build_with(std::move(bad_enum)).has_value());
+
+  EXPECT_FALSE(build_with(make_param("items", libtmux::mcp::ArgumentType::string_array,
+                                     false, StructuredValue{false}))
+                   .has_value());
+
+  Parameter valid_enum = make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                    StructuredValue{"stop"});
+  valid_enum.allowed_values = {"stop", "continue"};
+  EXPECT_TRUE(build_with(std::move(valid_enum)).has_value());
+
+  Parameter multibyte_ok =
+      make_param("label", libtmux::mcp::ArgumentType::string, false,
+                 StructuredValue{"\xF0\x9F\x98\x80\xF0\x9F\x98\x80"});
+  multibyte_ok.maximum_length = 2;
+  EXPECT_TRUE(build_with(std::move(multibyte_ok)).has_value());
+
+  Parameter invalid_utf8 = make_param(
+      "label", libtmux::mcp::ArgumentType::string, false,
+      StructuredValue{std::string{static_cast<char>(0xC0), static_cast<char>(0x80)}});
+  invalid_utf8.maximum_length = 4;
+  EXPECT_FALSE(build_with(std::move(invalid_utf8)).has_value());
+}
+
+TEST(McpTools, EscapedFormatRequestMatchesWireGrammar) {
+  constexpr std::array<std::string_view, 2> fields{"pane_id", "pane_title"};
+  const std::string request = libtmux::mcp::detail::escaped_format_request(fields);
+  const std::string expected = libtmux::detail::format_request(fields);
+  EXPECT_EQ(request, expected);
+}
+
 TEST(McpTools, ValidatesEveryNestedSendKeysBatchRowBeforeDispatch) {
   auto complete = default_tools(ToolSelection::all());
   ASSERT_TRUE(complete.has_value()) << complete.error();
@@ -2597,7 +2730,17 @@ TEST(McpTools, RejectsWaitWhenDeterministicMatchingWorkBudgetIsSpent) {
 
   ASSERT_FALSE(waited.has_value());
   EXPECT_FALSE(waited.error().caller_error);
-  EXPECT_EQ(waited.error().message, "wait matching work limit exceeded");
+  EXPECT_NE(
+      waited.error().message.find(libtmux::to_string(libtmux::FailureKind::truncated)),
+      std::string::npos)
+      << waited.error().message;
+  EXPECT_NE(waited.error().message.find("wait matching work limit exceeded"),
+            std::string::npos)
+      << waited.error().message;
+  EXPECT_NE(
+      waited.error().message.find(libtmux::to_string(libtmux::DeliveryStatus::replied)),
+      std::string::npos)
+      << waited.error().message;
 }
 
 // A pane that resolved and then could not be read reports why it could not be

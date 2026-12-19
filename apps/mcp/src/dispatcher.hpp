@@ -1,12 +1,12 @@
 #pragma once
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 
+#include "libtmux/cancellation.hpp"
 #include "protocol.hpp"
 
 namespace libtmux::mcp::server {
@@ -21,7 +21,7 @@ private:
 
 struct RequestTicket {
   std::string key;
-  std::shared_ptr<std::atomic_bool> cancellation;
+  std::shared_ptr<libtmux::CancellationSource> cancellation;
 };
 
 using Completion = std::function<void(std::optional<json>)>;

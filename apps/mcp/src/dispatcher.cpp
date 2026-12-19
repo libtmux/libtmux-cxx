@@ -1,6 +1,5 @@
 #include "dispatcher.hpp"
 
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -50,7 +49,7 @@ public:
     if (active_.size() >= kMaximumInFlight) {
       return failure(id, kServerBusy, "too many in-flight requests");
     }
-    auto cancellation = std::make_shared<std::atomic_bool>(false);
+    auto cancellation = std::make_shared<libtmux::CancellationSource>();
     active_.emplace(key, cancellation);
     if (remember) {
       seen_.insert(key);
@@ -85,10 +84,16 @@ public:
   }
 
   void cancel(const json& id) {
-    std::lock_guard lock{mutex_};
-    const auto found = active_.find(request_key(id));
-    if (found != active_.end()) {
-      found->second->store(true);
+    std::shared_ptr<libtmux::CancellationSource> target;
+    {
+      std::lock_guard lock{mutex_};
+      const auto found = active_.find(request_key(id));
+      if (found != active_.end()) {
+        target = found->second;
+      }
+    }
+    if (target) {
+      target->request_stop();
     }
   }
 
@@ -98,6 +103,7 @@ public:
   // cancelled, which is what keeps a blocking wait_for_text from holding the
   // process open for its whole timeout.
   void finish() {
+    std::vector<std::shared_ptr<libtmux::CancellationSource>> pending;
     {
       std::unique_lock lock{mutex_};
       if (workers_.empty()) {
@@ -108,11 +114,15 @@ public:
       const bool drained = settled_.wait_for(
           lock, kShutdownGrace, [this] { return queue_.empty() && in_flight_ == 0U; });
       if (!drained) {
+        pending.reserve(active_.size());
         for (const auto& [key, cancellation] : active_) {
           static_cast<void>(key);
-          cancellation->store(true);
+          pending.push_back(cancellation);
         }
       }
+    }
+    for (const auto& cancellation : pending) {
+      cancellation->request_stop();
     }
     ready_.notify_all();
     for (std::thread& worker : workers_) {
@@ -162,15 +172,15 @@ private:
       }
       const Settled settled{*this};
 
-      if (job->ticket.cancellation->load()) {
+      if (job->ticket.cancellation->stop_requested()) {
         job->completion(std::nullopt);
         continue;
       }
-      const auto progress = [this, token = job->request.progress_token,
-                             cancellation = job->ticket.cancellation](
+      const auto cancel_token = job->ticket.cancellation->token();
+      const auto progress = [this, token = job->request.progress_token, cancel_token](
                                 double completed, std::optional<double> total,
                                 std::string message) {
-        if (!token.has_value() || cancellation->load()) {
+        if (!token.has_value() || cancel_token.stop_requested()) {
           return;
         }
         json params{{"progressToken", *token},
@@ -186,11 +196,7 @@ private:
       json reply;
       try {
         reply = session_.execute(
-            job->request, CallContext{.is_cancelled =
-                                          [cancellation = job->ticket.cancellation] {
-                                            return cancellation->load();
-                                          },
-                                      .progress = progress});
+            job->request, CallContext{.cancel = cancel_token, .progress = progress});
       } catch (const std::exception& error) {
         std::fprintf(stderr, "libtmux-mcp: tool request failed: %s\n", error.what());
         reply =
@@ -201,7 +207,7 @@ private:
             failure(job->request.id, kInternalError, "internal tool execution failure");
       }
 
-      job->completion(job->ticket.cancellation->load()
+      job->completion(cancel_token.stop_requested()
                           ? std::optional<json>{}
                           : std::optional<json>{std::move(reply)});
     }
@@ -217,7 +223,7 @@ private:
   std::mutex mutex_;
   std::condition_variable ready_;
   std::deque<Job> queue_;
-  std::unordered_map<std::string, std::shared_ptr<std::atomic_bool>> active_;
+  std::unordered_map<std::string, std::shared_ptr<libtmux::CancellationSource>> active_;
   std::unordered_set<std::string> seen_;
   std::condition_variable settled_;
   std::vector<std::thread> workers_;

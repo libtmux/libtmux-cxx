@@ -167,7 +167,10 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
     }
     return discounted;
   };
-  options.hooks.cancelled = [&context] { return context.cancelled(); };
+  options.cancel = context.cancel;
+  if (context.is_cancelled) {
+    options.hooks.cancelled = [&context] { return context.is_cancelled(); };
+  }
   options.hooks.on_progress = [&context, budget](std::chrono::milliseconds elapsed,
                                                  libtmux::WaitPath path) {
     const auto completed = std::min(elapsed, budget);

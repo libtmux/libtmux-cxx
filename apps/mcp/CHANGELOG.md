@@ -18,6 +18,16 @@ was recorded as it landed.
 
 ## Unreleased
 
+- `tmux_error()` formats failures with `libtmux::to_string(error)`, reporting
+  failure kind, diagnostic, and delivery status for retry decisions. (#257)
+- `CallContext::cancel` accepts a portable `libtmux::CancellationToken` and
+  `wait_for_text` honours it directly. (#257)
+- `Parameter::default_value` publishes JSON Schema `default` values on optional
+  parameters (validated against required, type, range, length, and enum
+  constraints); `send_key_operations` documents its item fields; server
+  `instructions` points callers to `call_read_tools_batch` and
+  `wait_for_text`. (#257)
+
 ## 0.1.2 (2026-12-18)
 
 No entries for `libtmux-mcp-server`.

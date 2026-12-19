@@ -1050,6 +1050,41 @@ TEST_F(McpProtocol, PublishesTheEffectiveCrossPortCatalog) {
   EXPECT_FALSE(operation["properties"].contains("force"));
   EXPECT_EQ(operation["properties"]["paneId"]["maxLength"], 512);
   EXPECT_EQ(operation["properties"]["keys"]["maxLength"], 4096);
+  EXPECT_FALSE(operation["properties"]["paneId"].value("description", "").empty());
+  EXPECT_FALSE(operation["properties"]["keys"].value("description", "").empty());
+  EXPECT_EQ(operation["properties"]["enter"]["default"], false);
+  EXPECT_EQ(operation["properties"]["literal"]["default"], false);
+  EXPECT_EQ(schema["properties"]["timeout_ms"]["default"], 10000);
+
+  const auto find_tool = [&](std::string_view name) -> const json* {
+    const auto it = std::ranges::find(
+        tools, name, [](const json& tool) { return tool["name"].get<std::string>(); });
+    EXPECT_NE(it, tools.end()) << name;
+    return it == tools.end() ? nullptr : &*it;
+  };
+  const auto expect_default = [&](std::string_view tool_name, std::string_view param,
+                                  const json& expected) {
+    const json* tool = find_tool(tool_name);
+    ASSERT_NE(tool, nullptr) << tool_name;
+    EXPECT_EQ((*tool)["inputSchema"]["properties"][param]["default"], expected)
+        << tool_name << '.' << param;
+  };
+  expect_default("capture_pane", "history", false);
+  expect_default("capture_since", "cursor", 0);
+  expect_default("call_read_tools_batch", "onError", "stop");
+  expect_default("send_keys_batch", "onError", "stop");
+  expect_default("paste_text", "enter", false);
+  expect_default("respawn_pane", "force", false);
+  expect_default("respawn_pane", "killFirst", false);
+  expect_default("run_shell_command", "timeoutMs", 30000);
+  const auto init_it = std::ranges::find_if(messages, [](const json& msg) {
+    return msg.contains("result") && msg["result"].contains("instructions");
+  });
+  ASSERT_NE(init_it, messages.end());
+  const std::string instructions =
+      (*init_it)["result"]["instructions"].get<std::string>();
+  EXPECT_NE(instructions.find("call_read_tools_batch"), std::string::npos);
+  EXPECT_NE(instructions.find("wait_for_text"), std::string::npos);
 }
 
 TEST_F(McpProtocol, ReturnsStructuredAndCompatibleTextContent) {
