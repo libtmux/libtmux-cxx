@@ -843,6 +843,10 @@ bool Server::refuses(ServerFeature feature) const noexcept {
   return backend_ != nullptr && backend_->capabilities().refuses(feature);
 }
 
+bool Server::same_server(const Server& other) const noexcept {
+  return detail::same_server(backend_.get(), other.backend_.get());
+}
+
 ServerCapabilities Server::capabilities() const noexcept {
   return backend_->capabilities();
 }

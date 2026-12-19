@@ -257,12 +257,27 @@ TEST(ServerSessions, SubHandlesOutliveTheirServerValue) {
 }
 
 TEST(ServerSessions, ServerGuardKillsOnExitReleasesAndMoves) {
+  struct TempDir {
+    std::filesystem::path path;
+    ~TempDir() {
+      if (!path.empty()) {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+      }
+    }
+  };
   char dir_a[] = "/tmp/libtmux-guard-a-XXXXXX";
   char dir_b[] = "/tmp/libtmux-guard-b-XXXXXX";
+  char dir_c[] = "/tmp/libtmux-guard-c-XXXXXX";
   ASSERT_NE(::mkdtemp(dir_a), nullptr);
+  const TempDir cleanup_a{dir_a};
   ASSERT_NE(::mkdtemp(dir_b), nullptr);
-  const auto sock_a = std::filesystem::path{dir_a} / "tmux.sock";
-  const auto sock_b = std::filesystem::path{dir_b} / "tmux.sock";
+  const TempDir cleanup_b{dir_b};
+  ASSERT_NE(::mkdtemp(dir_c), nullptr);
+  const TempDir cleanup_c{dir_c};
+  const auto sock_a = cleanup_a.path / "tmux.sock";
+  const auto sock_b = cleanup_b.path / "tmux.sock";
+  const auto sock_c = cleanup_c.path / "tmux.sock";
 
   auto srv_a =
       Server::startable_at_socket_path(sock_a, std::filesystem::path{"/dev/null"});
@@ -283,6 +298,20 @@ TEST(ServerSessions, ServerGuardKillsOnExitReleasesAndMoves) {
   }
   EXPECT_TRUE(srv_a->is_alive());
 
+  // Move-assigning two handles for the same live server must not kill it.
+  {
+    auto alias_a = Server::at_socket_path(sock_a);
+    ASSERT_TRUE(alias_a.has_value()) << alias_a.error().diagnostic;
+    auto guard_one = srv_a->kill_on_exit();
+    auto guard_two = alias_a->kill_on_exit();
+    guard_one = std::move(guard_two);
+    EXPECT_FALSE(guard_two.armed());
+    EXPECT_TRUE(guard_one.armed());
+    EXPECT_TRUE(srv_a->is_alive());
+    static_cast<void>(guard_one.release());
+  }
+  EXPECT_TRUE(srv_a->is_alive());
+
   // Move-assign kills the previously armed server when target differs.
   {
     auto guard_a = srv_a->kill_on_exit();
@@ -300,9 +329,6 @@ TEST(ServerSessions, ServerGuardKillsOnExitReleasesAndMoves) {
   }
 
   // Scope exit kills an armed server automatically.
-  char dir_c[] = "/tmp/libtmux-guard-c-XXXXXX";
-  ASSERT_NE(::mkdtemp(dir_c), nullptr);
-  const auto sock_c = std::filesystem::path{dir_c} / "tmux.sock";
   auto srv_c =
       Server::startable_at_socket_path(sock_c, std::filesystem::path{"/dev/null"});
   ASSERT_TRUE(srv_c.has_value()) << srv_c.error().diagnostic;
@@ -313,11 +339,6 @@ TEST(ServerSessions, ServerGuardKillsOnExitReleasesAndMoves) {
     ASSERT_TRUE(srv_c->is_alive());
   }
   EXPECT_FALSE(srv_c->is_alive());
-
-  std::error_code ec;
-  std::filesystem::remove_all(dir_a, ec);
-  std::filesystem::remove_all(dir_b, ec);
-  std::filesystem::remove_all(dir_c, ec);
 }
 
 TEST(ServerSessions, ServerSnapshotNavigatesLocallyWithoutExtraCommands) {
@@ -372,6 +393,8 @@ TEST(ServerSessions, ServerSnapshotNavigatesLocallyWithoutExtraCommands) {
   EXPECT_EQ(snap->active_pane_of(*active_w)->id(), active_p->id());
   EXPECT_EQ(snap->pane(active_p->id())->id(), active_p->id());
   EXPECT_EQ(snap->window(active_w->id())->id(), active_w->id());
+  // Linked window appears once per session when queried by bare WindowId.
+  EXPECT_GE(snap->panes_of(linked->front().id()).size(), 2U);
 
   EXPECT_EQ(commands.load(), after_snapshot);
 }

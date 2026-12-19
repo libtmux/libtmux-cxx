@@ -3,8 +3,10 @@
 // Portable cooperative cancellation across libc++ 18 and libstdc++.
 //
 // `std::stop_token` is absent on default libc++ 18 builds without
-// `-fexperimental-library`. These types provide the same cooperative contract
-// unconditionally across `CommandOperation` and `WaitOptions`.
+// `-fexperimental-library`. Unlike `std::stop_token` (which terminates on an
+// uncaught callback exception), `CancellationSource::request_stop()` swallows
+// callback exceptions while inline execution during `CancellationCallback`
+// construction lets them propagate.
 
 #include "libtmux/abi.hpp"
 
@@ -79,13 +81,16 @@ private:
 /// RAII callback registration on a `CancellationToken`.
 ///
 /// If the token is already stopped, the callback runs inline during
-/// construction. Destruction unregisters the callback and waits for any
-/// concurrent invocation on another thread to finish without self-deadlocking
-/// when destroyed from inside its own callback.
+/// construction (and exceptions propagate). When invoked by
+/// `CancellationSource::request_stop()`, exceptions are swallowed. Destruction
+/// unregisters the callback and waits for any concurrent invocation on another
+/// thread to finish without self-deadlocking when destroyed from inside its own
+/// callback.
 class CancellationCallback final {
 public:
   template <typename Callback>
-    requires std::invocable<std::decay_t<Callback>&>
+    requires std::invocable<std::decay_t<Callback>&> &&
+             std::is_copy_constructible_v<std::decay_t<Callback>>
   CancellationCallback(CancellationToken token, Callback&& callback) {
     if (!token.stop_possible()) {
       return;

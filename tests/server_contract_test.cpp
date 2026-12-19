@@ -481,6 +481,9 @@ TEST(ServerContract, CommandObserverAcceptsMoveOnlyCallableAndIgnoresNull) {
   const std::function<void(const libtmux::CommandReport&)> empty_fn;
   const libtmux::CommandObserver from_empty_fn{empty_fn};
   EXPECT_FALSE(static_cast<bool>(from_empty_fn));
+  const std::function<void(libtmux::CommandReport)> empty_val_fn;
+  const libtmux::CommandObserver from_empty_val_fn{empty_val_fn};
+  EXPECT_FALSE(static_cast<bool>(from_empty_val_fn));
   const libtmux::CommandObserver from_nullptr{nullptr};
   EXPECT_FALSE(static_cast<bool>(from_nullptr));
 

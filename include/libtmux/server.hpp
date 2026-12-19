@@ -329,8 +329,13 @@ private:
   std::shared_ptr<const detail::Backend> backend_;
 };
 
-/// Consistent in-memory capture of sessions, windows, and panes for local
-/// navigation without N+1 tmux commands.
+/// Separate in-memory listings of sessions, windows, and panes for local
+/// navigation without per-hop tmux commands.
+///
+/// `Server::snapshot()` issues three separate listings (`sessions()`,
+/// `windows()`, `panes()`), so concurrent server changes between calls can
+/// leave an entity without a matching parent or child. On Windows psmux,
+/// `windows()` and `panes()` also run per-session queries.
 class ServerSnapshot final {
 public:
   ServerSnapshot(std::vector<Session> sessions, std::vector<Window> windows,
@@ -359,7 +364,12 @@ public:
       LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing panes()");
 
   [[nodiscard]] std::optional<Session> session(const SessionId& id) const;
+  /// Returns the first matching window. A window linked into several sessions
+  /// appears once per session; use `windows_of()` or `window_of()` when
+  /// session scope matters.
   [[nodiscard]] std::optional<Window> window(const WindowId& id) const;
+  /// Returns the first matching pane. A pane in a linked window appears once
+  /// per session; use `panes_of(const Window&)` when session scope matters.
   [[nodiscard]] std::optional<Pane> pane(const PaneId& id) const;
 
   [[nodiscard]] std::vector<Window> windows_of(const Session& session) const;
@@ -367,6 +377,9 @@ public:
   [[nodiscard]] std::vector<Pane> panes_of(const Session& session) const;
   [[nodiscard]] std::vector<Pane> panes_of(const SessionId& session_id) const;
   [[nodiscard]] std::vector<Pane> panes_of(const Window& window) const;
+  /// Matches by window id across every session; a window linked into several
+  /// sessions returns one entry per link. Use `panes_of(const Window&)` to
+  /// restrict to one session.
   [[nodiscard]] std::vector<Pane> panes_of(const WindowId& window_id) const;
 
   [[nodiscard]] std::optional<Session> session_of(const Window& window) const;
@@ -795,6 +808,10 @@ private:
   /// caller asks about what it may rely on.
   [[nodiscard]] bool refuses(ServerFeature feature) const noexcept;
 
+  /// Whether `other` refers to the same tmux server (pointer or socket
+  /// identity), used by `ServerGuard` move-assignment.
+  [[nodiscard]] bool same_server(const Server& other) const noexcept;
+
   std::shared_ptr<const detail::Backend> backend_;
 };
 
@@ -809,8 +826,8 @@ public:
       : server_{std::exchange(other.server_, std::nullopt)} {}
   ServerGuard& operator=(ServerGuard&& other) noexcept {
     if (this != &other) {
-      if (server_.has_value() && (!other.server_.has_value() ||
-                                  server_->backend_ != other.server_->backend_)) {
+      if (server_.has_value() &&
+          (!other.server_.has_value() || !server_->same_server(*other.server_))) {
         kill_if_armed();
       }
       server_ = std::exchange(other.server_, std::nullopt);
@@ -822,6 +839,7 @@ public:
   [[nodiscard]] bool armed() const noexcept { return server_.has_value(); }
   [[nodiscard]] explicit operator bool() const noexcept { return armed(); }
 
+  /// Borrow the guarded `Server`. Precondition: `armed()` is true.
   [[nodiscard]] const Server& server() const& noexcept LIBTMUX_LIFETIMEBOUND {
     assert(server_.has_value());
     return *server_;
@@ -833,6 +851,8 @@ public:
     return std::exchange(server_, std::nullopt);
   }
 
+  /// Disarm and call `kill()` immediately. Because this disarms first, a
+  /// failed `kill()` is not retried on destruction.
   [[nodiscard]] expected<void, CommandFailure> kill_now() {
     if (!server_.has_value()) {
       return {};

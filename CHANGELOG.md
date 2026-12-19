@@ -110,7 +110,7 @@ was recorded as it landed.
   `Snapshot::take`, `Snapshot::take_in_session`, and `Snapshot::backend()`
   private behind `detail::SnapshotFactory` and `detail::Row`. Keep
   `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
-  `parse_option`, and `parse_options` public. Source-breaking. Use
+  `parse_option`, and `parse_options` public. Source- and ABI-breaking. Use
   `Snapshot::from_recording` for offline fixtures and `parse_option` /
   `parse_options` for option output. (#255)
 
@@ -151,18 +151,32 @@ was recorded as it landed.
 
   After: `class CommandObserver final { /* accepts move-only callables */ };`
 
-### Added
+- Add `CancellationToken cancel{};` before `WaitHooks hooks{};` in
+  `WaitOptions`, changing struct layout. ABI-breaking (included in the `v4`
+  inline ABI namespace bump above). Rebuild all consumers. (#255)
+
+  Before: `struct WaitOptions { std::chrono::milliseconds timeout; std::size_t match_budget; std::chrono::milliseconds poll_interval; WaitHooks hooks; };`
+
+  After: `struct WaitOptions { std::chrono::milliseconds timeout; std::size_t match_budget; std::chrono::milliseconds poll_interval; CancellationToken cancel; WaitHooks hooks; };`
+
+### Server
 
 - Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
   `StopOnExit` in `examples/08-quickstart.cpp`. (#255)
 
-- Add `ServerSnapshot` (`Server::snapshot()`) to capture sessions, windows, and
-  panes once for local navigation without N+1 tmux commands. (#255)
+- Add `ServerSnapshot` (`Server::snapshot()`) to run `sessions()`, `windows()`,
+  and `panes()` once each for local navigation without per-hop tmux commands
+  (non-atomic across the three calls; per-session queries still run on Windows
+  psmux). (#255)
+
+### Cancellation
 
 - Add portable `CancellationSource`, `CancellationToken`, and
   `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
   `CommandOperation::{wait,wait_until,wait_for}` and `WaitOptions::cancel` so
-  libc++ 18 and libstdc++ share identical cancellation semantics. (#255)
+  libc++ 18 and libstdc++ share cooperative cancellation.
+  `CancellationSource::request_stop()` swallows callback exceptions while inline
+  execution during construction lets them propagate. (#255)
 
 ### Queries and identifiers
 

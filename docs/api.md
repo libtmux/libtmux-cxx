@@ -454,7 +454,7 @@ Parse a configuration file and report errors without running it.
 <a id="libtmux-server-hpp-serversnapshot"></a>
 ### `ServerSnapshot`
 
-Consistent in-memory capture of sessions, windows, and panes for local navigation without N+1 tmux commands.
+Separate in-memory listings of sessions, windows, and panes for local navigation without per-hop tmux commands.  `Server::snapshot()` issues three separate listings (`sessions()`, `windows()`, `panes()`), so concurrent server changes between calls can leave an entity without a matching parent or child. On Windows psmux, `windows()` and `panes()` also run per-session queries.
 
 ```cpp
 class ServerSnapshot final;
@@ -522,6 +522,7 @@ std::span<const Pane> panes() const&& = LIBTMUX_DELETED("keep the ServerSnapshot
 ```cpp
 [[nodiscard]] std::optional<Window> window(const WindowId& id) const;
 ```
+Returns the first matching window. A window linked into several sessions appears once per session; use `windows_of()` or `window_of()` when session scope matters.
 
 <a id="libtmux-server-hpp-serversnapshot-pane"></a>
 #### `ServerSnapshot::pane`
@@ -529,6 +530,7 @@ std::span<const Pane> panes() const&& = LIBTMUX_DELETED("keep the ServerSnapshot
 ```cpp
 [[nodiscard]] std::optional<Pane> pane(const PaneId& id) const;
 ```
+Returns the first matching pane. A pane in a linked window appears once per session; use `panes_of(const Window&)` when session scope matters.
 
 <a id="libtmux-server-hpp-serversnapshot-windows-of"></a>
 #### `ServerSnapshot::windows_of`
@@ -571,6 +573,7 @@ std::span<const Pane> panes() const&& = LIBTMUX_DELETED("keep the ServerSnapshot
 ```cpp
 [[nodiscard]] std::vector<Pane> panes_of(const WindowId& window_id) const;
 ```
+Matches by window id across every session; a window linked into several sessions returns one entry per link. Use `panes_of(const Window&)` to restrict to one session.
 
 <a id="libtmux-server-hpp-serversnapshot-session-of"></a>
 #### `ServerSnapshot::session_of`
@@ -1132,6 +1135,7 @@ ServerGuard& operator=(ServerGuard&& other) noexcept;
 ```cpp
 [[nodiscard]] const Server& server() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
+Borrow the guarded `Server`. Precondition: `armed()` is true.
 
 <a id="libtmux-server-hpp-serverguard-server-2"></a>
 #### `ServerGuard::server`
@@ -1153,6 +1157,7 @@ const Server& server() const&& = LIBTMUX_DELETED("keep the ServerGuard alive whi
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> kill_now();
 ```
+Disarm and call `kill()` immediately. Because this disarms first, a failed `kill()` is not retried on destruction.
 
 <a id="libtmux-server-hpp-free-symbols"></a>
 ### `Free symbols`
@@ -1698,7 +1703,7 @@ Requests withdrawal; false means no live transport cancellation remains. The eve
 <a id="libtmux-cancellation-hpp"></a>
 ## `libtmux/cancellation.hpp`
 
-Portable cooperative cancellation across libc++ 18 and libstdc++.  `std::stop_token` is absent on default libc++ 18 builds without `-fexperimental-library`. These types provide the same cooperative contract unconditionally across `CommandOperation` and `WaitOptions`.
+Portable cooperative cancellation across libc++ 18 and libstdc++.  `std::stop_token` is absent on default libc++ 18 builds without `-fexperimental-library`. Unlike `std::stop_token` (which terminates on an uncaught callback exception), `CancellationSource::request_stop()` swallows callback exceptions while inline execution during `CancellationCallback` construction lets them propagate.
 
 **Symbols:**
 
@@ -1797,7 +1802,7 @@ bool request_stop() noexcept;
 <a id="libtmux-cancellation-hpp-cancellationcallback"></a>
 ### `CancellationCallback`
 
-RAII callback registration on a `CancellationToken`.  If the token is already stopped, the callback runs inline during construction. Destruction unregisters the callback and waits for any concurrent invocation on another thread to finish without self-deadlocking when destroyed from inside its own callback.
+RAII callback registration on a `CancellationToken`.  If the token is already stopped, the callback runs inline during construction (and exceptions propagate). When invoked by `CancellationSource::request_stop()`, exceptions are swallowed. Destruction unregisters the callback and waits for any concurrent invocation on another thread to finish without self-deadlocking when destroyed from inside its own callback.
 
 ```cpp
 class CancellationCallback final;
@@ -1807,7 +1812,7 @@ class CancellationCallback final;
 #### `CancellationCallback::CancellationCallback`
 
 ```cpp
-template <typename Callback> requires std::invocable<std::decay_t<Callback>&> CancellationCallback(CancellationToken token, Callback&& callback);
+template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::is_copy_constructible_v<std::decay_t<Callback>> CancellationCallback(CancellationToken token, Callback&& callback);
 ```
 
 <a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-2"></a>
@@ -7429,7 +7434,7 @@ How long the command took, measured around its dispatch. Absent when nothing was
 <a id="libtmux-command-hpp-commandobserver"></a>
 ### `CommandObserver`
 
-Every member expires on return; a caller keeping any of it copies it.  Accepts both copyable and move-only callables. Copyable callables are cloned on copy so observation teardown runs when an observation is discarded, matching `std::function`; move-only callables share storage via `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy the observer handle. Null function pointers and empty `std::function` values produce an empty observer.
+Every member expires on return; a caller keeping any of it copies it.  Accepts both copyable and move-only callables. Copyable callables are cloned on copy so observation teardown runs when an observation is discarded, matching `std::function`; move-only callables share storage via `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy the observer handle. Null pointers and empty `std::function` values produce an empty observer.
 
 ```cpp
 class CommandObserver final;

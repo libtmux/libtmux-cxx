@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
-#include <vector>
 
 LIBTMUX_NAMESPACE_BEGIN
 
@@ -15,7 +15,6 @@ struct CancellationState final {
   struct Entry {
     std::uint64_t id{};
     std::function<void()> callback;
-    bool invoked{false};
   };
 
   std::atomic<bool> stopped{false};
@@ -24,7 +23,7 @@ struct CancellationState final {
   std::uint64_t next_id{1U};
   std::uint64_t active_id{0U};
   std::thread::id active_thread{};
-  std::vector<Entry> callbacks;
+  std::deque<Entry> callbacks;
 };
 
 bool cancellation_requested(const std::shared_ptr<CancellationState>& state) noexcept {
@@ -37,21 +36,15 @@ bool request_cancellation(const std::shared_ptr<CancellationState>& state) noexc
     return false;
   }
   const auto self = std::this_thread::get_id();
-  while (true) {
-    auto next = std::ranges::find_if(
-        state->callbacks, [](const CancellationState::Entry& e) { return !e.invoked; });
-    if (next == state->callbacks.end()) {
-      break;
-    }
-    next->invoked = true;
-    const std::uint64_t id = next->id;
-    std::function<void()> callback = std::move(next->callback);
-    state->active_id = id;
+  while (!state->callbacks.empty()) {
+    CancellationState::Entry entry = std::move(state->callbacks.front());
+    state->callbacks.pop_front();
+    state->active_id = entry.id;
     state->active_thread = self;
     lock.unlock();
-    if (callback) {
+    if (entry.callback) {
       try {
-        callback();
+        entry.callback();
       } catch (...) {
       }
     }
@@ -60,7 +53,6 @@ bool request_cancellation(const std::shared_ptr<CancellationState>& state) noexc
     state->active_thread = {};
     state->done.notify_all();
   }
-  state->callbacks.clear();
   return true;
 }
 
@@ -83,10 +75,8 @@ void unregister_cancellation_callback(const std::shared_ptr<CancellationState>& 
   const auto found = std::ranges::find_if(
       state->callbacks, [id](const CancellationState::Entry& e) { return e.id == id; });
   if (found != state->callbacks.end()) {
-    if (!found->invoked) {
-      state->callbacks.erase(found);
-      return;
-    }
+    state->callbacks.erase(found);
+    return;
   }
   const auto self = std::this_thread::get_id();
   if (state->active_id == id && state->active_thread != self) {
