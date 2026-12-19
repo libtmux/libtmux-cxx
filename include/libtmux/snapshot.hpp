@@ -44,16 +44,12 @@ class SnapshotFactory;
 /// splits at all.
 inline constexpr std::string_view kFormatSeparator = "␞";
 
-/// A separator absent from every format *name* is not absent from every format
-/// *value*, which is the whole difficulty. `tmux rename-window 'a␞b'` is
-/// accepted, and one such name used to make every window and pane listing on
-/// that server fail to split — data the caller never chose breaking reads of
-/// everything else.
+/// Escape marker (U+241B) for literal separator and marker bytes inside values.
 ///
-/// So tmux escapes the separator before it can be mistaken for one. U+241B pairs
-/// with it and is escaped in turn, which is what makes the transform reversible:
-/// `␛S` is a separator that was in the value and `␛E` is an escape marker that
-/// was, and neither has a second reading.
+/// tmux accepts literal `kFormatSeparator` bytes in user-supplied names (such
+/// as window names), so live listings encode `kFormatEscape` as `␛E` and
+/// `kFormatSeparator` as `␛S` before joining fields. Decoding reverses both
+/// unambiguously after splitting.
 inline constexpr std::string_view kFormatEscape = "␛";
 
 namespace detail {

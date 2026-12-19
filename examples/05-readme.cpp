@@ -64,18 +64,26 @@ int main() {
     }
 
     // A window and a pane are sized by separate calls.
-    (void)editor->resize(120, 40);
-    (void)logs->set_width(40);
+    if (const auto sized = editor->resize(120, 40); !sized.has_value()) {
+      std::cerr << std::format("{}\n", sized.error());
+      return 1;
+    }
+    if (const auto widened = logs->set_width(40); !widened.has_value()) {
+      std::cerr << std::format("{}\n", widened.error());
+      return 1;
+    }
 
     // Text and Enter in one invocation, which is what running a command in a
     // pane means. `send_text` and `send_key` stay available for the times the
     // two halves are separate acts.
-    (void)logs->send_line("journalctl -f");
+    if (const auto sent = logs->send_line("journalctl -f"); !sent.has_value()) {
+      std::cerr << std::format("{}\n", sent.error());
+      return 1;
+    }
   }
   // #endregion build
 
-  // The block above leaves its results unread to stay short. Read what tmux
-  // did, so a resize that stops working fails this program.
+  // Read what tmux did, so a resize that stops working fails this program.
   {
     const auto windows = session.windows();
     if (!windows.has_value()) {
@@ -301,7 +309,10 @@ int main() {
     std::cerr << std::format("{}\n", editor.error());
     return 1;
   }
-  (void)editor->rename("renamed");
+  if (const auto renamed = editor->rename("renamed"); !renamed.has_value()) {
+    std::cerr << std::format("{}\n", renamed.error());
+    return 1;
+  }
 
   std::cout << std::format("held: {}\n", editor->name()); // still "editor"
 
@@ -365,12 +376,20 @@ int main() {
   // Given: const libtmux::Pane& shell
   // Type a command, then wait for what it prints. The terminal echoes the typed
   // line too, so wait for text the answer has and the typed line lacks.
-  (void)shell.send_line("echo \"6 x 7 = $((6 * 7))\"");
-
   const auto answered =
-      shell.wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-  if (!answered.has_value() || !answered->matched()) {
-    std::cerr << "the pane never printed the answer\n";
+      shell.send_line("echo \"6 x 7 = $((6 * 7))\"").and_then([&shell] {
+        return shell.wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
+      });
+  if (!answered.has_value()) {
+    std::cerr << std::format("{}\n", answered.error());
+    return 1;
+  }
+  if (!answered->matched()) {
+    const std::string_view detail =
+        answered->reason.has_value() && !answered->reason->empty()
+            ? std::string_view{*answered->reason}
+            : libtmux::to_string(answered->outcome);
+    std::cerr << std::format("wait ended without a match: {}\n", detail);
     return 1;
   }
   std::cout << "the pane answered 6 x 7 = 42\n";
@@ -548,7 +567,11 @@ int main() {
   // #region options
   // Given: const libtmux::Session& session
   // Options are read and written where tmux scopes them.
-  (void)session.set_option("@project", "libtmux");
+  if (const auto stored = session.set_option("@project", "libtmux");
+      !stored.has_value()) {
+    std::cerr << std::format("{}\n", stored.error());
+    return 1;
+  }
 
   const auto project = session.option("@project");
   if (project.has_value()) {

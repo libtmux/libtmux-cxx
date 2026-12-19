@@ -76,124 +76,13 @@ struct ExecutorOptions {
   std::optional<Version> version{};
 };
 
-/// One tmux server, addressed by the socket it listens on.
-///
-/// The entry point: sessions, windows and panes are read from here and carry
-/// the server with them. Constructing a handle sends no command. Only a
-/// startable handle may create an absent daemon; ordinary handles never do.
-///
-/// A Server is a handle. Copying one costs a reference count, and every entity
-/// read from it keeps the same connection alive, so a listing outlives the
-/// Server value that produced it. The connection is fixed at construction,
-/// which is what makes a Server safe to copy between threads. Apart from
-/// `is_alive()`, which answers `bool`, a call that reaches tmux returns an
-/// `expected`, and the library does not throw to report a tmux failure.
-///
-/// # What is on here
-///
-/// The members fall into a few groups.
-///
-/// **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by
-/// path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when
-/// the caller names none, and `from_env()` reads the server this process is
-/// already inside. `startable_at_socket_path()`, `startable_at_socket_name()`
-/// and `startable_at_default()` build handles that may create an absent server,
-/// and `over()` builds a handle over a transport you supply. `is_alive()` and
-/// `check_alive()` answer whether anything is listening, the second keeping the
-/// reason when nothing is. `capabilities()` says what the handle may rely on
-/// and runs no command; on psmux that is exact inspection and namespace cleanup
-/// only. Most typed calls outside it report `FailureKind::unsupported` there;
-/// `control()` and `control_with_options()` report a `ProtocolError`,
-/// `over_control()` reports a `CommandFailure`, and the environment calls and
-/// raw commands are not checked. `available()` adds the
-/// tmux release to that answer for a feature that needs one. `tmux_version()`
-/// reports the tmux release, and `socket_path()` reports the resolved socket.
-/// `control()` and `control_with_options()` open a control-mode connection to
-/// one session, and `over_control()` returns a Server whose commands travel
-/// over held-open control clients.
-///
-/// `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`,
-/// `startable_at_socket_path()`, `startable_at_socket_name()`,
-/// `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`,
-/// `capabilities()`, `available()`, `control()`, `over_control()`,
-/// `tmux_version()`, `socket_path()` and `control_with_options()`
-///
-/// **Finding one thing.** Look up a session, window or pane by a target, such
-/// as an id or a `session:window` path. The lookup resolves the target the way
-/// tmux does: a session target names that session's active pane and the window
-/// that pane is in. A target tmux cannot resolve comes back as a
-/// `FailureKind::missing` failure.
-///
-/// `session()`, `window()` and `pane()`
-///
-/// **Listing everything.** Each listing is one snapshot: iterating or filtering
-/// it never reaches tmux again, and a current view needs a fresh call. The
-/// window and pane listings span every session. `snapshot()` captures all
-/// three once for local navigation without N+1 commands.
-///
-/// `sessions()`, `windows()`, `panes()`, `clients()` and `snapshot()`
-///
-/// **Querying things and getting around.** A listing already in memory is
-/// filtered without tmux: `matching()` takes a `FilterExpr` built from an
-/// entity's typed fields, and `exactly_one()` takes the single match, borrowing
-/// it from the listing, where `exactly_one_owned()` takes a copy. Both report
-/// `CardinalityError::none_matched` or `CardinalityError::several_matched`
-/// otherwise. `children_of()` and `parent_of()` join two listings on an id so a
-/// filter can ask about related rows. To move between levels, go down with
-/// `Session::windows()`, `Session::panes()` and `Window::panes()`, up with
-/// `Pane::window()`, `Pane::session()`, `Window::session()` and
-/// `Client::session()`, and across to the active window or pane with
-/// `Session::active_window()`, `Session::active_pane()` and
-/// `Window::active_pane()`. Each of those asks tmux, so each can fail.
-///
-/// `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`,
-/// `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`,
-/// `Pane::window()`, `Pane::session()`, `Window::session()`,
-/// `Client::session()`, `Session::active_window()`, `Session::active_pane()`
-/// and `Window::active_pane()`
-///
-/// **Changing things.** `new_session()` creates a session detached and returns
-/// it, `kill()` ends the server and everything in it, and `kill_on_exit()`
-/// returns a move-only `ServerGuard` that kills the server on scope exit.
-///
-/// `new_session()`, `kill()` and `kill_on_exit()`
-///
-/// **Sub-handles.** Paste buffers live on `buffers()`, key bindings on
-/// `keys()`, global environment entries on `environment()`, and server/global
-/// options, hooks, and config files on `options()`. Each returns an owning
-/// value handle that shares this connection and can outlive this `Server`.
-///
-/// `buffers()`, `keys()`, `environment()` and `options()`
-///
-/// **Everything else tmux keeps.** `commands()` lists every command this tmux
-/// understands, `expand()` expands a format against the server alone,
-/// `validate_layouts()` checks saved layouts without applying them,
-/// `run_shell()` reports whether a shell command ran (not what it printed),
-/// `show_message()` puts a message on every attached client's status line,
-/// `wait_for()` blocks until `signal()` releases a channel (no timeout waits
-/// indefinitely), and `wait_for_text()` waits for the pane a target names to
-/// produce some text.
-///
-/// `commands()`, `expand()`, `validate_layouts()`, `run_shell()`,
-/// `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`
-///
-/// **Things that need a terminal.** None are here: every command this library
-/// runs talks to tmux through pipes. `Session::attach_command()` returns the
-/// argv for a terminal you own to run.
-///
-/// `Session::attach_command()`
-///
-/// **Running a command.** Anything tmux can do that is not here is reachable
-/// through `run()`, which runs one command; `run_batch()` and `run_chain()` run
-/// several, and `try_submit()` admits one to a `CommandRuntime` without waiting
-/// for it.
-///
-/// `run()`, `run_batch()`, `run_chain()` and `try_submit()`
+/// Options for `ServerKeys::bind()`.
 struct BindKeyOptions {
   /// Let the key repeat without pressing the prefix again (`bind-key -r`).
   bool repeatable{false};
 };
 
+/// Options for `Server::run_shell()`.
 struct RunShellOptions {
   /// Return once started (`run-shell -b`). Exit status is not observed.
   bool background{false};
@@ -270,6 +159,7 @@ private:
 };
 
 /// Server-global environment operations scoped to one `Server` connection.
+/// Calls are not capability-checked on psmux.
 class ServerEnvironment final {
 public:
   /// The global environment every new process on this server starts with.
@@ -396,6 +286,20 @@ private:
   std::vector<Pane> panes_;
 };
 
+/// Handle to one tmux server, addressed by socket or custom executor.
+///
+/// Copying a `Server` copies a reference count; entities and sub-handles
+/// (`buffers()`, `keys()`, `environment()`, `options()`) share the same
+/// connection and may outlive the `Server` value. The connection is fixed at
+/// construction, so `Server` values are safe to copy between threads.
+///
+/// Ordinary factories never start an absent daemon; only `startable_*` handles
+/// do. Except for `is_alive()`, calls that reach tmux return `expected<...,
+/// CommandFailure>` (`ProtocolError` on `control()` and
+/// `control_with_options()`, `LayoutFailure` on `validate_layouts()`) and do
+/// not throw to report tmux failures. Use `snapshot()` to capture sessions,
+/// windows, and panes once for local navigation, and `kill_on_exit()` for
+/// scoped server teardown.
 class Server {
 public:
   /// `-S path`: the socket file, used verbatim.

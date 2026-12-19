@@ -64,7 +64,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 
 | Header | Holds |
 |---|---|
-| [`server.hpp`](server.hpp) | `Server` — the entry point. `from_env`, `at_socket_name`, `at_socket_path`, `at_default`, and `over` for a transport you supply |
+| [`server.hpp`](server.hpp) | `Server`, `ServerGuard`, `ServerSnapshot`, and sub-handles (`buffers()`, `keys()`, `environment()`, `options()`) |
 | [`capabilities.hpp`](capabilities.hpp) | Local backend and feature discovery, including the bounded psmux surface |
 | [`entities.hpp`](entities.hpp) | `Session`, `Window`, `Pane`, `Client`, `Buffer`, and the option structs their creators take |
 | [`socket.hpp`](socket.hpp) | How a server is addressed, and what makes an address valid |
@@ -81,6 +81,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`relations.hpp`](relations.hpp) | Joining one listing to another without a second call per row |
 | [`snapshot.hpp`](snapshot.hpp) | The shared listing an entity is one row of, and `kFormatSeparator` |
 | [`format.hpp`](format.hpp) | Composing format strings, escaping the `#` that would otherwise expand |
+| [`formatters.hpp`](formatters.hpp) | Opt-in `std::formatter` specialisations for `CommandFailure`, `EntityId`, `Session`, `Window`, `Pane`, and `Client` |
 | [`capture.hpp`](capture.hpp) | `CaptureOptions` — what to read out of a pane, and how much |
 
 ### Sending work
