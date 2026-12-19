@@ -8297,14 +8297,14 @@ The same version, available to the preprocessor.  `library_version()` answers wh
 #### `LIBTMUX_VERSION_PATCH`
 
 ```cpp
-#define LIBTMUX_VERSION_PATCH 1
+#define LIBTMUX_VERSION_PATCH 2
 ```
 
 <a id="libtmux-version-hpp-free-symbols-libtmux-version-string"></a>
 #### `LIBTMUX_VERSION_STRING`
 
 ```cpp
-#define LIBTMUX_VERSION_STRING "0.1.1"
+#define LIBTMUX_VERSION_STRING "0.1.2"
 ```
 
 <a id="libtmux-lowering-hpp"></a>

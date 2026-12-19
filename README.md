@@ -166,7 +166,7 @@ include(FetchContent)
 FetchContent_Declare(
   libtmux
   GIT_REPOSITORY https://github.com/libtmux/libtmux-cxx.git
-  GIT_TAG        v0.1.1  # or a commit; never a moving branch
+  GIT_TAG        v0.1.2  # or a commit; never a moving branch
 )
 FetchContent_MakeAvailable(libtmux)
 
@@ -175,9 +175,6 @@ target_link_libraries(quickstart PRIVATE libtmux::libtmux)
 ```
 
 Embedded this way, its tests, examples and MCP server default off.
-The [v0.1.1 README](https://github.com/libtmux/libtmux-cxx/blob/v0.1.1/README.md)
-matches the pin above. The pointer-returning `first()` and the stdexec
-adapter described below are [changes since v0.1.1](CHANGELOG.md#unreleased).
 
 ### Build and install from source
 

@@ -18,6 +18,10 @@ was recorded as it landed.
 
 ## Unreleased
 
+## 0.1.2 (2026-12-18)
+
+No entries for `libtmux-mcp-server`.
+
 ## 0.1.1 (2026-11-28)
 
 - `run_shell_command` now gives a blank pane still reporting `tmux` up to

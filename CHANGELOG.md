@@ -19,6 +19,15 @@ was recorded as it landed.
 
 ## Unreleased
 
+## 0.1.2 (2026-12-18)
+
+Rebuild consumers of `libtmux::testing` for the inline ABI namespace
+(`v3_cxx20` / `v3_cxx23`) and update `SocketMode::Name` / `SocketMode::Path` to
+`SocketMode::name` / `SocketMode::path`. Callers of `first()` must check the
+returned pointer. This release also fixes transport parity across direct,
+chained, and control-mode calls, enforces C++20 `<expected>` portability,
+hardens option and key parsing, and adds `command_sender` for NVIDIA stdexec.
+
 ### Breaking
 
 - `first` now returns a nullable pointer to the first row. Source-breaking.
