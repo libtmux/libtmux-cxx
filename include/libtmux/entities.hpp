@@ -44,6 +44,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -273,6 +274,22 @@ namespace detail {
   return !scoped_by_session || left_session_id == right_session_id;
 }
 
+void field_order_mismatch();
+
+template <typename FieldEnum, std::size_t N>
+[[nodiscard]] consteval std::array<std::string_view, N>
+make_field_names(const std::array<std::pair<FieldEnum, std::string_view>, N>& entries) {
+  static_assert(N == static_cast<std::size_t>(FieldEnum::count_));
+  std::array<std::string_view, N> names{};
+  for (std::size_t index = 0; index < N; ++index) {
+    if (static_cast<std::size_t>(entries[index].first) != index) {
+      field_order_mismatch();
+    }
+    names[index] = entries[index].second;
+  }
+  return names;
+}
+
 /// The storage every entity has, in one place: the snapshot that owns the bytes
 /// and which of its rows this entity is. Inherited privately — an entity is
 /// implemented in terms of a row, it is not a kind of row.
@@ -300,6 +317,12 @@ protected:
 
   [[nodiscard]] std::string_view value(std::string_view field) const noexcept {
     return value(snapshot_->index_of(field));
+  }
+
+  template <typename FieldEnum>
+    requires std::is_enum_v<FieldEnum>
+  [[nodiscard]] std::string_view value(FieldEnum field) const noexcept {
+    return value(static_cast<std::size_t>(field));
   }
 
   [[nodiscard]] const std::shared_ptr<const Backend>& backend() const noexcept {
@@ -438,11 +461,30 @@ private:
 class Session : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"session"};
-  static constexpr std::array kFields{
-      std::string_view{"session_id"},       std::string_view{"session_name"},
-      std::string_view{"session_attached"}, std::string_view{"session_windows"},
-      std::string_view{"session_path"},     std::string_view{"session_created"},
-      std::string_view{"session_group"},    std::string_view{"session_grouped"}};
+  enum class Field : std::size_t {
+    id,
+    name,
+    attached,
+    windows,
+    path,
+    created,
+    group,
+    grouped,
+    count_
+  };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::id, "session_id"},
+      {Field::name, "session_name"},
+      {Field::attached, "session_attached"},
+      {Field::windows, "session_windows"},
+      {Field::path, "session_path"},
+      {Field::created, "session_created"},
+      {Field::group, "session_group"},
+      {Field::grouped, "session_grouped"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Session(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -450,25 +492,27 @@ public:
   using Row::connection_identity;
   using Row::server;
 
-  [[nodiscard]] SessionId id() const noexcept { return SessionId{value(0)}; }
-  [[nodiscard]] std::string_view name() const noexcept { return value(1); }
+  [[nodiscard]] SessionId id() const noexcept { return SessionId{value(Field::id)}; }
+  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
   /// `session_attached` counts clients rather than rendering a flag, so any
   /// count other than zero means attached.
   [[nodiscard]] bool attached() const noexcept { return client_count() != 0; }
   [[nodiscard]] long long client_count() const noexcept {
-    return detail::to_number(value(2));
+    return detail::to_number(value(Field::attached));
   }
   [[nodiscard]] long long window_count() const noexcept {
-    return detail::to_number(value(3));
+    return detail::to_number(value(Field::windows));
   }
   /// The directory a new window starts in, not the shell's current directory.
-  [[nodiscard]] std::string_view path() const noexcept { return value(4); }
+  [[nodiscard]] std::string_view path() const noexcept { return value(Field::path); }
   [[nodiscard]] std::chrono::sys_seconds created() const noexcept {
-    return detail::to_time(value(5));
+    return detail::to_time(value(Field::created));
   }
   /// Empty unless the session belongs to a group sharing its windows.
-  [[nodiscard]] std::string_view group() const noexcept { return value(6); }
-  [[nodiscard]] bool grouped() const noexcept { return detail::to_flag(value(7)); }
+  [[nodiscard]] std::string_view group() const noexcept { return value(Field::group); }
+  [[nodiscard]] bool grouped() const noexcept {
+    return detail::to_flag(value(Field::grouped));
+  }
 
   /// Two values are the same session when they name the same tmux object on the
   /// same connection — not when they were listed at the same moment. A
@@ -625,19 +669,40 @@ class Window : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"window"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  static constexpr std::array kFields{std::string_view{"window_id"},
-                                      std::string_view{"window_name"},
-                                      std::string_view{"window_active"},
-                                      std::string_view{"session_id"},
-                                      std::string_view{"window_index"},
-                                      std::string_view{"window_panes"},
-                                      std::string_view{"window_width"},
-                                      std::string_view{"window_height"},
-                                      std::string_view{"window_layout"},
-                                      std::string_view{"window_zoomed_flag"},
-                                      std::string_view{"window_bell_flag"},
-                                      std::string_view{"window_activity_flag"},
-                                      std::string_view{"window_linked_sessions"}};
+  enum class Field : std::size_t {
+    id,
+    name,
+    active,
+    session_id,
+    index,
+    panes,
+    width,
+    height,
+    layout,
+    zoomed,
+    bell,
+    activity,
+    linked_sessions,
+    count_
+  };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::id, "window_id"},
+      {Field::name, "window_name"},
+      {Field::active, "window_active"},
+      {Field::session_id, "session_id"},
+      {Field::index, "window_index"},
+      {Field::panes, "window_panes"},
+      {Field::width, "window_width"},
+      {Field::height, "window_height"},
+      {Field::layout, "window_layout"},
+      {Field::zoomed, "window_zoomed_flag"},
+      {Field::bell, "window_bell_flag"},
+      {Field::activity, "window_activity_flag"},
+      {Field::linked_sessions, "window_linked_sessions"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Window(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -645,20 +710,28 @@ public:
   using Row::connection_identity;
   using Row::server;
 
-  [[nodiscard]] WindowId id() const noexcept { return WindowId{value(0)}; }
-  [[nodiscard]] std::string_view name() const noexcept { return value(1); }
-  [[nodiscard]] bool active() const noexcept { return detail::to_flag(value(2)); }
+  [[nodiscard]] WindowId id() const noexcept { return WindowId{value(Field::id)}; }
+  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] bool active() const noexcept {
+    return detail::to_flag(value(Field::active));
+  }
   /// The link to the parent, carried in the row so traversal upward costs
   /// nothing until the parent itself is wanted.
-  [[nodiscard]] SessionId session_id() const noexcept { return SessionId{value(3)}; }
-  /// Position within its session, which `base-index` is free to start anywhere.
-  [[nodiscard]] long long index() const noexcept { return detail::to_number(value(4)); }
-  [[nodiscard]] long long pane_count() const noexcept {
-    return detail::to_number(value(5));
+  [[nodiscard]] SessionId session_id() const noexcept {
+    return SessionId{value(Field::session_id)};
   }
-  [[nodiscard]] long long width() const noexcept { return detail::to_number(value(6)); }
+  /// Position within its session, which `base-index` is free to start anywhere.
+  [[nodiscard]] long long index() const noexcept {
+    return detail::to_number(value(Field::index));
+  }
+  [[nodiscard]] long long pane_count() const noexcept {
+    return detail::to_number(value(Field::panes));
+  }
+  [[nodiscard]] long long width() const noexcept {
+    return detail::to_number(value(Field::width));
+  }
   [[nodiscard]] long long height() const noexcept {
-    return detail::to_number(value(7));
+    return detail::to_number(value(Field::height));
   }
   /// An opaque token: hand it back to `select_layout` exactly as received,
   /// and do not parse its shape. tmux 3.8+ reports JSON here for a plain
@@ -670,15 +743,23 @@ public:
   /// A version's own `layout()` output round-trips through its own
   /// `select_layout` on that version; see that method's comment for what
   /// "round-trips" promises and what it does not.
-  [[nodiscard]] std::string_view layout() const noexcept { return value(8); }
-  [[nodiscard]] bool zoomed() const noexcept { return detail::to_flag(value(9)); }
-  [[nodiscard]] bool bell() const noexcept { return detail::to_flag(value(10)); }
-  [[nodiscard]] bool activity() const noexcept { return detail::to_flag(value(11)); }
+  [[nodiscard]] std::string_view layout() const noexcept {
+    return value(Field::layout);
+  }
+  [[nodiscard]] bool zoomed() const noexcept {
+    return detail::to_flag(value(Field::zoomed));
+  }
+  [[nodiscard]] bool bell() const noexcept {
+    return detail::to_flag(value(Field::bell));
+  }
+  [[nodiscard]] bool activity() const noexcept {
+    return detail::to_flag(value(Field::activity));
+  }
   /// How many sessions hold this window. More than one means the same window
   /// is shown in several places, and a command aimed at a bare id could land
   /// on any of them — which is why targets here are qualified.
   [[nodiscard]] long long linked_sessions() const noexcept {
-    return detail::to_number(value(12));
+    return detail::to_number(value(Field::linked_sessions));
   }
   /// The owning psmux route carried by Windows live snapshots. Empty on POSIX
   /// and in recordings made from the backward-compatible `kFields` schema.
@@ -889,18 +970,58 @@ class Pane : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"pane"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  static constexpr std::array kFields{
-      std::string_view{"pane_id"},      std::string_view{"pane_current_command"},
-      std::string_view{"pane_active"},  std::string_view{"window_id"},
-      std::string_view{"session_id"},   std::string_view{"pane_index"},
-      std::string_view{"pane_title"},   std::string_view{"pane_pid"},
-      std::string_view{"pane_tty"},     std::string_view{"pane_current_path"},
-      std::string_view{"pane_width"},   std::string_view{"pane_height"},
-      std::string_view{"pane_dead"},    std::string_view{"pane_in_mode"},
-      std::string_view{"pane_at_top"},  std::string_view{"pane_at_bottom"},
-      std::string_view{"pane_at_left"}, std::string_view{"pane_at_right"},
-      std::string_view{"pane_pipe"},    std::string_view{"pane_left"},
-      std::string_view{"pane_top"},     std::string_view{"pane_dead_status"}};
+  enum class Field : std::size_t {
+    id,
+    command,
+    active,
+    window_id,
+    session_id,
+    index,
+    title,
+    pid,
+    tty,
+    path,
+    width,
+    height,
+    dead,
+    in_mode,
+    at_top,
+    at_bottom,
+    at_left,
+    at_right,
+    piping,
+    left,
+    top,
+    exit_status,
+    count_
+  };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::id, "pane_id"},
+      {Field::command, "pane_current_command"},
+      {Field::active, "pane_active"},
+      {Field::window_id, "window_id"},
+      {Field::session_id, "session_id"},
+      {Field::index, "pane_index"},
+      {Field::title, "pane_title"},
+      {Field::pid, "pane_pid"},
+      {Field::tty, "pane_tty"},
+      {Field::path, "pane_current_path"},
+      {Field::width, "pane_width"},
+      {Field::height, "pane_height"},
+      {Field::dead, "pane_dead"},
+      {Field::in_mode, "pane_in_mode"},
+      {Field::at_top, "pane_at_top"},
+      {Field::at_bottom, "pane_at_bottom"},
+      {Field::at_left, "pane_at_left"},
+      {Field::at_right, "pane_at_right"},
+      {Field::piping, "pane_pipe"},
+      {Field::left, "pane_left"},
+      {Field::top, "pane_top"},
+      {Field::exit_status, "pane_dead_status"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Pane(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -908,39 +1029,69 @@ public:
   using Row::connection_identity;
   using Row::server;
 
-  [[nodiscard]] PaneId id() const noexcept { return PaneId{value(0)}; }
+  [[nodiscard]] PaneId id() const noexcept { return PaneId{value(Field::id)}; }
   /// What is running in the pane now, which is not what started it.
-  [[nodiscard]] std::string_view command() const noexcept { return value(1); }
-  [[nodiscard]] bool active() const noexcept { return detail::to_flag(value(2)); }
-  [[nodiscard]] WindowId window_id() const noexcept { return WindowId{value(3)}; }
-  [[nodiscard]] SessionId session_id() const noexcept { return SessionId{value(4)}; }
-  [[nodiscard]] long long index() const noexcept { return detail::to_number(value(5)); }
-  [[nodiscard]] std::string_view title() const noexcept { return value(6); }
-  [[nodiscard]] long long pid() const noexcept { return detail::to_number(value(7)); }
-  [[nodiscard]] std::string_view tty() const noexcept { return value(8); }
-  [[nodiscard]] std::string_view path() const noexcept { return value(9); }
+  [[nodiscard]] std::string_view command() const noexcept {
+    return value(Field::command);
+  }
+  [[nodiscard]] bool active() const noexcept {
+    return detail::to_flag(value(Field::active));
+  }
+  [[nodiscard]] WindowId window_id() const noexcept {
+    return WindowId{value(Field::window_id)};
+  }
+  [[nodiscard]] SessionId session_id() const noexcept {
+    return SessionId{value(Field::session_id)};
+  }
+  [[nodiscard]] long long index() const noexcept {
+    return detail::to_number(value(Field::index));
+  }
+  [[nodiscard]] std::string_view title() const noexcept { return value(Field::title); }
+  [[nodiscard]] long long pid() const noexcept {
+    return detail::to_number(value(Field::pid));
+  }
+  [[nodiscard]] std::string_view tty() const noexcept { return value(Field::tty); }
+  [[nodiscard]] std::string_view path() const noexcept { return value(Field::path); }
   [[nodiscard]] long long width() const noexcept {
-    return detail::to_number(value(10));
+    return detail::to_number(value(Field::width));
   }
   [[nodiscard]] long long height() const noexcept {
-    return detail::to_number(value(11));
+    return detail::to_number(value(Field::height));
   }
   /// A pane whose program exited while `remain-on-exit` kept it on screen.
-  [[nodiscard]] bool dead() const noexcept { return detail::to_flag(value(12)); }
+  [[nodiscard]] bool dead() const noexcept {
+    return detail::to_flag(value(Field::dead));
+  }
   /// Copy mode and its relatives, in which sent keys move the cursor rather
   /// than reaching the program.
-  [[nodiscard]] bool in_mode() const noexcept { return detail::to_flag(value(13)); }
-  [[nodiscard]] bool at_top() const noexcept { return detail::to_flag(value(14)); }
-  [[nodiscard]] bool at_bottom() const noexcept { return detail::to_flag(value(15)); }
-  [[nodiscard]] bool at_left() const noexcept { return detail::to_flag(value(16)); }
-  [[nodiscard]] bool at_right() const noexcept { return detail::to_flag(value(17)); }
+  [[nodiscard]] bool in_mode() const noexcept {
+    return detail::to_flag(value(Field::in_mode));
+  }
+  [[nodiscard]] bool at_top() const noexcept {
+    return detail::to_flag(value(Field::at_top));
+  }
+  [[nodiscard]] bool at_bottom() const noexcept {
+    return detail::to_flag(value(Field::at_bottom));
+  }
+  [[nodiscard]] bool at_left() const noexcept {
+    return detail::to_flag(value(Field::at_left));
+  }
+  [[nodiscard]] bool at_right() const noexcept {
+    return detail::to_flag(value(Field::at_right));
+  }
   /// Whether this pane's output is currently being copied to a command.
-  [[nodiscard]] bool piping() const noexcept { return detail::to_flag(value(18)); }
+  [[nodiscard]] bool piping() const noexcept {
+    return detail::to_flag(value(Field::piping));
+  }
   /// Position within the window, in cells from its top-left corner — the
   /// geometry `select_layout`'s saved arrangement places panes at.
-  [[nodiscard]] long long left() const noexcept { return detail::to_number(value(19)); }
+  [[nodiscard]] long long left() const noexcept {
+    return detail::to_number(value(Field::left));
+  }
   /// Its counterpart along the other axis.
-  [[nodiscard]] long long top() const noexcept { return detail::to_number(value(20)); }
+  [[nodiscard]] long long top() const noexcept {
+    return detail::to_number(value(Field::top));
+  }
   /// What the pane's process exited with, once it has.
   ///
   /// Optional rather than a number because zero is a real exit status and
@@ -949,7 +1100,7 @@ public:
   /// can report one: without it tmux destroys the pane, and there is nothing
   /// left to ask.
   [[nodiscard]] std::optional<int> exit_status() const noexcept {
-    const std::string_view raw = value(21);
+    const std::string_view raw = value(Field::exit_status);
     if (raw.empty()) {
       return std::nullopt;
     }
@@ -1138,9 +1289,15 @@ public:
 class Command : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"command"};
-  static constexpr std::array kFields{std::string_view{"command_list_name"},
-                                      std::string_view{"command_list_alias"},
-                                      std::string_view{"command_list_usage"}};
+  enum class Field : std::size_t { name, alias, usage, count_ };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::name, "command_list_name"},
+      {Field::alias, "command_list_alias"},
+      {Field::usage, "command_list_usage"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Command(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -1148,12 +1305,12 @@ public:
   using Row::connection_identity;
   using Row::server;
 
-  [[nodiscard]] std::string_view name() const noexcept { return value(0); }
+  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
   /// tmux's short form, such as `lscm` for `list-commands`. Empty when the
   /// command has none.
-  [[nodiscard]] std::string_view alias() const noexcept { return value(1); }
+  [[nodiscard]] std::string_view alias() const noexcept { return value(Field::alias); }
   /// The flags and arguments, as tmux prints them in its own help.
-  [[nodiscard]] std::string_view usage() const noexcept { return value(2); }
+  [[nodiscard]] std::string_view usage() const noexcept { return value(Field::usage); }
 
   [[nodiscard]] bool operator==(const Command& other) const noexcept {
     return same_connection(other) && name() == other.name();
@@ -1168,9 +1325,16 @@ public:
 class Buffer : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"buffer"};
-  static constexpr std::array kFields{
-      std::string_view{"buffer_name"}, std::string_view{"buffer_size"},
-      std::string_view{"buffer_sample"}, std::string_view{"buffer_created"}};
+  enum class Field : std::size_t { name, size, sample, created, count_ };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::name, "buffer_name"},
+      {Field::size, "buffer_size"},
+      {Field::sample, "buffer_sample"},
+      {Field::created, "buffer_created"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Buffer(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -1179,13 +1343,17 @@ public:
   using Row::server;
 
   /// Named by the caller, or by tmux as `buffer0` and upward when it is not.
-  [[nodiscard]] std::string_view name() const noexcept { return value(0); }
-  [[nodiscard]] long long size() const noexcept { return detail::to_number(value(1)); }
+  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] long long size() const noexcept {
+    return detail::to_number(value(Field::size));
+  }
   /// The opening of the contents, as tmux prints it in a listing. Truncated,
   /// and with control characters rendered — `contents()` reads the bytes.
-  [[nodiscard]] std::string_view sample() const noexcept { return value(2); }
+  [[nodiscard]] std::string_view sample() const noexcept {
+    return value(Field::sample);
+  }
   [[nodiscard]] std::chrono::sys_seconds created() const noexcept {
-    return detail::to_time(value(3));
+    return detail::to_time(value(Field::created));
   }
 
   [[nodiscard]] bool operator==(const Buffer& other) const noexcept {
@@ -1209,14 +1377,42 @@ private:
 class Client : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"client"};
-  static constexpr std::array kFields{
-      std::string_view{"client_name"},     std::string_view{"client_session"},
-      std::string_view{"client_readonly"}, std::string_view{"client_tty"},
-      std::string_view{"client_width"},    std::string_view{"client_height"},
-      std::string_view{"client_created"},  std::string_view{"client_activity"},
-      std::string_view{"client_termname"}, std::string_view{"client_control_mode"},
-      std::string_view{"client_pid"},      std::string_view{"pane_id"},
-      std::string_view{"client_flags"},    std::string_view{"window_id"}};
+  enum class Field : std::size_t {
+    name,
+    session_name,
+    read_only,
+    tty,
+    width,
+    height,
+    created,
+    last_activity,
+    terminal,
+    control_mode,
+    pid,
+    active_pane_id,
+    flags,
+    window_id,
+    count_
+  };
+  static constexpr std::array kFields = detail::make_field_names<Field>({{
+      {Field::name, "client_name"},
+      {Field::session_name, "client_session"},
+      {Field::read_only, "client_readonly"},
+      {Field::tty, "client_tty"},
+      {Field::width, "client_width"},
+      {Field::height, "client_height"},
+      {Field::created, "client_created"},
+      {Field::last_activity, "client_activity"},
+      {Field::terminal, "client_termname"},
+      {Field::control_mode, "client_control_mode"},
+      {Field::pid, "client_pid"},
+      {Field::active_pane_id, "pane_id"},
+      {Field::flags, "client_flags"},
+      {Field::window_id, "window_id"},
+  }});
+  [[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept {
+    return kFields[static_cast<std::size_t>(field)];
+  }
 
   Client(std::shared_ptr<const Snapshot> snapshot, std::size_t row) noexcept
       : Row{std::move(snapshot), row} {}
@@ -1226,28 +1422,44 @@ public:
 
   /// A client is named by its terminal path, which is the only stable handle
   /// tmux gives; there is no client id format.
-  [[nodiscard]] std::string_view name() const noexcept { return value(0); }
-  [[nodiscard]] std::string_view session_name() const noexcept { return value(1); }
-  [[nodiscard]] bool read_only() const noexcept { return detail::to_flag(value(2)); }
-  [[nodiscard]] std::string_view tty() const noexcept { return value(3); }
-  [[nodiscard]] long long width() const noexcept { return detail::to_number(value(4)); }
+  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] std::string_view session_name() const noexcept {
+    return value(Field::session_name);
+  }
+  [[nodiscard]] bool read_only() const noexcept {
+    return detail::to_flag(value(Field::read_only));
+  }
+  [[nodiscard]] std::string_view tty() const noexcept { return value(Field::tty); }
+  [[nodiscard]] long long width() const noexcept {
+    return detail::to_number(value(Field::width));
+  }
   [[nodiscard]] long long height() const noexcept {
-    return detail::to_number(value(5));
+    return detail::to_number(value(Field::height));
   }
   [[nodiscard]] std::chrono::sys_seconds created() const noexcept {
-    return detail::to_time(value(6));
+    return detail::to_time(value(Field::created));
   }
   [[nodiscard]] std::chrono::sys_seconds last_activity() const noexcept {
-    return detail::to_time(value(7));
+    return detail::to_time(value(Field::last_activity));
   }
-  [[nodiscard]] std::string_view terminal() const noexcept { return value(8); }
+  [[nodiscard]] std::string_view terminal() const noexcept {
+    return value(Field::terminal);
+  }
   /// A control-mode client is a program driving tmux, not a terminal.
-  [[nodiscard]] bool control_mode() const noexcept { return detail::to_flag(value(9)); }
-  [[nodiscard]] long long pid() const noexcept { return detail::to_number(value(10)); }
+  [[nodiscard]] bool control_mode() const noexcept {
+    return detail::to_flag(value(Field::control_mode));
+  }
+  [[nodiscard]] long long pid() const noexcept {
+    return detail::to_number(value(Field::pid));
+  }
   /// The session window's active pane, not independent client-local focus.
-  [[nodiscard]] PaneId active_pane_id() const noexcept { return PaneId{value(11)}; }
-  [[nodiscard]] std::string_view flags() const noexcept { return value(12); }
-  [[nodiscard]] WindowId window_id() const noexcept { return WindowId{value(13)}; }
+  [[nodiscard]] PaneId active_pane_id() const noexcept {
+    return PaneId{value(Field::active_pane_id)};
+  }
+  [[nodiscard]] std::string_view flags() const noexcept { return value(Field::flags); }
+  [[nodiscard]] WindowId window_id() const noexcept {
+    return WindowId{value(Field::window_id)};
+  }
 
   /// Two values are the same client when they name the same terminal on the
   /// same connection.
@@ -1289,26 +1501,34 @@ std::ostream& operator<<(std::ostream& stream, const Client& client);
 namespace session {
 
 inline constexpr StringFieldHandle<Session> id{
-    {Session::kFields[0], [](const Session& row) { return row.id().value(); }}};
+    {Session::field_name(Session::Field::id),
+     [](const Session& row) { return row.id().value(); }}};
 inline constexpr StringFieldHandle<Session> name{
-    {Session::kFields[1], [](const Session& row) { return row.name(); }}};
+    {Session::field_name(Session::Field::name),
+     [](const Session& row) { return row.name(); }}};
 inline constexpr BoolFieldHandle<Session> attached{
-    {Session::kFields[2], [](const Session& row) { return row.attached(); }}};
+    {Session::field_name(Session::Field::attached),
+     [](const Session& row) { return row.attached(); }}};
 inline constexpr StringFieldHandle<Session> path{
-    {Session::kFields[4], [](const Session& row) { return row.path(); }}};
+    {Session::field_name(Session::Field::path),
+     [](const Session& row) { return row.path(); }}};
 inline constexpr StringFieldHandle<Session> group{
-    {Session::kFields[6], [](const Session& row) { return row.group(); }}};
+    {Session::field_name(Session::Field::group),
+     [](const Session& row) { return row.group(); }}};
 inline constexpr BoolFieldHandle<Session> grouped{
-    {Session::kFields[7], [](const Session& row) { return row.grouped(); }}};
+    {Session::field_name(Session::Field::grouped),
+     [](const Session& row) { return row.grouped(); }}};
 inline constexpr NumberFieldHandle<Session> client_count{
-    {Session::kFields[2], [](const Session& row) { return row.client_count(); }}};
+    {Session::field_name(Session::Field::attached),
+     [](const Session& row) { return row.client_count(); }}};
 inline constexpr NumberFieldHandle<Session> window_count{
-    {Session::kFields[3], [](const Session& row) { return row.window_count(); }}};
+    {Session::field_name(Session::Field::windows),
+     [](const Session& row) { return row.window_count(); }}};
 /// tmux renders a timestamp as epoch seconds, which is what a filter compares
 /// and what `-f` would compare on the server. The accessor beside this one
 /// answers `sys_seconds` because that is what a caller wants to hold.
 inline constexpr NumberFieldHandle<Session> created{
-    {Session::kFields[5], [](const Session& row) {
+    {Session::field_name(Session::Field::created), [](const Session& row) {
        return static_cast<long long>(row.created().time_since_epoch().count());
      }}};
 
@@ -1317,89 +1537,117 @@ inline constexpr NumberFieldHandle<Session> created{
 namespace window {
 
 inline constexpr StringFieldHandle<Window> id{
-    {Window::kFields[0], [](const Window& row) { return row.id().value(); }}};
+    {Window::field_name(Window::Field::id),
+     [](const Window& row) { return row.id().value(); }}};
 inline constexpr StringFieldHandle<Window> name{
-    {Window::kFields[1], [](const Window& row) { return row.name(); }}};
+    {Window::field_name(Window::Field::name),
+     [](const Window& row) { return row.name(); }}};
 inline constexpr BoolFieldHandle<Window> active{
-    {Window::kFields[2], [](const Window& row) { return row.active(); }}};
+    {Window::field_name(Window::Field::active),
+     [](const Window& row) { return row.active(); }}};
 inline constexpr StringFieldHandle<Window> session_id{
-    {Window::kFields[3], [](const Window& row) { return row.session_id().value(); }}};
+    {Window::field_name(Window::Field::session_id),
+     [](const Window& row) { return row.session_id().value(); }}};
 inline constexpr StringFieldHandle<Window> session_name{
     {Window::kSessionNameField, [](const Window& row) { return row.session_name(); }}};
 inline constexpr StringFieldHandle<Window> layout{
-    {Window::kFields[8], [](const Window& row) { return row.layout(); }}};
+    {Window::field_name(Window::Field::layout),
+     [](const Window& row) { return row.layout(); }}};
 inline constexpr BoolFieldHandle<Window> zoomed{
-    {Window::kFields[9], [](const Window& row) { return row.zoomed(); }}};
+    {Window::field_name(Window::Field::zoomed),
+     [](const Window& row) { return row.zoomed(); }}};
 inline constexpr BoolFieldHandle<Window> bell{
-    {Window::kFields[10], [](const Window& row) { return row.bell(); }}};
+    {Window::field_name(Window::Field::bell),
+     [](const Window& row) { return row.bell(); }}};
 inline constexpr BoolFieldHandle<Window> activity{
-    {Window::kFields[11], [](const Window& row) { return row.activity(); }}};
+    {Window::field_name(Window::Field::activity),
+     [](const Window& row) { return row.activity(); }}};
 inline constexpr NumberFieldHandle<Window> index{
-    {Window::kFields[4], [](const Window& row) { return row.index(); }}};
+    {Window::field_name(Window::Field::index),
+     [](const Window& row) { return row.index(); }}};
 inline constexpr NumberFieldHandle<Window> pane_count{
-    {Window::kFields[5], [](const Window& row) { return row.pane_count(); }}};
+    {Window::field_name(Window::Field::panes),
+     [](const Window& row) { return row.pane_count(); }}};
 inline constexpr NumberFieldHandle<Window> width{
-    {Window::kFields[6], [](const Window& row) { return row.width(); }}};
+    {Window::field_name(Window::Field::width),
+     [](const Window& row) { return row.width(); }}};
 inline constexpr NumberFieldHandle<Window> height{
-    {Window::kFields[7], [](const Window& row) { return row.height(); }}};
+    {Window::field_name(Window::Field::height),
+     [](const Window& row) { return row.height(); }}};
 inline constexpr NumberFieldHandle<Window> linked_sessions{
-    {Window::kFields[12], [](const Window& row) { return row.linked_sessions(); }}};
+    {Window::field_name(Window::Field::linked_sessions),
+     [](const Window& row) { return row.linked_sessions(); }}};
 
 } // namespace window
 
 namespace pane {
 
 inline constexpr StringFieldHandle<Pane> id{
-    {Pane::kFields[0], [](const Pane& row) { return row.id().value(); }}};
+    {Pane::field_name(Pane::Field::id),
+     [](const Pane& row) { return row.id().value(); }}};
 inline constexpr StringFieldHandle<Pane> command{
-    {Pane::kFields[1], [](const Pane& row) { return row.command(); }}};
+    {Pane::field_name(Pane::Field::command),
+     [](const Pane& row) { return row.command(); }}};
 inline constexpr BoolFieldHandle<Pane> active{
-    {Pane::kFields[2], [](const Pane& row) { return row.active(); }}};
+    {Pane::field_name(Pane::Field::active),
+     [](const Pane& row) { return row.active(); }}};
 inline constexpr StringFieldHandle<Pane> window_id{
-    {Pane::kFields[3], [](const Pane& row) { return row.window_id().value(); }}};
+    {Pane::field_name(Pane::Field::window_id),
+     [](const Pane& row) { return row.window_id().value(); }}};
 inline constexpr StringFieldHandle<Pane> session_id{
-    {Pane::kFields[4], [](const Pane& row) { return row.session_id().value(); }}};
+    {Pane::field_name(Pane::Field::session_id),
+     [](const Pane& row) { return row.session_id().value(); }}};
 inline constexpr StringFieldHandle<Pane> session_name{
     {Pane::kSessionNameField, [](const Pane& row) { return row.session_name(); }}};
 inline constexpr StringFieldHandle<Pane> title{
-    {Pane::kFields[6], [](const Pane& row) { return row.title(); }}};
+    {Pane::field_name(Pane::Field::title),
+     [](const Pane& row) { return row.title(); }}};
 inline constexpr StringFieldHandle<Pane> tty{
-    {Pane::kFields[8], [](const Pane& row) { return row.tty(); }}};
+    {Pane::field_name(Pane::Field::tty), [](const Pane& row) { return row.tty(); }}};
 inline constexpr StringFieldHandle<Pane> path{
-    {Pane::kFields[9], [](const Pane& row) { return row.path(); }}};
+    {Pane::field_name(Pane::Field::path), [](const Pane& row) { return row.path(); }}};
 inline constexpr BoolFieldHandle<Pane> dead{
-    {Pane::kFields[12], [](const Pane& row) { return row.dead(); }}};
+    {Pane::field_name(Pane::Field::dead), [](const Pane& row) { return row.dead(); }}};
 inline constexpr BoolFieldHandle<Pane> in_mode{
-    {Pane::kFields[13], [](const Pane& row) { return row.in_mode(); }}};
+    {Pane::field_name(Pane::Field::in_mode),
+     [](const Pane& row) { return row.in_mode(); }}};
 inline constexpr NumberFieldHandle<Pane> index{
-    {Pane::kFields[5], [](const Pane& row) { return row.index(); }}};
+    {Pane::field_name(Pane::Field::index),
+     [](const Pane& row) { return row.index(); }}};
 inline constexpr NumberFieldHandle<Pane> pid{
-    {Pane::kFields[7], [](const Pane& row) { return row.pid(); }}};
+    {Pane::field_name(Pane::Field::pid), [](const Pane& row) { return row.pid(); }}};
 inline constexpr NumberFieldHandle<Pane> width{
-    {Pane::kFields[10], [](const Pane& row) { return row.width(); }}};
+    {Pane::field_name(Pane::Field::width),
+     [](const Pane& row) { return row.width(); }}};
 inline constexpr NumberFieldHandle<Pane> height{
-    {Pane::kFields[11], [](const Pane& row) { return row.height(); }}};
+    {Pane::field_name(Pane::Field::height),
+     [](const Pane& row) { return row.height(); }}};
 inline constexpr BoolFieldHandle<Pane> at_top{
-    {Pane::kFields[14], [](const Pane& row) { return row.at_top(); }}};
+    {Pane::field_name(Pane::Field::at_top),
+     [](const Pane& row) { return row.at_top(); }}};
 inline constexpr BoolFieldHandle<Pane> at_bottom{
-    {Pane::kFields[15], [](const Pane& row) { return row.at_bottom(); }}};
+    {Pane::field_name(Pane::Field::at_bottom),
+     [](const Pane& row) { return row.at_bottom(); }}};
 inline constexpr BoolFieldHandle<Pane> at_left{
-    {Pane::kFields[16], [](const Pane& row) { return row.at_left(); }}};
+    {Pane::field_name(Pane::Field::at_left),
+     [](const Pane& row) { return row.at_left(); }}};
 inline constexpr BoolFieldHandle<Pane> at_right{
-    {Pane::kFields[17], [](const Pane& row) { return row.at_right(); }}};
+    {Pane::field_name(Pane::Field::at_right),
+     [](const Pane& row) { return row.at_right(); }}};
 inline constexpr BoolFieldHandle<Pane> piping{
-    {Pane::kFields[18], [](const Pane& row) { return row.piping(); }}};
+    {Pane::field_name(Pane::Field::piping),
+     [](const Pane& row) { return row.piping(); }}};
 inline constexpr NumberFieldHandle<Pane> left{
-    {Pane::kFields[19], [](const Pane& row) { return row.left(); }}};
+    {Pane::field_name(Pane::Field::left), [](const Pane& row) { return row.left(); }}};
 inline constexpr NumberFieldHandle<Pane> top{
-    {Pane::kFields[20], [](const Pane& row) { return row.top(); }}};
+    {Pane::field_name(Pane::Field::top), [](const Pane& row) { return row.top(); }}};
 /// A pane that has not exited reads -1, which tmux cannot report: the field is
 /// `WEXITSTATUS` and so is 0 through 255, or empty. That makes
 /// `pane::exit_status == 0` exactly the panes that exited cleanly and
 /// `pane::exit_status >= 0` exactly the ones that exited at all, rather than
 /// folding "still running" into status zero.
 inline constexpr NumberFieldHandle<Pane> exit_status{
-    {Pane::kFields[21], [](const Pane& row) {
+    {Pane::field_name(Pane::Field::exit_status), [](const Pane& row) {
        return static_cast<long long>(row.exit_status().value_or(-1));
      }}};
 
@@ -1408,38 +1656,49 @@ inline constexpr NumberFieldHandle<Pane> exit_status{
 namespace client {
 
 inline constexpr StringFieldHandle<Client> name{
-    {Client::kFields[0], [](const Client& row) { return row.name(); }}};
+    {Client::field_name(Client::Field::name),
+     [](const Client& row) { return row.name(); }}};
 inline constexpr StringFieldHandle<Client> session_name{
-    {Client::kFields[1], [](const Client& row) { return row.session_name(); }}};
+    {Client::field_name(Client::Field::session_name),
+     [](const Client& row) { return row.session_name(); }}};
 inline constexpr BoolFieldHandle<Client> read_only{
-    {Client::kFields[2], [](const Client& row) { return row.read_only(); }}};
+    {Client::field_name(Client::Field::read_only),
+     [](const Client& row) { return row.read_only(); }}};
 inline constexpr StringFieldHandle<Client> tty{
-    {Client::kFields[3], [](const Client& row) { return row.tty(); }}};
+    {Client::field_name(Client::Field::tty),
+     [](const Client& row) { return row.tty(); }}};
 inline constexpr StringFieldHandle<Client> terminal{
-    {Client::kFields[8], [](const Client& row) { return row.terminal(); }}};
+    {Client::field_name(Client::Field::terminal),
+     [](const Client& row) { return row.terminal(); }}};
 inline constexpr BoolFieldHandle<Client> control_mode{
-    {Client::kFields[9], [](const Client& row) { return row.control_mode(); }}};
+    {Client::field_name(Client::Field::control_mode),
+     [](const Client& row) { return row.control_mode(); }}};
 inline constexpr NumberFieldHandle<Client> width{
-    {Client::kFields[4], [](const Client& row) { return row.width(); }}};
+    {Client::field_name(Client::Field::width),
+     [](const Client& row) { return row.width(); }}};
 inline constexpr NumberFieldHandle<Client> height{
-    {Client::kFields[5], [](const Client& row) { return row.height(); }}};
+    {Client::field_name(Client::Field::height),
+     [](const Client& row) { return row.height(); }}};
 inline constexpr NumberFieldHandle<Client> created{
-    {Client::kFields[6], [](const Client& row) {
+    {Client::field_name(Client::Field::created), [](const Client& row) {
        return static_cast<long long>(row.created().time_since_epoch().count());
      }}};
 inline constexpr NumberFieldHandle<Client> last_activity{
-    {Client::kFields[7], [](const Client& row) {
+    {Client::field_name(Client::Field::last_activity), [](const Client& row) {
        return static_cast<long long>(row.last_activity().time_since_epoch().count());
      }}};
 inline constexpr NumberFieldHandle<Client> pid{
-    {Client::kFields[10], [](const Client& row) { return row.pid(); }}};
+    {Client::field_name(Client::Field::pid),
+     [](const Client& row) { return row.pid(); }}};
 inline constexpr StringFieldHandle<Client> active_pane_id{
-    {Client::kFields[11],
+    {Client::field_name(Client::Field::active_pane_id),
      [](const Client& row) { return row.active_pane_id().value(); }}};
 inline constexpr StringFieldHandle<Client> flags{
-    {Client::kFields[12], [](const Client& row) { return row.flags(); }}};
+    {Client::field_name(Client::Field::flags),
+     [](const Client& row) { return row.flags(); }}};
 inline constexpr StringFieldHandle<Client> window_id{
-    {Client::kFields[13], [](const Client& row) { return row.window_id().value(); }}};
+    {Client::field_name(Client::Field::window_id),
+     [](const Client& row) { return row.window_id().value(); }}};
 
 } // namespace client
 
@@ -1451,26 +1710,32 @@ inline constexpr StringFieldHandle<Client> window_id{
 namespace command {
 
 inline constexpr StringFieldHandle<Command> name{
-    {Command::kFields[0], [](const Command& row) { return row.name(); }}};
+    {Command::field_name(Command::Field::name),
+     [](const Command& row) { return row.name(); }}};
 inline constexpr StringFieldHandle<Command> alias{
-    {Command::kFields[1], [](const Command& row) { return row.alias(); }}};
+    {Command::field_name(Command::Field::alias),
+     [](const Command& row) { return row.alias(); }}};
 inline constexpr StringFieldHandle<Command> usage{
-    {Command::kFields[2], [](const Command& row) { return row.usage(); }}};
+    {Command::field_name(Command::Field::usage),
+     [](const Command& row) { return row.usage(); }}};
 
 } // namespace command
 
 namespace buffer {
 
 inline constexpr StringFieldHandle<Buffer> name{
-    {Buffer::kFields[0], [](const Buffer& row) { return row.name(); }}};
+    {Buffer::field_name(Buffer::Field::name),
+     [](const Buffer& row) { return row.name(); }}};
 inline constexpr NumberFieldHandle<Buffer> size{
-    {Buffer::kFields[1], [](const Buffer& row) { return row.size(); }}};
+    {Buffer::field_name(Buffer::Field::size),
+     [](const Buffer& row) { return row.size(); }}};
 inline constexpr StringFieldHandle<Buffer> sample{
-    {Buffer::kFields[2], [](const Buffer& row) { return row.sample(); }}};
+    {Buffer::field_name(Buffer::Field::sample),
+     [](const Buffer& row) { return row.sample(); }}};
 /// Epoch seconds, as tmux renders it and as `-f` would compare it; the accessor
 /// beside this one answers `sys_seconds` because that is what a caller holds.
 inline constexpr NumberFieldHandle<Buffer> created{
-    {Buffer::kFields[3], [](const Buffer& row) {
+    {Buffer::field_name(Buffer::Field::created), [](const Buffer& row) {
        return static_cast<long long>(row.created().time_since_epoch().count());
      }}};
 
