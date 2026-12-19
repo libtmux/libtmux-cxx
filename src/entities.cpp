@@ -283,15 +283,30 @@ expected<Pane, CommandFailure> Session::active_pane() const {
 
 namespace {
 
-// Each of these selects, then reports where the selection ended up. The
-// second call is what makes the result useful; tmux's own commands print
-// nothing.
+// Each selects then reads the active object; promote a pre-dispatch read
+// failure so callers do not blindly retry the completed mutation.
+[[nodiscard]] CommandFailure after_selection_failure(CommandFailure failure,
+                                                     std::string_view action) {
+  if (failure.delivery == DeliveryStatus::not_started) {
+    failure.delivery = DeliveryStatus::replied;
+  }
+  failure.diagnostic = std::string{action} +
+                       " changed the selection, but reading it back failed: " +
+                       std::move(failure.diagnostic);
+  return failure;
+}
+
 expected<Window, CommandFailure> moved(const Session& session,
-                                       expected<std::string, CommandFailure> ran) {
+                                       expected<std::string, CommandFailure> ran,
+                                       std::string_view action) {
   if (!ran.has_value()) {
     return unexpected(ran.error());
   }
-  return session.active_window();
+  auto window = session.active_window();
+  if (!window.has_value()) {
+    return unexpected(after_selection_failure(std::move(window.error()), action));
+  }
+  return window;
 }
 
 } // namespace
@@ -301,7 +316,7 @@ expected<Window, CommandFailure> Session::select_next_window() const {
                              "psmux cannot atomically target session navigation")) {
     return unexpected(std::move(*refusal));
   }
-  return moved(*this, run({"next-window", "-t", session_target(*this)}));
+  return moved(*this, run({"next-window", "-t", session_target(*this)}), "next-window");
 }
 
 expected<Window, CommandFailure> Session::select_previous_window() const {
@@ -309,7 +324,8 @@ expected<Window, CommandFailure> Session::select_previous_window() const {
                              "psmux cannot atomically target session navigation")) {
     return unexpected(std::move(*refusal));
   }
-  return moved(*this, run({"previous-window", "-t", session_target(*this)}));
+  return moved(*this, run({"previous-window", "-t", session_target(*this)}),
+               "previous-window");
 }
 
 expected<Window, CommandFailure> Session::select_last_window() const {
@@ -317,7 +333,7 @@ expected<Window, CommandFailure> Session::select_last_window() const {
                              "psmux cannot atomically target session navigation")) {
     return unexpected(std::move(*refusal));
   }
-  return moved(*this, run({"last-window", "-t", session_target(*this)}));
+  return moved(*this, run({"last-window", "-t", session_target(*this)}), "last-window");
 }
 
 expected<Window, CommandFailure> Session::new_window(std::string_view name) const {
@@ -761,7 +777,11 @@ expected<Pane, CommandFailure> Window::select_last_pane() const {
   if (!moved.has_value()) {
     return unexpected(moved.error());
   }
-  return active_pane();
+  auto pane = active_pane();
+  if (!pane.has_value()) {
+    return unexpected(after_selection_failure(std::move(pane.error()), "select-pane"));
+  }
+  return pane;
 }
 
 expected<void, CommandFailure> Window::link_to(const Session& target) const {
