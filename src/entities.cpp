@@ -52,7 +52,7 @@ AttachCommand& AttachCommand::operator=(const AttachCommand&) noexcept = default
 AttachCommand& AttachCommand::operator=(AttachCommand&&) noexcept = default;
 AttachCommand::~AttachCommand() = default;
 
-const std::vector<std::string>& AttachCommand::argv() const noexcept {
+const std::vector<std::string>& AttachCommand::argv() const& noexcept {
   static const std::vector<std::string> empty;
   return state_ == nullptr ? empty : state_->argv;
 }
@@ -132,7 +132,7 @@ std::optional<CommandFailure> detail::Row::refused(ServerFeature feature,
                         .diagnostic = std::string{why}};
 }
 
-std::string_view detail::Row::connection_identity() const noexcept {
+std::string_view detail::Row::connection_identity() const& noexcept {
   const auto& connection = backend();
   return connection == nullptr ? std::string_view{} : connection->identity();
 }
@@ -245,15 +245,18 @@ std::string session_target(const Session& session) {
 }
 
 detail::SessionRoute session_route(const Session& session) {
-  return {.id = session.id().str(), .name = session.name()};
+  return {.id = detail::EntityFieldAccess::read(session, Session::Field::id),
+          .name = session.name()};
 }
 
 detail::SessionRoute session_route(const Window& window) {
-  return {.id = window.session_id().str(), .name = window.session_name()};
+  return {.id = detail::EntityFieldAccess::read(window, Window::Field::session_id),
+          .name = window.session_name()};
 }
 
 detail::SessionRoute session_route(const Pane& pane) {
-  return {.id = pane.session_id().str(), .name = pane.session_name()};
+  return {.id = detail::EntityFieldAccess::read(pane, Pane::Field::session_id),
+          .name = pane.session_name()};
 }
 
 } // namespace
@@ -417,8 +420,9 @@ expected<void, CommandFailure> Session::kill() const {
 }
 
 expected<Session, CommandFailure> Session::refresh() const {
-  return detail::describe<Session>(backend(), session_target(*this), id().value(),
-                                   session_route(*this));
+  return detail::describe<Session>(
+      backend(), session_target(*this),
+      detail::EntityFieldAccess::read(*this, Session::Field::id), session_route(*this));
 }
 
 expected<std::vector<OptionEntry>, CommandFailure> Session::options() const {
@@ -460,8 +464,9 @@ expected<void, CommandFailure> Session::unset_option(std::string_view name) cons
 }
 
 expected<std::string, CommandFailure> Session::expand(std::string_view format) const {
-  return detail::expand_format<Session>(backend(), session_target(*this), format,
-                                        id().value(), session_route(*this));
+  return detail::expand_format<Session>(
+      backend(), session_target(*this), format,
+      detail::EntityFieldAccess::read(*this, Session::Field::id), session_route(*this));
 }
 
 expected<void, CommandFailure> Session::show_message(std::string_view text) const {
@@ -478,7 +483,8 @@ expected<AttachCommand, CommandFailure> Session::attach_command() const {
   if (backend() == nullptr) {
     return unexpected(detail::disconnected());
   }
-  auto prepared = backend()->prepare_attach(id().value());
+  auto prepared = backend()->prepare_attach(
+      detail::EntityFieldAccess::read(*this, Session::Field::id));
   if (!prepared.has_value()) {
     return unexpected(std::move(prepared.error()));
   }
@@ -531,10 +537,10 @@ expected<std::string, CommandFailure> Window::checked_target() const {
   }
   // A window read out of a recording may carry no session; a bare id is then
   // the only thing there is to say.
-  if (session_id().value().empty()) {
-    return std::string{id().value()};
+  if (session_id().empty()) {
+    return id().str();
   }
-  return std::string{session_id().value()} + ":" + std::string{id().value()};
+  return session_id().str() + ":" + id().str();
 }
 
 namespace {
@@ -556,7 +562,9 @@ expected<Session, CommandFailure> Window::session() const {
     return unexpected(current.error());
   }
   return detail::describe<Session>(
-      current->backend(), ":", current->session_id().value(), session_route(*current));
+      current->backend(), ":",
+      detail::EntityFieldAccess::read(*current, Window::Field::session_id),
+      session_route(*current));
 #else
   return detail::describe<Session>(backend(), window_command_target(*this), {},
                                    session_route(*this));
@@ -572,7 +580,7 @@ expected<std::vector<Pane>, CommandFailure> Window::panes() const {
   }
   std::vector<Pane> owned;
   for (Pane& pane : *all) {
-    if (pane.window_id().str() == id().value()) {
+    if (pane.window_id() == id()) {
       owned.push_back(std::move(pane));
     }
   }
@@ -580,8 +588,7 @@ expected<std::vector<Pane>, CommandFailure> Window::panes() const {
     return unexpected(CommandFailure{.kind = FailureKind::missing,
                                      .delivery = DeliveryStatus::replied,
                                      .exit_code = 0,
-                                     .diagnostic = "tmux has no window " +
-                                                   std::string{id().value()}});
+                                     .diagnostic = "tmux has no window " + id().str()});
   }
   return owned;
 #else
@@ -602,11 +609,11 @@ expected<Pane, CommandFailure> Window::active_pane() const {
       return std::move(pane);
     }
   }
-  return unexpected(CommandFailure{.kind = FailureKind::missing,
-                                   .delivery = DeliveryStatus::replied,
-                                   .exit_code = 0,
-                                   .diagnostic = "tmux has no active pane in " +
-                                                 std::string{id().value()}});
+  return unexpected(
+      CommandFailure{.kind = FailureKind::missing,
+                     .delivery = DeliveryStatus::replied,
+                     .exit_code = 0,
+                     .diagnostic = "tmux has no active pane in " + id().str()});
 #else
   return detail::describe<Pane>(backend(), window_command_target(*this), {},
                                 session_route(*this));
@@ -656,8 +663,10 @@ expected<Pane, CommandFailure> Window::split(SplitOptions options) const {
     command.emplace_back("--");
     command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
   }
-  return detail::one_entity<Pane>(backend(), std::move(command), FormatArgument::flag,
-                                  id().value(), {}, session_route(*this));
+  return detail::one_entity<Pane>(
+      backend(), std::move(command), FormatArgument::flag,
+      detail::EntityFieldAccess::read(*this, Window::Field::id), {},
+      session_route(*this));
 }
 
 expected<void, CommandFailure> Window::rename(std::string_view name) const {
@@ -706,8 +715,9 @@ expected<void, CommandFailure> Window::show_message(std::string_view text) const
 }
 
 expected<std::string, CommandFailure> Window::expand(std::string_view format) const {
-  return detail::expand_format<Window>(backend(), window_command_target(*this), format,
-                                       id().value(), session_route(*this));
+  return detail::expand_format<Window>(
+      backend(), window_command_target(*this), format,
+      detail::EntityFieldAccess::read(*this, Window::Field::id), session_route(*this));
 }
 
 expected<void, CommandFailure> Window::kill() const {
@@ -835,14 +845,15 @@ expected<void, CommandFailure> Window::move_to(long long index) const {
   // `-d` because move-window otherwise selects what it moved, taking the
   // user's focus somewhere they did not ask to go.
   const std::string source = window_command_target(*this);
-  const std::string owner{session_id().value()};
+  const std::string owner = session_id().str();
   const std::string target = owner + ":" + std::to_string(index);
   return effect(run({"move-window", "-d", "-s", source, "-t", target}));
 }
 
 expected<Window, CommandFailure> Window::refresh() const {
-  return detail::describe<Window>(backend(), window_command_target(*this), id().value(),
-                                  session_route(*this));
+  return detail::describe<Window>(
+      backend(), window_command_target(*this),
+      detail::EntityFieldAccess::read(*this, Window::Field::id), session_route(*this));
 }
 
 expected<std::vector<OptionEntry>, CommandFailure> Window::options() const {
@@ -1118,7 +1129,9 @@ expected<Session, CommandFailure> Pane::session() const {
     return unexpected(current.error());
   }
   return detail::describe<Session>(
-      current->backend(), ":", current->session_id().value(), session_route(*current));
+      current->backend(), ":",
+      detail::EntityFieldAccess::read(*current, Pane::Field::session_id),
+      session_route(*current));
 #else
   return detail::describe<Session>(backend(), pane_target(*this), {},
                                    session_route(*this));
@@ -1208,8 +1221,10 @@ expected<Pane, CommandFailure> Pane::split(SplitOptions options) const {
     command.emplace_back("--");
     command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
   }
-  return detail::one_entity<Pane>(backend(), std::move(command), FormatArgument::flag,
-                                  id().value(), {}, session_route(*this));
+  return detail::one_entity<Pane>(
+      backend(), std::move(command), FormatArgument::flag,
+      detail::EntityFieldAccess::read(*this, Pane::Field::id), {},
+      session_route(*this));
 }
 
 expected<std::string, CommandFailure> Pane::capture() const {
@@ -1635,8 +1650,9 @@ expected<void, CommandFailure> Pane::show_message(std::string_view text) const {
 }
 
 expected<std::string, CommandFailure> Pane::expand(std::string_view format) const {
-  return detail::expand_format<Pane>(backend(), pane_target(*this), format,
-                                     id().value(), session_route(*this));
+  return detail::expand_format<Pane>(
+      backend(), pane_target(*this), format,
+      detail::EntityFieldAccess::read(*this, Pane::Field::id), session_route(*this));
 }
 
 expected<void, CommandFailure> Pane::kill() const {
@@ -1648,7 +1664,8 @@ expected<void, CommandFailure> Pane::kill() const {
 }
 
 expected<Pane, CommandFailure> Pane::refresh() const {
-  return detail::describe<Pane>(backend(), pane_target(*this), id().value(),
+  return detail::describe<Pane>(backend(), pane_target(*this),
+                                detail::EntityFieldAccess::read(*this, Pane::Field::id),
                                 session_route(*this));
 }
 

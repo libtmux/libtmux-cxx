@@ -714,7 +714,7 @@ TEST(BackendSeam, RawTmux37RepairsABrokenOutWindowByStableId) {
   const auto broken = pane.break_out("roomy");
 
   ASSERT_TRUE(broken.has_value()) << broken.error().diagnostic;
-  EXPECT_EQ(broken->id().value(), "@9");
+  EXPECT_EQ(broken->id().str(), "@9");
   EXPECT_EQ(broken->name(), "roomy");
   EXPECT_EQ(backend->version_queries, 0U);
   ASSERT_EQ(backend->issued.size(), 3U);
@@ -876,7 +876,7 @@ TEST(BackendSeam, NamedBreakMismatchOnAnotherVersionIsReturnedUnchanged) {
   const auto broken = pane.break_out("roomy");
 
   ASSERT_TRUE(broken.has_value()) << broken.error().diagnostic;
-  EXPECT_EQ(broken->id().value(), "@9");
+  EXPECT_EQ(broken->id().str(), "@9");
   EXPECT_EQ(broken->name(), "unexpected");
   EXPECT_EQ(backend->version_queries, 0U);
   EXPECT_EQ(backend->issued.size(), 2U);

@@ -332,7 +332,7 @@ build_windows(const Server& server, const Workspace& description,
   // any window -- so a caller that only needs the new session's id is not
   // left waiting for the whole build.
   if (auto error =
-          notify(BuildPhase::session_started, 0, 0, std::string{built->id().value()}))
+          notify(BuildPhase::session_started, 0, 0, std::string{built->id().str()}))
     return libtmux::unexpected(std::move(*error));
   if (auto error = notify(BuildPhase::waiting, 0, 0))
     return libtmux::unexpected(std::move(*error));
@@ -359,7 +359,7 @@ build_windows(const Server& server, const Workspace& description,
       if (name.empty() || name.find('=') != std::string::npos)
         return fail(0, "an environment name must be non-empty and contain no '='");
       const auto set = server.run(
-          {"set-environment", "-t", std::string{built->id().value()}, name, value});
+          {"set-environment", "-t", std::string{built->id().str()}, name, value});
       if (!set)
         return fail(0, set.error().diagnostic);
     }
@@ -407,7 +407,7 @@ build_windows(const Server& server, const Workspace& description,
                                      "-F",
                                      "#{window_id}",
                                      "-t",
-                                     std::string{built->id().value()}};
+                                     std::string{built->id().str()}};
     if ((borrowed || index != 0) && window.index.has_value()) {
       command.back() += ":" + std::to_string(*window.index);
     }
@@ -439,8 +439,7 @@ build_windows(const Server& server, const Workspace& description,
       created->pop_back();
     }
     created_windows.push_back(*created);
-    const auto target =
-        server.window(std::string{built->id().value()} + ":" + *created);
+    const auto target = server.window(std::string{built->id().str()} + ":" + *created);
     if (!target.has_value()) {
       return fail(index, target.error().diagnostic);
     }
@@ -463,14 +462,14 @@ build_windows(const Server& server, const Workspace& description,
       // `renumber-windows on` re-indexes the session as the bootstrap window
       // closes, so the index this window held is read back after the kill.
       const auto placed =
-          server.window(std::string{built->id().value()} + ":" + *created);
+          server.window(std::string{built->id().str()} + ":" + *created);
       if (!placed.has_value()) {
         return fail(index, placed.error().diagnostic);
       }
       if (placed->index() != desired) {
         const auto moved = server.run(
             {"move-window", "-s", placed->target(), "-t",
-             std::string{built->id().value()} + ":" + std::to_string(desired)});
+             std::string{built->id().str()} + ":" + std::to_string(desired)});
         if (!moved.has_value()) {
           return fail(index, moved.error().diagnostic);
         }
@@ -527,9 +526,9 @@ build_windows(const Server& server, const Workspace& description,
   for (std::size_t index = 0; index < description.windows.size(); ++index) {
     const Window& described = description.windows[index];
     const auto& panes = created_panes[index];
-    if (auto error = notify(BuildPhase::window_started, index, 0,
-                            std::string{built->id().value()},
-                            std::string{windows[index].id().str()}))
+    if (auto error =
+            notify(BuildPhase::window_started, index, 0, std::string{built->id().str()},
+                   std::string{windows[index].id().str()}))
       return libtmux::unexpected(std::move(*error));
     // The layout is applied before anything runs, so a command that reacts to
     // its pane's size sees the size it will keep.
@@ -542,7 +541,7 @@ build_windows(const Server& server, const Workspace& description,
     for (std::size_t pane = 0; pane < described.panes.size(); ++pane) {
       const libtmux::Pane& target = panes[pane];
       if (auto error = notify(
-              BuildPhase::pane_started, index, pane, std::string{built->id().value()},
+              BuildPhase::pane_started, index, pane, std::string{built->id().str()},
               std::string{windows[index].id().str()}, std::string{target.id().str()}))
         return libtmux::unexpected(std::move(*error));
       // A pane whose shell is replaced by a launcher command never draws an
@@ -589,7 +588,7 @@ build_windows(const Server& server, const Workspace& description,
         }
       }
       if (auto error = notify(
-              BuildPhase::pane_completed, index, pane, std::string{built->id().value()},
+              BuildPhase::pane_completed, index, pane, std::string{built->id().str()},
               std::string{windows[index].id().str()}, std::string{target.id().str()}))
         return libtmux::unexpected(std::move(*error));
     }
@@ -609,9 +608,9 @@ build_windows(const Server& server, const Workspace& description,
         return fail(index, set.error().diagnostic);
       }
     }
-    if (auto error = notify(
-            BuildPhase::window_completed, index, described.panes.size() - 1,
-            std::string{built->id().value()}, std::string{windows[index].id().str()}))
+    if (auto error = notify(BuildPhase::window_completed, index,
+                            described.panes.size() - 1, std::string{built->id().str()},
+                            std::string{windows[index].id().str()}))
       return libtmux::unexpected(std::move(*error));
   }
 

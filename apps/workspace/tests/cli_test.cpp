@@ -744,13 +744,13 @@ TEST(WorkspaceCliTmux, BeforeScriptsRetainOutputAndRespectSessionOwnership) {
   EXPECT_FALSE(server->session("=script-failed:").has_value());
   libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() + "," +
                                                    *pid + ",0"};
-  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
   const auto appended = invoke({"load", "script.json", "--append", "--json"});
   ASSERT_EQ(appended.code, 1) << appended.err << appended.out;
   const auto partial = Json::parse(appended.out);
   EXPECT_EQ(partial.at("status"), "partial");
   EXPECT_EQ(partial.at("errors")[0].at("retained_state").at("session_id"),
-            session->id().value());
+            session->id().str());
   EXPECT_EQ(partial.at("errors")[0].at("script_output").at("stderr"), "detail");
   ASSERT_TRUE(session->windows().has_value());
   EXPECT_EQ(session->windows()->size(), 1U);
@@ -1933,7 +1933,7 @@ TEST(WorkspaceCliTmux, CaptureReloadsExplicitLocalOptions) {
   EXPECT_EQ(window_options.value("automatic-rename", "missing"), "off");
   EXPECT_EQ(window_options.value("@window-note", "missing"), value);
   EXPECT_EQ(window_options.value("synchronize-panes", "missing"), "on");
-  const auto by_id = invoke({"freeze", std::string{source->id().value()}, "-S",
+  const auto by_id = invoke({"freeze", std::string{source->id().str()}, "-S",
                              fixture->socket_path().string(), "--json"});
   ASSERT_EQ(by_id.code, 0) << by_id.err;
   EXPECT_EQ(Json::parse(by_id.out), document);
@@ -2171,7 +2171,7 @@ TEST(WorkspaceCliTmux, AppendKeepsItsBorrowedSessionAndReportsRetainedWindows) {
   ASSERT_TRUE(pid.has_value());
   libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() + "," +
                                                    *pid + ",0"};
-  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
   const auto file = fixture->socket_path().parent_path() / "append.yaml";
   std::ofstream{file}
       << "session_name: ignored-name\nenvironment: {WS_APPEND: 'yes'}\n"
@@ -2187,13 +2187,13 @@ TEST(WorkspaceCliTmux, AppendKeepsItsBorrowedSessionAndReportsRetainedWindows) {
   ASSERT_TRUE(windows.has_value());
   ASSERT_EQ(windows->size(), 2U);
   EXPECT_TRUE(original_window->panes().has_value());
-  const auto appended = server->window(std::string{session->id().value()} + ":9");
+  const auto appended = server->window(std::string{session->id().str()} + ":9");
   ASSERT_TRUE(appended.has_value());
   const auto panes = appended->panes();
   ASSERT_TRUE(panes.has_value());
   EXPECT_EQ(panes->size(), 2U);
   const auto environment = server->run(
-      {"show-environment", "-t", std::string{session->id().value()}, "WS_APPEND"});
+      {"show-environment", "-t", std::string{session->id().str()}, "WS_APPEND"});
   ASSERT_TRUE(environment.has_value());
   EXPECT_EQ(*environment, "WS_APPEND=yes\n");
 
@@ -2205,10 +2205,10 @@ TEST(WorkspaceCliTmux, AppendKeepsItsBorrowedSessionAndReportsRetainedWindows) {
   const auto partial = Json::parse(failed.out);
   EXPECT_EQ(partial.at("status"), "partial");
   const auto retained = partial.at("errors")[0].at("retained_state");
-  EXPECT_EQ(retained.at("session_id"), session->id().value());
+  EXPECT_EQ(retained.at("session_id"), session->id().str());
   ASSERT_EQ(retained.at("window_ids").size(), 1U);
   EXPECT_TRUE(server
-                  ->window(std::string{session->id().value()} + ":" +
+                  ->window(std::string{session->id().str()} + ":" +
                            retained.at("window_ids")[0].get<std::string>())
                   .has_value());
   EXPECT_TRUE(original_window->panes().has_value());
@@ -2521,7 +2521,7 @@ TEST(WorkspaceCliTmux, BrokenInvokingContextRefusesAsUsageBeforeBuilding) {
   struct Broken {
     std::string name, context, pane_id;
   };
-  const std::string here{pane->id().value()};
+  const std::string here{pane->id().str()};
   const std::vector<Broken> broken{
       {"restarted server", socket + ",999999,0", here},
       {"socket gone", socket + ".gone," + *daemon + ",0", here},
@@ -2581,7 +2581,7 @@ TEST(WorkspaceCliTmux, PromptedLoadRoutesEachAnswerToItsOwnPath) {
   ASSERT_TRUE(pid.has_value());
   libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() + "," +
                                                    *pid + ",0"};
-  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
   const auto noop = [](const std::string&, const libtmux::workspace::cli::Json&) {};
   const auto run = [&](const Request& request, const PromptSink& prompt) {
     try {
@@ -2664,7 +2664,7 @@ TEST(WorkspaceCliTmux, PromptedLoadRoutesEachAnswerToItsOwnPath) {
       ASSERT_EQ(execution.value.at("results").size(), 1U) << execution.value.dump();
       EXPECT_EQ(execution.value.at("results")[0].at("action"), "left");
       EXPECT_EQ(execution.value.at("results")[0].at("session_id"),
-                existing->id().value());
+                existing->id().str());
       EXPECT_TRUE(execution.value.at("errors").empty());
       EXPECT_FALSE(execution.handoff);
       // Declining is a normal outcome, not silence: the envelope says
@@ -2770,7 +2770,7 @@ TEST(WorkspaceCliTmux, DeclinedAttachScopesToItsOwnInputAndStillBuildsEarlierOne
   const auto& second_result = execution.value.at("results")[1];
   EXPECT_EQ(second_result.at("input_index"), 1);
   EXPECT_EQ(second_result.at("action"), "left");
-  EXPECT_EQ(second_result.at("session_id"), second->id().value());
+  EXPECT_EQ(second_result.at("session_id"), second->id().str());
   EXPECT_EQ(execution.value.at("note"), "second is unchanged")
       << execution.value.dump();
   // The earlier input actually built, and the declined one is untouched.
@@ -2967,7 +2967,7 @@ TEST(WorkspaceCliTmux, FailedEventDeliveryRetainsCompletedSessionAccounting) {
     EXPECT_EQ(result.at("status"), "partial");
     EXPECT_EQ(exit_code, 1);
     ASSERT_EQ(result.at("results").size(), 1U);
-    EXPECT_EQ(result.at("results")[0].at("session_id"), retained->id().value());
+    EXPECT_EQ(result.at("results")[0].at("session_id"), retained->id().str());
     EXPECT_EQ(result.at("errors")[0].at("code"),
               closed ? "output_closed" : "tmux_failed");
   }
@@ -2992,7 +2992,7 @@ TEST(WorkspaceCliTmux, FailedScriptEventsRetainEffectsAndKnownStatus) {
       ASSERT_TRUE(daemon.has_value());
       libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() +
                                                        "," + *daemon + ",0"};
-      libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+      libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
       std::ofstream{"first.yaml"} << "session_name: completed\nwindows: [{}]\n";
       std::ofstream{"last.yaml"} << "session_name: later\nwindows: [{}]\n";
       std::ofstream{"before.sh"}
@@ -3007,7 +3007,7 @@ TEST(WorkspaceCliTmux, FailedScriptEventsRetainEffectsAndKnownStatus) {
           {"windows", Json::array({Json::object()})},
           {"before_script",
            "/bin/sh before.sh '" + fixture->socket_path().string() + "' '" +
-               (appending ? std::string{borrowed->id().value()} : "=failing:") + "'"}};
+               (appending ? std::string{borrowed->id().str()} : "=failing:") + "'"}};
       libtmux::workspace::cli::Request request{
           .command = "load",
           .importer = {},
@@ -3044,7 +3044,7 @@ TEST(WorkspaceCliTmux, FailedScriptEventsRetainEffectsAndKnownStatus) {
       EXPECT_TRUE(rejected);
       EXPECT_FALSE(later_started);
       const auto retained =
-          server->session(appending ? borrowed->id().value() : "=completed:");
+          server->session(appending ? borrowed->id().str() : "=completed:");
       ASSERT_TRUE(retained.has_value());
       EXPECT_FALSE(server->session("=failing:").has_value());
       EXPECT_FALSE(server->session("=later:").has_value());
@@ -3072,11 +3072,11 @@ TEST(WorkspaceCliTmux, FailedScriptEventsRetainEffectsAndKnownStatus) {
       // results[0] is the completed first input; results[1] is the failed
       // second one -- one record per attempted input, failed included.
       ASSERT_EQ(result.at("results").size(), 2U);
-      EXPECT_EQ(result.at("results")[0].at("session_id"), retained->id().value());
+      EXPECT_EQ(result.at("results")[0].at("session_id"), retained->id().str());
       EXPECT_EQ(result.at("results")[1].at("input_index"), 1);
       EXPECT_EQ(result.at("results")[1].at("reused"), appending);
       if (appending) {
-        EXPECT_EQ(result.at("results")[1].at("session_id"), borrowed->id().value());
+        EXPECT_EQ(result.at("results")[1].at("session_id"), borrowed->id().str());
       }
       const auto& problem = result.at("errors")[0];
       if (rejected_event == "script-completed") {
@@ -3087,8 +3087,7 @@ TEST(WorkspaceCliTmux, FailedScriptEventsRetainEffectsAndKnownStatus) {
         }
       }
       if (appending) {
-        EXPECT_EQ(problem.at("retained_state").at("session_id"),
-                  borrowed->id().value());
+        EXPECT_EQ(problem.at("retained_state").at("session_id"), borrowed->id().str());
         EXPECT_TRUE(problem.at("retained_state").at("window_ids").empty());
       }
     }
@@ -3136,7 +3135,7 @@ TEST(WorkspaceCliTmux, FailedPublicationRetainsSessionsAndPrimaryStatus) {
   ASSERT_TRUE(pid.has_value());
   libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() + "," +
                                                    *pid + ",0"};
-  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
   std::ofstream{"fail.sh"} << "exit 1\n";
   std::ofstream{"output.yaml"}
       << "session_name: append\nbefore_script: sh fail.sh\nwindows: [{}]\n";
@@ -3160,11 +3159,11 @@ TEST(WorkspaceCliTmux, FailedPublicationRetainsSessionsAndPrimaryStatus) {
   // attempted -- its session is the borrowed one, still alive since a
   // failed append never rolls back what it did not create.
   ASSERT_EQ(state.at("results").size(), 1U);
-  EXPECT_EQ(state.at("results")[0].at("session_id"), borrowed->id().value());
+  EXPECT_EQ(state.at("results")[0].at("session_id"), borrowed->id().str());
   EXPECT_EQ(state.at("results")[0].at("reused"), true);
   EXPECT_EQ(state.at("errors")[0].at("retained_state").at("session_id"),
-            borrowed->id().value());
-  EXPECT_TRUE(server->session(borrowed->id().value()).has_value());
+            borrowed->id().str());
+  EXPECT_TRUE(server->session(borrowed->id().str()).has_value());
   std::ofstream{"output.yaml"}
       << "session_name: interrupted\nbefore_script: /bin/sh -c 'kill -TERM $$'\n"
          "windows: [{}]\n";
@@ -3680,7 +3679,7 @@ TEST(WorkspaceCliTmux, ProgressSinkFailureReportsBorrowedWindowsAndOriginalStatu
   ASSERT_TRUE(daemon.has_value());
   libtmux::test::EnvironmentGuard tmux{"TMUX", fixture->socket_path().string() + "," +
                                                    *daemon + ",0"};
-  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().value()};
+  libtmux::test::EnvironmentGuard current_pane{"TMUX_PANE", pane->id().str()};
   for (const bool append : {false, true}) {
     const auto previous = borrowed->windows();
     ASSERT_TRUE(previous.has_value());
@@ -3713,7 +3712,7 @@ TEST(WorkspaceCliTmux, ProgressSinkFailureReportsBorrowedWindowsAndOriginalStatu
     if (append) {
       EXPECT_EQ(result.at("status"), "partial");
       const auto& retained = result.at("errors")[0].at("retained_state");
-      EXPECT_EQ(retained.at("session_id"), borrowed->id().value());
+      EXPECT_EQ(retained.at("session_id"), borrowed->id().str());
       ASSERT_EQ(retained.at("window_ids").size(), 1U);
       EXPECT_EQ(after->size(), previous->size() + 1);
       const auto id = retained.at("window_ids")[0].template get<std::string>();

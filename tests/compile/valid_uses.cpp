@@ -494,3 +494,17 @@ void navigation_answers_with_a_window(const libtmux::Session& session) {
   (void)previous;
   (void)last;
 }
+
+// Owning EntityIds may be extracted from temporary entities and copied out as
+// std::string via str() without dangling.
+libtmux::Pane make_pane();
+
+void owning_ids_survive_temporary_entities(const libtmux::Pane& pane) {
+  const libtmux::PaneId saved = make_pane().id();
+  const std::string text = make_pane().id().str();
+  const std::string_view view = saved.value();
+  const std::string_view live = pane.command();
+  (void)text;
+  (void)view;
+  (void)live;
+}

@@ -1077,6 +1077,15 @@ foreach(
   relation_join_refuses_a_temporary
   parent_join_refuses_a_temporary
   entity_ids_do_not_mix
+  entity_id_value_refuses_a_temporary
+  session_name_refuses_a_temporary
+  window_layout_refuses_a_temporary
+  pane_command_refuses_a_temporary
+  client_tty_refuses_a_temporary
+  buffer_name_refuses_a_temporary
+  command_name_refuses_a_temporary
+  server_socket_path_refuses_a_temporary
+  attach_argv_refuses_a_temporary
   no_implicit_submit)
   set(probe_source "${probe}")
   set(probe_definition "")
@@ -1086,6 +1095,29 @@ foreach(
   elseif(probe STREQUAL "parent_join_refuses_a_temporary")
     set(probe_source relation_join_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_PARENT_JOIN)
+  elseif(probe STREQUAL "session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+  elseif(probe STREQUAL "window_layout_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_WINDOW_LAYOUT)
+  elseif(probe STREQUAL "pane_command_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PANE_COMMAND)
+  elseif(probe STREQUAL "client_tty_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_CLIENT_TTY)
+  elseif(probe STREQUAL "buffer_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_BUFFER_NAME)
+  elseif(probe STREQUAL "command_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_COMMAND_NAME)
+  elseif(probe STREQUAL "server_socket_path_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_SERVER_SOCKET_PATH)
+  elseif(probe STREQUAL "attach_argv_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_ATTACH_ARGV)
   endif()
   add_library(libtmux_compile_${probe} OBJECT EXCLUDE_FROM_ALL
               compile/${probe_source}.cpp)

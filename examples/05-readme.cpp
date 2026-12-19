@@ -152,7 +152,7 @@ int main() {
       std::cerr << std::format("{}\n", sent.error());
       return 1;
     }
-    std::cout << std::format("sent Escape to {}\n", pane->id().value());
+    std::cout << std::format("sent Escape to {}\n", pane->id().str());
   }
   // #endregion intro
 
@@ -172,7 +172,7 @@ int main() {
     std::cerr << "no active pane matched\n";
     return 1;
   }
-  std::cout << std::format("kept pane {}\n", selected->id().value());
+  std::cout << std::format("kept pane {}\n", selected->id().str());
   // #endregion owned
 
   // #region query
@@ -402,7 +402,7 @@ int main() {
     const auto deadline = std::chrono::steady_clock::now() + wait;
     for (const auto& event : connection.events(deadline)) {
       if (event.kind == libtmux::NotificationKind::window_add &&
-          event.window == watched->id().value()) {
+          event.window == watched->id().str()) {
         added = std::string{event.window};
         break;
       }

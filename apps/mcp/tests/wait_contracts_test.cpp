@@ -84,7 +84,7 @@ TEST(McpToolsTmux, WaitForTextFindsAMatchSplitAcrossAWrappedRow) {
   const auto tools = all_tools();
   const std::string head(60, 'a');
   const std::string tail(60, 'b');
-  const std::string pane{lane.server.pane(lane.fixture.session_name())->id().value()};
+  const std::string pane{lane.server.pane(lane.fixture.session_name())->id().str()};
   std::thread typist{[&] {
     std::this_thread::sleep_for(800ms);
     EXPECT_TRUE(lane.server
@@ -140,7 +140,7 @@ TEST(McpToolsTmux, WaitForTextKeepsWaitingWhenOnlyTheStreamDrops) {
     GTEST_SKIP() << "library-managed control mode starts at tmux 3.7";
   }
   const auto tools = all_tools();
-  const std::string pane{lane.server.pane(lane.fixture.session_name())->id().value()};
+  const std::string pane{lane.server.pane(lane.fixture.session_name())->id().str()};
   ASSERT_TRUE(
       lane.server
           .run({"send-keys", "-t", pane, "-l", "sleep 3; echo after-drop-$((40+2))"})

@@ -181,7 +181,7 @@ TEST(OptionalFeatures, AnUnnamedRawBreakPaneIsRefusedOnExactly37) {
   ASSERT_TRUE(lane.server.run({"split-window", "-d"}).has_value());
   auto pane = lane.server.pane(lane.fixture.session_name());
   ASSERT_TRUE(pane.has_value());
-  const std::string source{pane->id().value()};
+  const std::string source{pane->id().str()};
 
   const std::vector<std::vector<std::string>> spellings{
       {"break-pane", "-d", "-s", source},
@@ -456,7 +456,7 @@ TEST(OptionalFeatures, AnUnnamedBreakPaneOverAControlConnectionIsRefusedOnExactl
   ASSERT_TRUE(lane.server.run({"split-window", "-d"}).has_value());
   auto pane = lane.server.pane(lane.fixture.session_name());
   ASSERT_TRUE(pane.has_value());
-  const std::string source{pane->id().value()};
+  const std::string source{pane->id().str()};
   auto connection = lane.server.control(lane.fixture.session_name());
   ASSERT_TRUE(connection.has_value()) << connection.error().message;
 
@@ -529,7 +529,7 @@ TEST(OptionalFeatures, EveryRawEntryPointRefusesAnUnnamedBreakPaneOnExactly37) {
   ASSERT_TRUE(lane.server.run({"split-window", "-d"}).has_value());
   auto pane = lane.server.pane(lane.fixture.session_name());
   ASSERT_TRUE(pane.has_value());
-  const std::string source{pane->id().value()};
+  const std::string source{pane->id().str()};
   const libtmux::CommandRequest unnamed{"break-p", "-d", "-s", source};
   const auto windows = lane.server.windows()->size();
   const auto survived = [&](std::string_view route) {

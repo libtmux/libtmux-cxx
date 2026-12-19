@@ -736,7 +736,7 @@ TEST(ControlModeConnection, LayoutContainsPaneAnswersAfterTheObservedPaneIsKille
   const std::string kept{panes->front().id().str()};
   const auto split = panes->front().split();
   ASSERT_TRUE(split.has_value()) << split.error().diagnostic;
-  const std::string doomed{split->id().value()};
+  const std::string doomed{split->id().str()};
 
   // Drain the split's own layout-change before killing the pane, so the one
   // this test reads is unambiguously the one the kill caused.

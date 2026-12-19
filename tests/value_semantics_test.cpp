@@ -502,33 +502,11 @@ TEST(ValueSemantics, EntityIdOwnsItsStorageAndSupportsHashAndFormat) {
   libtmux::PaneId pane_id;
   libtmux::SessionId session_id;
   {
-    const std::string row = "%42\x1f"
-                            "vim\x1f"
-                            "1\x1f"
-                            "@7\x1f"
-                            "$3\x1f"
-                            "0\x1f"
-                            "title\x1f"
-                            "123\x1f"
-                            "/dev/pts/0\x1f"
-                            "/tmp\x1f"
-                            "80\x1f"
-                            "24\x1f"
-                            "0\x1f"
-                            "0\x1f"
-                            "1\x1f"
-                            "1\x1f"
-                            "1\x1f"
-                            "1\x1f"
-                            "0\x1f"
-                            "0\x1f"
-                            "0\x1f"
-                            "\n";
     auto snapshot = libtmux::Snapshot::from_recording(
-        libtmux::Pane::kFields, std::string{libtmux::kFormatMarker} +
-                                    std::string{libtmux::kFormatSeparator} + row);
-    ASSERT_TRUE(snapshot.has_value());
-    const libtmux::Pane pane{*snapshot, 0U};
+        libtmux::Pane::kFields,
+        "%42␞vim␞1␞@7␞$3␞0␞title␞123␞/dev/pts/0␞/tmp␞80␞24␞0␞0␞1␞1␞1␞1␞0␞0␞0␞␞\n");
+    ASSERT_NE(snapshot, nullptr);
+    const libtmux::Pane pane{snapshot, 0U};
     pane_id = pane.id();
     session_id = pane.session_id();
   }

@@ -631,7 +631,7 @@ TEST(ControlBackedServer, BuildsAWindowWithoutLaunchingTmux) {
   for (int split = 0; split < 5; ++split) {
     const auto pane = window->split();
     ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
-    EXPECT_TRUE(pane->id().value().starts_with('%'))
+    EXPECT_TRUE(pane->id().str().starts_with('%'))
         << "the -P answer parsed as a pane id";
     ASSERT_TRUE(window->select_layout("tiled").has_value());
   }
@@ -647,7 +647,7 @@ TEST(ControlBackedServer, BuildsAWindowWithoutLaunchingTmux) {
   for (std::size_t index = 0; index < panes->size(); ++index) {
     EXPECT_EQ((*panes)[index].id().str(), (*launched)[index].id().str());
   }
-  const auto renamed = controlled->window(window->id().value());
+  const auto renamed = controlled->window(window->id().str());
   ASSERT_TRUE(renamed.has_value()) << renamed.error().diagnostic;
   EXPECT_EQ(renamed->name(), "built");
 }

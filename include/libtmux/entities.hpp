@@ -202,7 +202,6 @@ template <typename Kind> class EntityId {
 public:
   EntityId() = default;
   explicit EntityId(std::string_view value) : value_{value} {}
-  explicit EntityId(std::string value) noexcept : value_{std::move(value)} {}
 
   [[nodiscard]] std::string_view value() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value_;
@@ -293,12 +292,15 @@ struct EntityFieldAccess {
 
 void field_order_mismatch();
 
-template <typename FieldEnum, std::size_t N>
-[[nodiscard]] consteval std::array<std::string_view, N>
-make_field_names(const std::array<std::pair<FieldEnum, std::string_view>, N>& entries) {
-  static_assert(N == static_cast<std::size_t>(FieldEnum::count_));
-  std::array<std::string_view, N> names{};
-  for (std::size_t index = 0; index < N; ++index) {
+template <typename FieldEnum>
+[[nodiscard]] consteval std::array<std::string_view,
+                                   static_cast<std::size_t>(FieldEnum::count_)>
+make_field_names(
+    const std::array<std::pair<FieldEnum, std::string_view>,
+                     static_cast<std::size_t>(FieldEnum::count_)>& entries) {
+  constexpr std::size_t kCount = static_cast<std::size_t>(FieldEnum::count_);
+  std::array<std::string_view, kCount> names{};
+  for (std::size_t index = 0; index < kCount; ++index) {
     if (static_cast<std::size_t>(entries[index].first) != index) {
       field_order_mismatch();
     }
@@ -370,7 +372,10 @@ public:
   /// a handle kept across a restart does not become a handle to the replacement.
   ///
   /// Empty for a value read out of a recording, which is on no server at all.
-  [[nodiscard]] std::string_view connection_identity() const noexcept;
+  [[nodiscard]] std::string_view
+  connection_identity() const& noexcept LIBTMUX_LIFETIMEBOUND;
+  std::string_view connection_identity() const&& =
+      LIBTMUX_DELETED("keep the entity alive while using its connection_identity()");
 
 protected:
   /// Whether another value came from the same tmux server. Out of line because
@@ -401,7 +406,10 @@ public:
   ~AttachCommand();
 
   /// Exec-order arguments; empty after this value is moved from.
-  [[nodiscard]] const std::vector<std::string>& argv() const noexcept;
+  [[nodiscard]] const std::vector<std::string>&
+  argv() const& noexcept LIBTMUX_LIFETIMEBOUND;
+  const std::vector<std::string>& argv() const&& =
+      LIBTMUX_DELETED("keep the AttachCommand alive while using its argv()");
 
 private:
   struct State;
@@ -511,7 +519,11 @@ public:
   friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] SessionId id() const noexcept { return SessionId{value(Field::id)}; }
-  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::name);
+  }
+  std::string_view
+  name() const&& = LIBTMUX_DELETED("keep the Session alive while using its name()");
   /// `session_attached` counts clients rather than rendering a flag, so any
   /// count other than zero means attached.
   [[nodiscard]] bool attached() const noexcept { return client_count() != 0; }
@@ -522,12 +534,20 @@ public:
     return detail::to_number(value(Field::windows));
   }
   /// The directory a new window starts in, not the shell's current directory.
-  [[nodiscard]] std::string_view path() const noexcept { return value(Field::path); }
+  [[nodiscard]] std::string_view path() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::path);
+  }
+  std::string_view
+  path() const&& = LIBTMUX_DELETED("keep the Session alive while using its path()");
   [[nodiscard]] std::chrono::sys_seconds created() const noexcept {
     return detail::to_time(value(Field::created));
   }
   /// Empty unless the session belongs to a group sharing its windows.
-  [[nodiscard]] std::string_view group() const noexcept { return value(Field::group); }
+  [[nodiscard]] std::string_view group() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::group);
+  }
+  std::string_view
+  group() const&& = LIBTMUX_DELETED("keep the Session alive while using its group()");
   [[nodiscard]] bool grouped() const noexcept {
     return detail::to_flag(value(Field::grouped));
   }
@@ -730,7 +750,11 @@ public:
   friend struct detail::EntityFieldAccess;
 
   [[nodiscard]] WindowId id() const noexcept { return WindowId{value(Field::id)}; }
-  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::name);
+  }
+  std::string_view
+  name() const&& = LIBTMUX_DELETED("keep the Window alive while using its name()");
   [[nodiscard]] bool active() const noexcept {
     return detail::to_flag(value(Field::active));
   }
@@ -762,9 +786,11 @@ public:
   /// A version's own `layout()` output round-trips through its own
   /// `select_layout` on that version; see that method's comment for what
   /// "round-trips" promises and what it does not.
-  [[nodiscard]] std::string_view layout() const noexcept {
+  [[nodiscard]] std::string_view layout() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::layout);
   }
+  std::string_view
+  layout() const&& = LIBTMUX_DELETED("keep the Window alive while using its layout()");
   [[nodiscard]] bool zoomed() const noexcept {
     return detail::to_flag(value(Field::zoomed));
   }
@@ -782,9 +808,11 @@ public:
   }
   /// The owning psmux route carried by Windows live snapshots. Empty on POSIX
   /// and in recordings made from the backward-compatible `kFields` schema.
-  [[nodiscard]] std::string_view session_name() const noexcept {
+  [[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(kSessionNameField);
   }
+  std::string_view session_name() const&& =
+      LIBTMUX_DELETED("keep the entity alive while using its session_name()");
 
   /// Two values are the same window when they name the same tmux object on the
   /// same connection — not when they were listed at the same moment. A
@@ -1051,9 +1079,11 @@ public:
 
   [[nodiscard]] PaneId id() const noexcept { return PaneId{value(Field::id)}; }
   /// What is running in the pane now, which is not what started it.
-  [[nodiscard]] std::string_view command() const noexcept {
+  [[nodiscard]] std::string_view command() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::command);
   }
+  std::string_view
+  command() const&& = LIBTMUX_DELETED("keep the Pane alive while using its command()");
   [[nodiscard]] bool active() const noexcept {
     return detail::to_flag(value(Field::active));
   }
@@ -1066,12 +1096,24 @@ public:
   [[nodiscard]] long long index() const noexcept {
     return detail::to_number(value(Field::index));
   }
-  [[nodiscard]] std::string_view title() const noexcept { return value(Field::title); }
+  [[nodiscard]] std::string_view title() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::title);
+  }
+  std::string_view
+  title() const&& = LIBTMUX_DELETED("keep the Pane alive while using its title()");
   [[nodiscard]] long long pid() const noexcept {
     return detail::to_number(value(Field::pid));
   }
-  [[nodiscard]] std::string_view tty() const noexcept { return value(Field::tty); }
-  [[nodiscard]] std::string_view path() const noexcept { return value(Field::path); }
+  [[nodiscard]] std::string_view tty() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::tty);
+  }
+  std::string_view
+  tty() const&& = LIBTMUX_DELETED("keep the Pane alive while using its tty()");
+  [[nodiscard]] std::string_view path() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::path);
+  }
+  std::string_view
+  path() const&& = LIBTMUX_DELETED("keep the Pane alive while using its path()");
   [[nodiscard]] long long width() const noexcept {
     return detail::to_number(value(Field::width));
   }
@@ -1134,9 +1176,11 @@ public:
   }
   /// The owning psmux route carried by Windows live snapshots. Empty on POSIX
   /// and in recordings made from the backward-compatible `kFields` schema.
-  [[nodiscard]] std::string_view session_name() const noexcept {
+  [[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(kSessionNameField);
   }
+  std::string_view session_name() const&& =
+      LIBTMUX_DELETED("keep the entity alive while using its session_name()");
 
   /// Two values are the same pane when they name the same tmux object on the
   /// same connection — not when they were listed at the same moment. A
@@ -1326,12 +1370,24 @@ public:
   using Row::server;
   friend struct detail::EntityFieldAccess;
 
-  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::name);
+  }
+  std::string_view
+  name() const&& = LIBTMUX_DELETED("keep the Command alive while using its name()");
   /// tmux's short form, such as `lscm` for `list-commands`. Empty when the
   /// command has none.
-  [[nodiscard]] std::string_view alias() const noexcept { return value(Field::alias); }
+  [[nodiscard]] std::string_view alias() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::alias);
+  }
+  std::string_view
+  alias() const&& = LIBTMUX_DELETED("keep the Command alive while using its alias()");
   /// The flags and arguments, as tmux prints them in its own help.
-  [[nodiscard]] std::string_view usage() const noexcept { return value(Field::usage); }
+  [[nodiscard]] std::string_view usage() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::usage);
+  }
+  std::string_view
+  usage() const&& = LIBTMUX_DELETED("keep the Command alive while using its usage()");
 
   [[nodiscard]] bool operator==(const Command& other) const noexcept {
     return same_connection(other) && name() == other.name();
@@ -1365,15 +1421,21 @@ public:
   friend struct detail::EntityFieldAccess;
 
   /// Named by the caller, or by tmux as `buffer0` and upward when it is not.
-  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
+  [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::name);
+  }
+  std::string_view
+  name() const&& = LIBTMUX_DELETED("keep the Buffer alive while using its name()");
   [[nodiscard]] long long size() const noexcept {
     return detail::to_number(value(Field::size));
   }
   /// The opening of the contents, as tmux prints it in a listing. Truncated,
   /// and with control characters rendered — `contents()` reads the bytes.
-  [[nodiscard]] std::string_view sample() const noexcept {
+  [[nodiscard]] std::string_view sample() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::sample);
   }
+  std::string_view
+  sample() const&& = LIBTMUX_DELETED("keep the Buffer alive while using its sample()");
   [[nodiscard]] std::chrono::sys_seconds created() const noexcept {
     return detail::to_time(value(Field::created));
   }
@@ -1445,14 +1507,24 @@ public:
 
   /// A client is named by its terminal path, which is the only stable handle
   /// tmux gives; there is no client id format.
-  [[nodiscard]] std::string_view name() const noexcept { return value(Field::name); }
-  [[nodiscard]] std::string_view session_name() const noexcept {
+  [[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::name);
+  }
+  std::string_view
+  name() const&& = LIBTMUX_DELETED("keep the Client alive while using its name()");
+  [[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::session_name);
   }
+  std::string_view session_name() const&& =
+      LIBTMUX_DELETED("keep the Client alive while using its session_name()");
   [[nodiscard]] bool read_only() const noexcept {
     return detail::to_flag(value(Field::read_only));
   }
-  [[nodiscard]] std::string_view tty() const noexcept { return value(Field::tty); }
+  [[nodiscard]] std::string_view tty() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::tty);
+  }
+  std::string_view
+  tty() const&& = LIBTMUX_DELETED("keep the Client alive while using its tty()");
   [[nodiscard]] long long width() const noexcept {
     return detail::to_number(value(Field::width));
   }
@@ -1465,9 +1537,11 @@ public:
   [[nodiscard]] std::chrono::sys_seconds last_activity() const noexcept {
     return detail::to_time(value(Field::last_activity));
   }
-  [[nodiscard]] std::string_view terminal() const noexcept {
+  [[nodiscard]] std::string_view terminal() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(Field::terminal);
   }
+  std::string_view terminal() const&& =
+      LIBTMUX_DELETED("keep the Client alive while using its terminal()");
   /// A control-mode client is a program driving tmux, not a terminal.
   [[nodiscard]] bool control_mode() const noexcept {
     return detail::to_flag(value(Field::control_mode));
@@ -1479,7 +1553,11 @@ public:
   [[nodiscard]] PaneId active_pane_id() const noexcept {
     return PaneId{value(Field::active_pane_id)};
   }
-  [[nodiscard]] std::string_view flags() const noexcept { return value(Field::flags); }
+  [[nodiscard]] std::string_view flags() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return value(Field::flags);
+  }
+  std::string_view
+  flags() const&& = LIBTMUX_DELETED("keep the Client alive while using its flags()");
   [[nodiscard]] WindowId window_id() const noexcept {
     return WindowId{value(Field::window_id)};
   }

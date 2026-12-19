@@ -847,7 +847,7 @@ expected<bool, CommandFailure> Server::available(ServerFeature feature) const {
   return false;
 }
 
-std::string_view Server::socket_path() const noexcept {
+std::string_view Server::socket_path() const& noexcept {
   return backend_ == nullptr ? std::string_view{} : backend_->selected_socket_path();
 }
 

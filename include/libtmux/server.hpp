@@ -321,7 +321,9 @@ public:
   /// The resolved path pinned by this handle, including a startable path whose
   /// server has not been created yet. Empty only when the backend has no socket
   /// path representation.
-  [[nodiscard]] std::string_view socket_path() const noexcept;
+  [[nodiscard]] std::string_view socket_path() const& noexcept LIBTMUX_LIFETIMEBOUND;
+  std::string_view socket_path() const&& =
+      LIBTMUX_DELETED("keep the Server alive while using its socket_path()");
 
   /// Run one command and return its standard output.
   ///

@@ -129,8 +129,8 @@ TEST(Buffers, PasteDeliversTheTextAndLeavesTheBuffer) {
   const auto active = session->active_pane();
   ASSERT_TRUE(active.has_value()) << active.error().diagnostic;
   const auto quiet =
-      active->id().value() == second->id().value() ? window->panes()->front() : *second;
-  ASSERT_NE(quiet.id().str(), active->id().value());
+      active->id().str() == second->id().str() ? window->panes()->front() : *second;
+  ASSERT_NE(quiet.id().str(), active->id().str());
   // Wait for the pane's shell to be reading before pasting into it. A paste
   // delivered to a shell that has not started yet is simply lost, and no
   // amount of waiting afterwards brings it back — which is what a ten-second

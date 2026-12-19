@@ -53,7 +53,7 @@ int main() {
   const auto owner = pane.window();
   if (owner.has_value()) {
     std::printf("its window is %s, the one just made: %s\n",
-                std::string{owner->id().value()}.c_str(),
+                std::string{owner->id().str()}.c_str(),
                 *owner == *window ? "yes" : "no");
   }
 

@@ -148,7 +148,7 @@ int main() {
       // The parsed window ID borrows from this notification.
       const auto event = libtmux::parse(notification);
       if (event.kind == libtmux::NotificationKind::window_add &&
-          event.window == polled_window->id().value()) {
+          event.window == polled_window->id().str()) {
         std::printf("polled a window into view: %s\n",
                     std::string{event.window}.c_str());
         saw_polled_window = true;

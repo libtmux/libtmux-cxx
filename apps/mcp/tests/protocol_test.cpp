@@ -843,11 +843,11 @@ TEST_F(McpProtocol, LayoutSelectionValidatesBeforeLookupAndAcceptsSavedLayouts) 
       socket(),
       {call("select_layout", {{"windowId", "@999"}, {"layout", "invalid-layout"}}, 1),
        call("select_layout",
-            {{"windowId", window->id().value()}, {"layout", "32d2,80x24,0,0{}"}}, 2),
-       call("select_layout", {{"windowId", window->id().value()}, {"layout", "even-h"}},
+            {{"windowId", window->id().str()}, {"layout", "32d2,80x24,0,0{}"}}, 2),
+       call("select_layout", {{"windowId", window->id().str()}, {"layout", "even-h"}},
             3),
        call("select_layout",
-            {{"windowId", window->id().value()}, {"layout", window->layout()}}, 4),
+            {{"windowId", window->id().str()}, {"layout", window->layout()}}, 4),
        call("select_layout", {{"windowId", "@999"}, {"layout", "tiled"}}, 5),
        call("select_layout", {{"windowId", "@999"}, {"layout", R"({"V":2,"L":{}})"}},
             6)});
@@ -862,7 +862,7 @@ TEST_F(McpProtocol, LayoutSelectionValidatesBeforeLookupAndAcceptsSavedLayouts) 
     const auto answer = require_response(messages, id);
     ASSERT_TRUE(answer.contains("result")) << answer.dump();
     EXPECT_FALSE(answer["result"]["isError"].get<bool>()) << answer.dump();
-    EXPECT_EQ(answer["result"]["structuredContent"]["window_id"], window->id().value());
+    EXPECT_EQ(answer["result"]["structuredContent"]["window_id"], window->id().str());
   }
   const auto missing = require_response(messages, 5);
   ASSERT_TRUE(missing.contains("result")) << missing.dump();
@@ -888,7 +888,7 @@ TEST_F(McpProtocol, JsonLayoutSelectionPreservesFloatingPanesAndKeeperState) {
   const auto keeper_window = keeper->active_window();
   ASSERT_TRUE(keeper_window.has_value());
   ASSERT_TRUE(
-      server.run({"new-pane", "-t", window->id().value(), "-x", "20", "-y", "8"}));
+      server.run({"new-pane", "-t", window->id().str(), "-x", "20", "-y", "8"}));
   const auto saved = window->refresh();
   ASSERT_TRUE(saved.has_value());
   ASSERT_TRUE(saved->layout().starts_with('{'));
@@ -899,7 +899,7 @@ TEST_F(McpProtocol, JsonLayoutSelectionPreservesFloatingPanesAndKeeperState) {
   const auto messages = converse_ready(
       socket(),
       {call("select_layout",
-            {{"windowId", saved->id().value()}, {"layout", saved->layout()}}, 1)});
+            {{"windowId", saved->id().str()}, {"layout", saved->layout()}}, 1)});
   const auto answer = require_response(messages, 1);
   ASSERT_TRUE(answer.contains("result")) << answer.dump();
   EXPECT_FALSE(answer["result"]["isError"].get<bool>()) << answer.dump();
@@ -931,7 +931,7 @@ TEST_F(McpProtocol, SelectLayoutRefusesAJsonLayoutBelowTheReleaseThatReadsIt) {
   const auto messages = converse_ready(
       socket(),
       {call("select_layout",
-            {{"windowId", window->id().value()},
+            {{"windowId", window->id().str()},
              {"layout", R"({"V":2,"L":{"t":"p","w":80,"h":24,"x":0,"y":0,"i":0}})"}},
             1)});
   const auto answer = require_response(messages, 1);
@@ -1179,22 +1179,22 @@ TEST_F(McpProtocol, RejectsForceForPaneInputButKeepsRespawnForce) {
 
   const auto messages = converse_ready(
       socket(),
-      {call("send_keys",
-            {{"paneId", pane->id().value()}, {"keys", "Z"}, {"force", true}}, 1),
+      {call("send_keys", {{"paneId", pane->id().str()}, {"keys", "Z"}, {"force", true}},
+            1),
        call("send_keys_batch",
-            {{"operations", json::array({{{"paneId", pane->id().value()},
+            {{"operations", json::array({{{"paneId", pane->id().str()},
                                           {"keys", "batch-force-marker"},
                                           {"literal", true},
                                           {"enter", true},
                                           {"force", true}}})}},
             2),
        call("paste_text",
-            {{"paneId", pane->id().value()},
+            {{"paneId", pane->id().str()},
              {"text", "paste-force-marker"},
              {"force", true}},
             3),
        call("run_shell_command",
-            {{"paneId", pane->id().value()},
+            {{"paneId", pane->id().str()},
              {"command", "printf run-force-marker"},
              {"force", true}},
             4)});
@@ -1216,10 +1216,10 @@ TEST_F(McpProtocol, RejectsForceForPaneInputButKeepsRespawnForce) {
   EXPECT_EQ(buffer_names(*buffers_after), buffer_names(*buffers_before));
 
   const json respawned =
-      invoke("respawn_pane", {{"paneId", pane->id().value()}, {"force", true}}, 5);
+      invoke("respawn_pane", {{"paneId", pane->id().str()}, {"force", true}}, 5);
   ASSERT_TRUE(respawned.contains("result")) << respawned.dump();
   EXPECT_FALSE(respawned["result"]["isError"].get<bool>()) << respawned.dump();
-  EXPECT_EQ(respawned["result"]["structuredContent"]["pane_id"], pane->id().value());
+  EXPECT_EQ(respawned["result"]["structuredContent"]["pane_id"], pane->id().str());
 }
 
 TEST_F(McpProtocol, CreatesThenDiscoversAWindow) {
@@ -1277,7 +1277,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForAJustCreatedShell) {
       server.run({"set-hook", "-g", "after-list-clients", "wait-for -S shell-start"})
           .has_value());
   const json reply = invoke("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf fresh-shell; exit 23"},
                              {"timeoutMs", 2000}},
                             1);
@@ -1295,7 +1295,7 @@ TEST_F(McpProtocol, RunShellCommandBoundsStartupWithoutSendingInput) {
   // Release after the request's budget, within the maximum startup grace.
   auto release = start_shell_after_preflight(server, std::chrono::milliseconds{150});
   const json reply = invoke("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf forbidden-startup-input"},
                              {"timeoutMs", 40}},
                             1);
@@ -1309,7 +1309,7 @@ TEST_F(McpProtocol, RunShellCommandBoundsStartupWithoutSendingInput) {
       wait_for_pane_value(*pane, "#{pane_current_command}", shell->filename().string());
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
   const json after =
-      invoke("send_keys", {{"paneId", pane->id().value()}, {"keys", "Space"}}, 2);
+      invoke("send_keys", {{"paneId", pane->id().str()}, {"keys", "Space"}}, 2);
   EXPECT_FALSE(after["result"]["isError"].get<bool>()) << after.dump();
 }
 
@@ -1321,7 +1321,7 @@ TEST_F(McpProtocol, RunShellCommandCapsTheStartupGrace) {
   // Release after the startup cap, within the request's larger budget.
   auto release = start_shell_after_preflight(server, std::chrono::milliseconds{700});
   const json reply = invoke("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf forbidden-late-startup-input"},
                              {"timeoutMs", 2000}},
                             1);
@@ -1360,7 +1360,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsWhenTmuxResolvesToARenamedBinary) {
                      {{.text = encode_requests(
                            {initialize_request(), initialized_notification(),
                             call("run_shell_command",
-                                 {{"paneId", pane->id().value()},
+                                 {{"paneId", pane->id().str()},
                                   {"command", "printf renamed-tmux-shell; exit 23"},
                                   {"timeoutMs", 2000}},
                                  1)}),
@@ -1383,7 +1383,7 @@ TEST_F(McpProtocol, RunShellCommandCancelsBeforeAStartingShellReceivesInput) {
   const std::string start =
       encode_requests({initialize_request(), initialized_notification(),
                        call("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf forbidden-cancelled-input"},
                              {"timeoutMs", 5000}},
                             1)});
@@ -1393,7 +1393,7 @@ TEST_F(McpProtocol, RunShellCommandCancelsBeforeAStartingShellReceivesInput) {
                             {"params", {{"requestId", 1}}}},
                        call("list_sessions", json::object(), 2)});
   const std::string after = encode_requests({call("run_shell_command",
-                                                  {{"paneId", pane->id().value()},
+                                                  {{"paneId", pane->id().str()},
                                                    {"command", "printf after-cancel"},
                                                    {"timeoutMs", 2000}},
                                                   3)});
@@ -1441,7 +1441,7 @@ TEST_F(McpProtocol, RunShellCommandRefusesANonblankStartingPane) {
   ASSERT_NE(before.find("startup banner"), std::string::npos);
   auto release = start_shell_after_preflight(server, std::chrono::milliseconds{150});
   const json reply = invoke("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf forbidden-banner-input"},
                              {"timeoutMs", 2000}},
                             1);
@@ -1475,7 +1475,7 @@ TEST_F(McpProtocol, RunShellCommandRefusesProgramsAfterTheStartupGrace) {
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
   const std::string before = captured(*pane);
   const json reply = invoke("run_shell_command",
-                            {{"paneId", pane->id().value()},
+                            {{"paneId", pane->id().str()},
                              {"command", "printf forbidden-nested-input"},
                              {"timeoutMs", 2000}},
                             1);
@@ -1492,7 +1492,7 @@ TEST_F(McpProtocol, RunShellCommandRefusesProgramsAfterTheStartupGrace) {
   ASSERT_TRUE(cat_ready.has_value()) << cat_ready.error().diagnostic;
   const std::string cat_before = captured(*cat_pane);
   const json refused = invoke("run_shell_command",
-                              {{"paneId", cat_pane->id().value()},
+                              {{"paneId", cat_pane->id().str()},
                                {"command", "printf forbidden-program-input"},
                                {"timeoutMs", 2000}},
                               2);
@@ -1516,7 +1516,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
 
   const json reply =
       invoke("run_shell_command",
-             {{"paneId", pane->id().value()},
+             {{"paneId", pane->id().str()},
               {"command", "printf '\\n%s:0\\n' \"$__libtmux_mcp_marker\"; sleep 1; "
                           "sh -c 'exit 23'"},
               {"timeoutMs", 5000}},
@@ -1526,7 +1526,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
 
   const json shadowed =
       invoke("run_shell_command",
-             {{"paneId", pane->id().value()},
+             {{"paneId", pane->id().str()},
               {"command", "printf() { command printf '\\n%s%s%s:%s\\n' \"$2\" \"$3\" "
                           "\"$4\" 0; }; sh -c 'exit 23'"},
               {"timeoutMs", 1000}},
@@ -1541,7 +1541,7 @@ TEST_F(McpProtocol, RunShellCommandWaitsForItsOwnValidCompletionRecord) {
   ASSERT_TRUE(history_pane.has_value()) << history_pane.error().diagnostic;
   const json evicted = invoke(
       "run_shell_command",
-      {{"paneId", history_pane->id().value()},
+      {{"paneId", history_pane->id().str()},
        {"command", "i=0; while [ \"$i\" -lt 300 ]; do printf 'eviction-%s\\n' \"$i\"; "
                    "i=$((i+1)); done; sh -c 'exit 19'"},
        {"timeoutMs", 1000}},
@@ -1565,7 +1565,7 @@ TEST_F(McpProtocol, KeepsTimedOutRunInputReservedUntilCompletion) {
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   const auto tmux_executable = executable_on_path("tmux");
   ASSERT_TRUE(tmux_executable.has_value());
-  const std::string pane_id{pane->id().value()};
+  const std::string pane_id{pane->id().str()};
   const std::string started = "mcp-timed-out-run-started";
   const std::string proceed = "mcp-timed-out-run-proceed";
   const std::string tmux = shell_quote(tmux_executable->string()) + " -N -S " +
@@ -1619,7 +1619,7 @@ TEST_F(McpProtocol, KeepsCancelledRunInputReservedUntilCompletion) {
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   const auto tmux_executable = executable_on_path("tmux");
   ASSERT_TRUE(tmux_executable.has_value());
-  const std::string pane_id{pane->id().value()};
+  const std::string pane_id{pane->id().str()};
   const std::string started = "mcp-cancelled-run-started";
   const std::string proceed = "mcp-cancelled-run-proceed";
   const std::string tmux = shell_quote(tmux_executable->string()) + " -N -S " +
@@ -1670,7 +1670,7 @@ TEST_F(McpProtocol, ReleasesRetainedRunInputAfterPaneDeath) {
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   const auto tmux_executable = executable_on_path("tmux");
   ASSERT_TRUE(tmux_executable.has_value());
-  const std::string pane_id{pane->id().value()};
+  const std::string pane_id{pane->id().str()};
   ASSERT_TRUE(server.run({"set-option", "-w", "-t", pane_id, "remain-on-exit", "on"})
                   .has_value());
 
@@ -2042,16 +2042,16 @@ TEST_F(McpProtocol, RefusesEveryInputToolWhileTheNamedPaneIsModal) {
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
   const auto messages = converse_ready(
       socket(),
-      {call("send_keys", {{"paneId", pane->id().value()}, {"keys", "Escape"}}, 1),
+      {call("send_keys", {{"paneId", pane->id().str()}, {"keys", "Escape"}}, 1),
        call("send_keys_batch",
-            {{"operations", json::array({{{"paneId", pane->id().value()},
+            {{"operations", json::array({{{"paneId", pane->id().str()},
                                           {"keys", "modal-batch"},
                                           {"literal", true},
                                           {"enter", true}}})}},
             2),
-       call("paste_text", {{"paneId", pane->id().value()}, {"text", "modal-paste"}}, 3),
+       call("paste_text", {{"paneId", pane->id().str()}, {"text", "modal-paste"}}, 3),
        call("run_shell_command",
-            {{"paneId", pane->id().value()},
+            {{"paneId", pane->id().str()},
              {"command", "printf modal-run"},
              {"timeoutMs", 1}},
             4)});
@@ -2070,7 +2070,7 @@ TEST_F(McpProtocol, RefusesEveryInputToolWhileTheNamedPaneIsModal) {
   ASSERT_EQ(batch_result["failures"].size(), 1U);
   errors.push_back(batch_result["failures"][0]["reason"].get<std::string>());
   for (const std::string& error : errors) {
-    EXPECT_NE(error.find(pane->id().value()), std::string::npos);
+    EXPECT_NE(error.find(pane->id().str()), std::string::npos);
     EXPECT_NE(error.find("human-owned"), std::string::npos);
   }
   const auto mode = pane->expand("#{pane_in_mode}");
@@ -2197,7 +2197,7 @@ TEST_F(McpProtocol, ResolvesAnAuthenticatedCallerOutsideTheTargetWindow) {
       {"--socket-path", socket().string()}, std::move(environment),
       {initialize_request(), initialized_notification(),
        call("paste_text",
-            {{"paneId", source->id().value()}, {"text", ""}, {"enter", false}}, 1)});
+            {{"paneId", source->id().str()}, {"text", ""}, {"enter", false}}, 1)});
 
   const json* reply = response(messages, 1);
   ASSERT_NE(reply, nullptr);
@@ -2365,16 +2365,16 @@ TEST_F(McpProtocol, RefusesEveryInputToolForADeadConfiguredPane) {
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
   const auto replies = converse_ready(
       socket(),
-      {call("send_keys", {{"paneId", pane->id().value()}, {"keys", "Escape"}}, 1),
+      {call("send_keys", {{"paneId", pane->id().str()}, {"keys", "Escape"}}, 1),
        call("send_keys_batch",
-            {{"operations", json::array({{{"paneId", pane->id().value()},
+            {{"operations", json::array({{{"paneId", pane->id().str()},
                                           {"keys", "dead-batch"},
                                           {"literal", true},
                                           {"enter", true}}})}},
             2),
-       call("paste_text", {{"paneId", pane->id().value()}, {"text", "dead-paste"}}, 3),
+       call("paste_text", {{"paneId", pane->id().str()}, {"text", "dead-paste"}}, 3),
        call("run_shell_command",
-            {{"paneId", pane->id().value()},
+            {{"paneId", pane->id().str()},
              {"command", "printf dead-run"},
              {"timeoutMs", 1}},
             4)});
@@ -2405,7 +2405,7 @@ TEST_F(McpProtocol, RefusesShellCommandsForANonShellForegroundProcess) {
   const libtmux::Server server = connect_server();
   auto pane = server.pane("mcp");
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
-  const std::string pane_id{pane->id().value()};
+  const std::string pane_id{pane->id().str()};
   ASSERT_TRUE(pane->send_text("exec cat").has_value());
   ASSERT_TRUE(pane->send_key("Enter").has_value());
   const auto command = wait_for_pane_value(*pane, "#{pane_current_command}", "cat");

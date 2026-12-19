@@ -97,7 +97,7 @@ TEST(TargetComposition, ResolvesToTheSameObjectTmuxDoes) {
 
   const auto pane = server.pane(*composed);
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
-  EXPECT_TRUE(libtmux::is_pane_id(pane->id().value())) << pane->id().value();
+  EXPECT_TRUE(libtmux::is_pane_id(pane->id().str())) << pane->id().str();
 }
 
 TEST(TargetComposition, PassesAnIdStraightThroughWithoutASession) {
@@ -118,7 +118,7 @@ TEST(TargetComposition, PassesAnIdStraightThroughWithoutASession) {
 
   const auto resolved = server.pane(*composed);
   ASSERT_TRUE(resolved.has_value()) << resolved.error().diagnostic;
-  EXPECT_EQ(resolved->id().value(), id);
+  EXPECT_EQ(resolved->id().str(), id);
 }
 
 TEST(TargetComposition, RefusesANameTmuxWouldMisread) {

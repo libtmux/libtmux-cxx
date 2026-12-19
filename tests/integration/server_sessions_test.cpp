@@ -32,7 +32,7 @@ TEST(ServerSessions, NewSessionCreatesOneAndHandsItBack) {
   // The server agrees it exists, and the returned value names the same one.
   const auto found = server.session("made");
   ASSERT_TRUE(found.has_value()) << found.error().diagnostic;
-  EXPECT_EQ(found->id().value(), created->id().value());
+  EXPECT_EQ(found->id().str(), created->id().str());
 
   // Detached, so a library call never takes the terminal.
   EXPECT_FALSE(created->attached());

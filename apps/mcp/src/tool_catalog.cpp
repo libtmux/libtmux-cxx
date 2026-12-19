@@ -1917,7 +1917,7 @@ resolve_session(const Server& server, std::string_view target) {
         CaptureOptions options;
         options.whole_history = boolean(arguments, "history");
         const auto captured = pane->capture(options);
-        return captured.has_value() ? detail::output({{"pane_id", pane->id().value()},
+        return captured.has_value() ? detail::output({{"pane_id", pane->id().str()},
                                                       {"text", *captured}})
                                     : failure(captured.error());
       },
@@ -1947,7 +1947,7 @@ resolve_session(const Server& server, std::string_view target) {
           cursor = 0U;
         }
         return detail::output({{"cursor", static_cast<long long>(captured->size())},
-                               {"pane_id", pane->id().value()},
+                               {"pane_id", pane->id().str()},
                                {"text", captured->substr(cursor)}});
       },
       "Return bytes after a bounded client cursor and a replacement cursor.");
@@ -2348,7 +2348,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(session.error());
         }
         const auto answer = session->rename(required(arguments, "name"));
-        return answer.has_value() ? changed("session_id", session->id().value())
+        return answer.has_value() ? changed("session_id", session->id().str())
                                   : failure(answer.error());
       },
       "Replace one session name.");
@@ -2367,7 +2367,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(window.error());
         }
         const auto answer = window->rename(required(arguments, "name"));
-        return answer.has_value() ? changed("window_id", window->id().value())
+        return answer.has_value() ? changed("window_id", window->id().str())
                                   : failure(answer.error());
       },
       "Replace one window name.");
@@ -2383,7 +2383,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(window.error());
         }
         const auto answer = window->select();
-        return answer.has_value() ? changed("window_id", window->id().value())
+        return answer.has_value() ? changed("window_id", window->id().str())
                                   : failure(answer.error());
       },
       "Make one window active.");
@@ -2399,7 +2399,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(pane.error());
         }
         const auto answer = pane->select();
-        return answer.has_value() ? changed("pane_id", pane->id().value())
+        return answer.has_value() ? changed("pane_id", pane->id().str())
                                   : failure(answer.error());
       },
       "Make one pane active.");
@@ -2430,7 +2430,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(window.error());
         }
         const auto answer = window->select_layout(layout);
-        return answer.has_value() ? changed("window_id", window->id().value())
+        return answer.has_value() ? changed("window_id", window->id().str())
                                   : failure(answer.error());
       },
       select_layout_description);
@@ -2451,7 +2451,7 @@ resolve_session(const Server& server, std::string_view target) {
         }
         const auto answer =
             window->resize(integer(arguments, "width"), integer(arguments, "height"));
-        return answer.has_value() ? changed("window_id", window->id().value())
+        return answer.has_value() ? changed("window_id", window->id().str())
                                   : failure(answer.error());
       },
       "Replace one window's dimensions.");
@@ -2486,7 +2486,7 @@ resolve_session(const Server& server, std::string_view target) {
             return failure(answer.error());
           }
         }
-        return changed("pane_id", pane->id().value());
+        return changed("pane_id", pane->id().str());
       },
       "Replace one or both pane dimensions.");
 
@@ -2503,7 +2503,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(window.error());
         }
         const auto answer = window->move_to(integer(arguments, "index"));
-        return answer.has_value() ? changed("window_id", window->id().value())
+        return answer.has_value() ? changed("window_id", window->id().str())
                                   : failure(answer.error());
       },
       "Move a window to an exact index in its owning session.");
@@ -2525,7 +2525,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(target.error());
         }
         const auto answer = source->swap_with(*target);
-        return answer.has_value() ? changed("pane_id", source->id().value())
+        return answer.has_value() ? changed("pane_id", source->id().str())
                                   : failure(answer.error());
       },
       "Exchange two pane positions without changing their IDs.");
@@ -2544,7 +2544,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(pane.error());
         }
         const auto answer = pane->set_title(required(arguments, "title"));
-        return answer.has_value() ? changed("pane_id", pane->id().value())
+        return answer.has_value() ? changed("pane_id", pane->id().str())
                                   : failure(answer.error());
       },
       "Replace one pane title.");
@@ -2612,7 +2612,7 @@ resolve_session(const Server& server, std::string_view target) {
             "history-limit", std::to_string(integer(arguments, "limit")));
         return answer.has_value()
                    ? detail::output({{"limit", integer(arguments, "limit")},
-                                     {"session_id", session->id().value()}})
+                                     {"session_id", session->id().str()}})
                    : failure(answer.error());
       },
       "Replace retained-history bounds with a non-negative integer.");
@@ -2654,7 +2654,7 @@ resolve_session(const Server& server, std::string_view target) {
         const auto session = server.new_session(std::move(options));
         return session.has_value()
                    ? detail::output({{"name", session->name()},
-                                     {"session_id", session->id().value()}})
+                                     {"session_id", session->id().str()}})
                    : failure(session.error());
       },
       "Create a detached session; names and path data are literalized before tmux "
@@ -2688,8 +2688,8 @@ resolve_session(const Server& server, std::string_view target) {
         options.start_directory = optional(arguments, "startDirectory");
         const auto window = session->new_window(std::move(options));
         return window.has_value()
-                   ? detail::output({{"session_id", window->session_id().value()},
-                                     {"window_id", window->id().value()}})
+                   ? detail::output({{"session_id", window->session_id().str()},
+                                     {"window_id", window->id().str()}})
                    : failure(window.error());
       },
       "Create a detached window; name and path data are literalized before tmux "
@@ -2726,7 +2726,7 @@ resolve_session(const Server& server, std::string_view target) {
         if (!created.has_value()) {
           return failure(created.error());
         }
-        return detail::output({{"pane_id", created->id().value()}});
+        return detail::output({{"pane_id", created->id().str()}});
       },
       "Create a configured-process pane; path data is literalized before tmux "
       "expansion."));
@@ -2757,7 +2757,7 @@ resolve_session(const Server& server, std::string_view target) {
             boolean(arguments, "force") || boolean(arguments, "killFirst");
         options.start_directory = optional(arguments, "startDirectory");
         const auto answer = pane->respawn(std::move(options));
-        return answer.has_value() ? changed("pane_id", pane->id().value())
+        return answer.has_value() ? changed("pane_id", pane->id().str())
                                   : failure(answer.error());
       },
       "Restart only the pane's configured process; no caller command is accepted."));
@@ -2786,7 +2786,7 @@ resolve_session(const Server& server, std::string_view target) {
           return libtmux::unexpected(tmux_executable.error());
         }
         const auto initial = detail::await_shell_start(
-            server, pane->id().value(), *tmux_executable, context,
+            server, pane->id().str(), *tmux_executable, context,
             std::chrono::milliseconds{integer(arguments, "timeoutMs", 30000)});
         if (!initial.has_value()) {
           return libtmux::unexpected(initial.error());
@@ -2804,12 +2804,12 @@ resolve_session(const Server& server, std::string_view target) {
         }
         detail::PaneInputLease lease = std::move(*reserved);
         Chain dispatch;
-        dispatch.send_text(pane->id().value(), payload->text);
+        dispatch.send_text(pane->id().str(), payload->text);
         if (!dispatch.valid()) {
           return libtmux::unexpected(ToolError{true, dispatch.error()});
         }
         const auto final = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::singular_posix_shell);
+            server, pane->id().str(), detail::PaneInputScope::singular_posix_shell);
         if (!final.has_value()) {
           return libtmux::unexpected(final.error());
         }
@@ -2827,7 +2827,7 @@ resolve_session(const Server& server, std::string_view target) {
         // outcome, matching `retain_run_until_proven_complete` below.
         auto edit =
             detail::note_literal_write(detail::pane_server_identity(server, *final),
-                                       pane->id().value(), payload->text, false);
+                                       pane->id().str(), payload->text, false);
         const auto sent = server.run_chain(dispatch);
         if (!sent.has_value()) {
           if (sent.error().delivery != DeliveryStatus::not_started) {
@@ -2862,7 +2862,7 @@ resolve_session(const Server& server, std::string_view target) {
           if (completed.has_value()) {
             return detail::output(
                 {{"exit_code", completed->exit_code},
-                 {"pane_id", pane->id().value()},
+                 {"pane_id", pane->id().str()},
                  {"text",
                   captured->substr(completed->text_begin,
                                    completed->record_begin - completed->text_begin)}});
@@ -2897,12 +2897,12 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(pane.error());
         }
         Chain dispatch;
-        dispatch.send_key(pane->id().value(), required(arguments, "keys"));
+        dispatch.send_key(pane->id().str(), required(arguments, "keys"));
         if (!dispatch.valid()) {
           return libtmux::unexpected(ToolError{true, dispatch.error()});
         }
         const auto preflight = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::effective_cohort);
+            server, pane->id().str(), detail::PaneInputScope::effective_cohort);
         if (!preflight.has_value()) {
           return libtmux::unexpected(preflight.error());
         }
@@ -2913,7 +2913,7 @@ resolve_session(const Server& server, std::string_view target) {
         }
         detail::PaneInputLease lease = std::move(*reserved);
         const auto final = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::effective_cohort);
+            server, pane->id().str(), detail::PaneInputScope::effective_cohort);
         if (!final.has_value()) {
           return libtmux::unexpected(final.error());
         }
@@ -2947,7 +2947,7 @@ resolve_session(const Server& server, std::string_view target) {
         }
         detail::prune_dead_pane_echoes(server, *final);
         return detail::output(
-            {{"pane_id", pane->id().value()},
+            {{"pane_id", pane->id().str()},
              {"target_pane_ids",
               StructuredValue{pane_target_ids(preflight->configured_pane_ids)}}});
       },
@@ -2997,18 +2997,18 @@ resolve_session(const Server& server, std::string_view target) {
           } else {
             Chain dispatch;
             if (boolean(operation, "literal")) {
-              dispatch.send_text(pane->id().value(), required(operation, "keys"));
+              dispatch.send_text(pane->id().str(), required(operation, "keys"));
             } else {
-              dispatch.send_key(pane->id().value(), required(operation, "keys"));
+              dispatch.send_key(pane->id().str(), required(operation, "keys"));
             }
             if (boolean(operation, "enter")) {
-              dispatch.send_key(pane->id().value(), "Enter");
+              dispatch.send_key(pane->id().str(), "Enter");
             }
             if (!dispatch.valid()) {
               error = dispatch.error();
             } else {
               const auto preflight = detail::preflight_pane_input(
-                  server, pane->id().value(), detail::PaneInputScope::effective_cohort);
+                  server, pane->id().str(), detail::PaneInputScope::effective_cohort);
               if (!preflight.has_value()) {
                 error = preflight.error().message;
               } else {
@@ -3020,7 +3020,7 @@ resolve_session(const Server& server, std::string_view target) {
                 } else {
                   detail::PaneInputLease lease = std::move(*reserved);
                   const auto final = detail::preflight_pane_input(
-                      server, pane->id().value(),
+                      server, pane->id().str(),
                       detail::PaneInputScope::effective_cohort);
                   if (!final.has_value()) {
                     error = final.error().message;
@@ -3108,7 +3108,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(pane.error());
         }
         const auto initial = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::target_only);
+            server, pane->id().str(), detail::PaneInputScope::target_only);
         if (!initial.has_value()) {
           return libtmux::unexpected(initial.error());
         }
@@ -3125,7 +3125,7 @@ resolve_session(const Server& server, std::string_view target) {
         }
         if (payload.empty()) {
           return detail::output(
-              {{"pane_id", pane->id().value()}, {"changed", StructuredValue{false}}});
+              {{"pane_id", pane->id().str()}, {"changed", StructuredValue{false}}});
         }
         // The private buffer is removed by name, which before tmux 3.4 can
         // remove an unrelated buffer, so staging is refused before it exists.
@@ -3160,13 +3160,13 @@ resolve_session(const Server& server, std::string_view target) {
         if (!buffers.has_value()) {
           return fail_after_cleanup(detail::tmux_error(buffers.error()));
         }
-        const auto buffer = std::ranges::find(*buffers, *name, &Buffer::name);
+        const auto buffer = std::ranges::find(*buffers, *name, libtmux::buffer::name);
         if (buffer == buffers->end()) {
           return fail_after_cleanup(
               ToolError{false, "temporary paste buffer disappeared"});
         }
         const auto final = detail::preflight_pane_input(
-            server, pane->id().value(), detail::PaneInputScope::target_only);
+            server, pane->id().str(), detail::PaneInputScope::target_only);
         if (!final.has_value()) {
           return fail_after_cleanup(final.error());
         }
@@ -3178,8 +3178,8 @@ resolve_session(const Server& server, std::string_view target) {
         // Recorded before dispatch, rolled back if the paste never reaches
         // tmux (`pane_echo.hpp`).
         auto edit = detail::note_literal_write(
-            detail::pane_server_identity(server, *final), pane->id().value(),
-            typed_text, boolean(arguments, "enter"));
+            detail::pane_server_identity(server, *final), pane->id().str(), typed_text,
+            boolean(arguments, "enter"));
         const auto answer = pane->paste(*buffer, true);
         if (!answer.has_value()) {
           if (answer.error().delivery != DeliveryStatus::not_started) {
@@ -3194,7 +3194,7 @@ resolve_session(const Server& server, std::string_view target) {
               ToolError{false, "paste completed; " + cleanup->message});
         }
         detail::prune_dead_pane_echoes(server, *final);
-        return changed("pane_id", pane->id().value());
+        return changed("pane_id", pane->id().str());
       },
       "Require the target pane to be live and outside human-owned mode, then stage "
       "a private target-only buffer, optionally append Enter, paste it once, and "
@@ -3218,10 +3218,9 @@ resolve_session(const Server& server, std::string_view target) {
         const bool enabled = boolean(arguments, "enabled");
         const auto answer =
             window->set_option("synchronize-panes", enabled ? "on" : "off");
-        return answer.has_value()
-                   ? detail::output(
-                         {{"enabled", enabled}, {"window_id", window->id().value()}})
-                   : failure(answer.error());
+        return answer.has_value() ? detail::output({{"enabled", enabled},
+                                                    {"window_id", window->id().str()}})
+                                  : failure(answer.error());
       },
       "Set the inherited window synchronize-panes default; pane-level overrides "
       "determine effective synchronized input membership.",
@@ -3250,7 +3249,7 @@ resolve_session(const Server& server, std::string_view target) {
           return failure(pane.error());
         }
         const auto answer = pane->clear_history();
-        return answer.has_value() ? changed("pane_id", pane->id().value())
+        return answer.has_value() ? changed("pane_id", pane->id().str())
                                   : failure(answer.error());
       },
       "Irreversibly discard retained scrollback for one pane.");
@@ -3265,7 +3264,7 @@ resolve_session(const Server& server, std::string_view target) {
         if (!pane.has_value()) {
           return failure(pane.error());
         }
-        const std::string id{pane->id().value()};
+        const std::string id{pane->id().str()};
         const auto answer = pane->kill();
         return answer.has_value() ? detail::output({{"pane_id", id}, {"deleted", true}})
                                   : failure(answer.error());
@@ -3282,7 +3281,7 @@ resolve_session(const Server& server, std::string_view target) {
         if (!window.has_value()) {
           return failure(window.error());
         }
-        const std::string id{window->id().value()};
+        const std::string id{window->id().str()};
         const auto answer = window->kill();
         return answer.has_value()
                    ? detail::output({{"window_id", id}, {"deleted", true}})
@@ -3300,7 +3299,7 @@ resolve_session(const Server& server, std::string_view target) {
         if (!session.has_value()) {
           return failure(session.error());
         }
-        const std::string id{session->id().value()};
+        const std::string id{session->id().str()};
         const auto answer = session->kill();
         return answer.has_value()
                    ? detail::output({{"session_id", id}, {"deleted", true}})

@@ -1,0 +1,33 @@
+// View-returning accessors borrow storage owned by the entity or server, so
+// calling them on a temporary returns a dangling view at the semicolon.
+
+#include <libtmux/libtmux.hpp>
+
+libtmux::Session make_session();
+libtmux::Window make_window();
+libtmux::Pane make_pane();
+libtmux::Client make_client();
+libtmux::Buffer make_buffer();
+libtmux::Command make_command();
+libtmux::Server make_server();
+libtmux::AttachCommand make_attach();
+
+auto rejected() {
+#if defined(LIBTMUX_TEST_WINDOW_LAYOUT)
+  return make_window().layout();
+#elif defined(LIBTMUX_TEST_PANE_COMMAND)
+  return make_pane().command();
+#elif defined(LIBTMUX_TEST_CLIENT_TTY)
+  return make_client().tty();
+#elif defined(LIBTMUX_TEST_BUFFER_NAME)
+  return make_buffer().name();
+#elif defined(LIBTMUX_TEST_COMMAND_NAME)
+  return make_command().name();
+#elif defined(LIBTMUX_TEST_SERVER_SOCKET_PATH)
+  return make_server().socket_path();
+#elif defined(LIBTMUX_TEST_ATTACH_ARGV)
+  return make_attach().argv();
+#else
+  return make_session().name();
+#endif
+}

@@ -563,7 +563,7 @@ Pane::wait_for_text(std::string_view wanted, const WaitOptions& options) const {
   if (!server.has_value()) {
     return unexpected(std::move(server.error()));
   }
-  const std::string pane_id{id().value()};
+  const std::string pane_id = id().str();
   Wait wait{.server = *server,
             .pane_id = pane_id,
             .wanted = wanted,
