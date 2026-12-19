@@ -1311,8 +1311,180 @@ TEST(BackendSeam, SnapshotFormattingPrecedesTheCommandTerminator) {
   const auto terminator = std::ranges::find(command, "--");
   ASSERT_NE(format, command.end());
   ASSERT_NE(terminator, command.end());
-  EXPECT_EQ(std::distance(format, terminator), 2);
+  EXPECT_EQ(std::distance(command.begin(), format), 1);
+  EXPECT_LT(format, terminator);
 }
+
+TEST(BackendSeam, SnapshotFormattingIgnoresFlagValueNamedDoubleDash) {
+  constexpr std::array<std::string_view, 1> fields{"window_id"};
+  auto backend = std::make_shared<ScriptedBackend>(
+      std::vector<std::string>{"@0" + std::string{libtmux::kFormatSeparator} + "\n"});
+
+  const auto snapshot = libtmux::Snapshot::take(
+      backend, fields, {"new-window", "-t", "$0", "-P", "-n", "--", "-d"},
+      libtmux::FormatArgument::flag);
+
+  ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
+  const auto& command = backend->issued.front();
+  ASSERT_EQ(command.size(), 9U);
+  EXPECT_EQ(command[0], "new-window");
+  EXPECT_EQ(command[1], "-F");
+  EXPECT_EQ(command[6], "-n");
+  EXPECT_EQ(command[7], "--");
+  EXPECT_EQ(command[8], "-d");
+}
+
+TEST(BackendSeam, SelectionMutationPromotesNotStartedFollowUpFailure) {
+  const auto run_case = [](const auto& call, std::string_view row,
+                           std::string_view action, std::size_t fail_at_call,
+                           libtmux::DeliveryStatus injected,
+                           libtmux::DeliveryStatus expected_delivery,
+                           bool expect_mutation_prefix) {
+    class FailAtCallBackend final : public libtmux::detail::Backend {
+    public:
+      FailAtCallBackend(std::string first_row, std::size_t fail_at,
+                        libtmux::DeliveryStatus delivery)
+          : first_row_{std::move(first_row)}, fail_at_{fail_at}, delivery_{delivery} {}
+      expected<std::string, CommandFailure>
+      run(const libtmux::CommandRequest& command,
+          std::optional<std::chrono::milliseconds>,
+          std::optional<std::size_t>) const override {
+        ++calls;
+        if (calls == fail_at_) {
+          return unexpected(CommandFailure{.kind = FailureKind::timeout,
+                                           .delivery = delivery_,
+                                           .exit_code = 7,
+                                           .diagnostic = "injected failure for " +
+                                                         command.argv().front()});
+        }
+        if (calls == 1U) {
+          return first_row_;
+        }
+        return std::string{};
+      }
+      const std::vector<std::string>& connection() const noexcept override {
+        return connection_;
+      }
+      expected<libtmux::Version, CommandFailure> version() const override {
+        return libtmux::Version{.major = 3, .minor = 7, .revision = 2};
+      }
+      mutable std::size_t calls{};
+
+    private:
+      std::string first_row_;
+      std::size_t fail_at_;
+      libtmux::DeliveryStatus delivery_;
+      std::vector<std::string> connection_{"-S", "/scripted"};
+    };
+
+    auto backend =
+        std::make_shared<FailAtCallBackend>(std::string{row}, fail_at_call, injected);
+    const Server server = libtmux::detail::server_over(backend);
+    const auto result = call(server);
+    ASSERT_FALSE(result.has_value()) << action;
+    EXPECT_EQ(backend->calls, fail_at_call) << action;
+    EXPECT_EQ(result.error().kind, FailureKind::timeout) << action;
+    EXPECT_EQ(result.error().exit_code, 7) << action;
+    EXPECT_EQ(result.error().delivery, expected_delivery) << action;
+    EXPECT_NE(result.error().diagnostic.find("injected failure"), std::string::npos)
+        << result.error().diagnostic;
+    if (expect_mutation_prefix) {
+      EXPECT_NE(result.error().diagnostic.find(action), std::string::npos)
+          << result.error().diagnostic;
+      EXPECT_NE(result.error().diagnostic.find("changed the selection"),
+                std::string::npos)
+          << result.error().diagnostic;
+    } else {
+      EXPECT_EQ(result.error().diagnostic.find("changed the selection"),
+                std::string::npos)
+          << result.error().diagnostic;
+    }
+  };
+
+  for (const auto injected :
+       {libtmux::DeliveryStatus::not_started, libtmux::DeliveryStatus::written,
+        libtmux::DeliveryStatus::indeterminate, libtmux::DeliveryStatus::replied}) {
+    const auto expected_delivery = injected == libtmux::DeliveryStatus::not_started
+                                       ? libtmux::DeliveryStatus::replied
+                                       : injected;
+    run_case(
+        [](const Server& server) {
+          return server.sessions()->front().select_next_window();
+        },
+        session_row("$1", "work"), "next-window", 3U, injected, expected_delivery,
+        true);
+    run_case(
+        [](const Server& server) {
+          return server.sessions()->front().select_previous_window();
+        },
+        session_row("$1", "work"), "previous-window", 3U, injected, expected_delivery,
+        true);
+    run_case(
+        [](const Server& server) {
+          return server.sessions()->front().select_last_window();
+        },
+        session_row("$1", "work"), "last-window", 3U, injected, expected_delivery,
+        true);
+    run_case(
+        [](const Server& server) {
+          return server.windows()->front().select_last_pane();
+        },
+        window_row("@1", "work", "$1"), "select-pane", 3U, injected, expected_delivery,
+        true);
+  }
+
+  // A step-1 failure before any mutation must stay not_started.
+  run_case(
+      [](const Server& server) {
+        return server.sessions()->front().select_next_window();
+      },
+      session_row("$1", "work"), "next-window", 2U,
+      libtmux::DeliveryStatus::not_started, libtmux::DeliveryStatus::not_started,
+      false);
+  run_case(
+      [](const Server& server) {
+        return server.sessions()->front().select_previous_window();
+      },
+      session_row("$1", "work"), "previous-window", 2U,
+      libtmux::DeliveryStatus::not_started, libtmux::DeliveryStatus::not_started,
+      false);
+  run_case(
+      [](const Server& server) {
+        return server.sessions()->front().select_last_window();
+      },
+      session_row("$1", "work"), "last-window", 2U,
+      libtmux::DeliveryStatus::not_started, libtmux::DeliveryStatus::not_started,
+      false);
+  run_case(
+      [](const Server& server) { return server.windows()->front().select_last_pane(); },
+      window_row("@1", "work", "$1"), "select-pane", 2U,
+      libtmux::DeliveryStatus::not_started, libtmux::DeliveryStatus::not_started,
+      false);
+}
+
+#if defined(LIBTMUX_FAULT_INJECTION)
+TEST(BackendSeam, ControlExecutorPreservesAbsentTimeoutOnFallback) {
+  auto scripted = std::make_shared<ScriptedBackend>(
+      std::vector<std::string>{std::string{}, std::string{}},
+      libtmux::Version{.major = 3, .minor = 7, .revision = 2},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{150}});
+  const auto executor = libtmux::detail::make_control_executor_for_test({}, scripted);
+
+  const auto unbounded =
+      executor->run({"wait-for", "--", "channel"}, std::nullopt, std::nullopt);
+  ASSERT_TRUE(unbounded.has_value()) << unbounded.error().diagnostic;
+  ASSERT_EQ(scripted->command_timeouts.size(), 1U);
+  EXPECT_FALSE(scripted->command_timeouts.back().has_value());
+
+  const auto bounded = executor->run({"wait-for", "--", "channel"},
+                                     std::chrono::milliseconds{250}, std::nullopt);
+  ASSERT_TRUE(bounded.has_value()) << bounded.error().diagnostic;
+  ASSERT_EQ(scripted->command_timeouts.size(), 2U);
+  ASSERT_TRUE(scripted->command_timeouts.back().has_value());
+  EXPECT_GT(*scripted->command_timeouts.back(), std::chrono::milliseconds{0});
+  EXPECT_LE(*scripted->command_timeouts.back(), std::chrono::milliseconds{250});
+}
+#endif
 
 TEST(BackendSeam, InvalidEnvironmentNamesFailBeforeDispatch) {
   for (const std::string& name : {std::string{}, std::string{"BAD=NAME"}}) {

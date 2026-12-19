@@ -40,24 +40,18 @@ Snapshot::take_in_session(std::shared_ptr<const detail::Backend> backend,
                           std::optional<std::chrono::milliseconds> timeout,
                           std::optional<std::size_t> output_limit) {
   if (placement == FormatArgument::flag) {
-    // Before the terminator, not after it. `--` ends the flags: everything
-    // past it is the caller's shell command and its arguments, so a `-F`
-    // appended there is handed to that program instead of to tmux, which
-    // then answers in its default shape and every field comes back missing.
+    // Insert after the subcommand so a flag value literally named `--` is not
+    // mistaken for the end-of-flags separator.
     CommandRequest formatted;
     formatted.reserve(request.size() + 2U);
-    bool inserted = false;
-    for (const CommandArgument& argument : request.arguments()) {
-      if (!inserted && argument.value() == "--") {
-        formatted.emplace_back("-F");
-        formatted.push_back(format_request(fields));
-        inserted = true;
-      }
-      formatted.push_back(argument);
+    const auto& arguments = request.arguments();
+    if (!arguments.empty()) {
+      formatted.push_back(arguments.front());
     }
-    if (!inserted) {
-      formatted.emplace_back("-F");
-      formatted.push_back(format_request(fields));
+    formatted.emplace_back("-F");
+    formatted.push_back(format_request(fields));
+    for (std::size_t index = 1U; index < arguments.size(); ++index) {
+      formatted.push_back(arguments[index]);
     }
     request = std::move(formatted);
   } else {

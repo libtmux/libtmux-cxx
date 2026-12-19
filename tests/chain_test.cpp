@@ -109,6 +109,30 @@ TEST(Chain, BuildsRealWindowsInOneGroup) {
   EXPECT_NE(first(chained), nullptr);
 }
 
+TEST(Chain, PreservesFormatMarkersInSessionAndWindowNames) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto server = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(server.has_value());
+  const std::string literal{"dev-#{session_name}"};
+
+  Chain chain;
+  chain.new_session(literal).new_window(fixture->session_name(), literal);
+  ASSERT_TRUE(chain.valid()) << chain.error();
+  const auto outcome = server->run_chain(chain);
+  ASSERT_TRUE(outcome.has_value()) << outcome.error().diagnostic;
+
+  const auto sessions = server->sessions();
+  ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+  auto created_session = *sessions | matching(libtmux::session::name == literal);
+  EXPECT_NE(first(created_session), nullptr);
+
+  const auto windows = server->windows();
+  ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
+  auto created_window = *windows | matching(window::name == literal);
+  EXPECT_NE(first(created_window), nullptr);
+}
+
 TEST(ServerDiagnostics, CarriesTheReasonTmuxRefused) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();

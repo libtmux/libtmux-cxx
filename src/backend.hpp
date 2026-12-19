@@ -34,6 +34,7 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 class Server;
+class Connection;
 
 namespace detail {
 using namespace support::versions;
@@ -479,6 +480,14 @@ private:
 // Build a Server over any backend. The only way to reach the private
 // constructor, and the reason the seam can be exercised without a tmux.
 [[nodiscard]] Server server_over(std::shared_ptr<const Backend> backend);
+
+#if defined(LIBTMUX_FAULT_INJECTION)
+// Build a ControlExecutor for seam tests of fallback timeout forwarding
+// without requiring a tmux 3.7 control client.
+[[nodiscard]] std::shared_ptr<const CommandExecutor>
+make_control_executor_for_test(std::vector<std::shared_ptr<Connection>> connections,
+                               std::shared_ptr<const Backend> launching);
+#endif
 
 } // namespace detail
 LIBTMUX_NAMESPACE_END

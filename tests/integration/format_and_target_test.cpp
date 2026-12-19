@@ -152,4 +152,24 @@ TEST(TargetComposition, TellsIdsApartByTheirPrefix) {
   EXPECT_EQ(*composed, "%x");
 }
 
+TEST(TargetComposition, CreatesSessionsAndWindowsNamedDoubleDash) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+
+  const auto session = server.new_session(
+      {.name = "--", .first_window_name = "--", .shell_command = "exec sh"});
+  ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
+  EXPECT_EQ(session->name(), "--");
+
+  const auto plain_window = session->new_window("--");
+  ASSERT_TRUE(plain_window.has_value()) << plain_window.error().diagnostic;
+  EXPECT_EQ(plain_window->name(), "--");
+
+  const auto shell_window =
+      session->new_window({.name = "--", .shell_command = "exec sh"});
+  ASSERT_TRUE(shell_window.has_value()) << shell_window.error().diagnostic;
+  EXPECT_EQ(shell_window->name(), "--");
+}
+
 } // namespace

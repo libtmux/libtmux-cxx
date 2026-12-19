@@ -820,4 +820,32 @@ TEST(ControlBackedServer, RedactsASensitiveArgumentFromTheFailureAndTheReport) {
             (std::vector<std::string>{"select-window", "-t", "[REDACTED]"}));
 }
 
+TEST(ControlBackedServer, PreservesUnlimitedWaitForOverControlMode) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "library-managed control mode");
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  // Short policy timeout proves the launching backend does not impose
+  // policy().timeout on an explicit unbounded `wait_for`.
+  auto launching = Server::at_socket_path(
+      fixture->socket_path().string(), {},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{150}});
+  ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
+  auto controlled = launching->over_control(fixture->session_name());
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+
+  auto signaller_server = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(signaller_server.has_value()) << signaller_server.error().diagnostic;
+
+  const std::string channel{"unlimited-control-wait"};
+  std::thread signaller{[&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds{400});
+    if (!signaller_server->signal(channel).has_value()) {
+      static_cast<void>(signaller_server->kill());
+    }
+  }};
+  const auto waited = controlled->wait_for(channel);
+  signaller.join();
+  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+}
+
 } // namespace

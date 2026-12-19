@@ -34,6 +34,34 @@ was recorded as it landed.
 - `capture_lines`, `parse`, `children_of` and `parent_of` name the input to keep
   alive when a C++26 compiler with deletion reasons rejects a temporary. (#57)
 
+### Server
+
+- Fix `Server::over_control()` replacing an absent timeout (`std::nullopt`)
+  with 30 seconds or `ExecutionPolicy::timeout` on fallback launches; unbounded
+  `Server::wait_for()` now waits without timing out at 30 seconds. (#247)
+
+### Session and Window
+
+- Fix `Session::select_next_window`, `Session::select_previous_window`,
+  `Session::select_last_window`, and `Window::select_last_pane` returning
+  `DeliveryStatus::not_started` when the follow-up active lookup fails before
+  dispatch after the selection mutation already replied; failures now report
+  `DeliveryStatus::replied` and name the completed mutation. (#247)
+
+### Chain
+
+- Fix `Chain::new_session` and `Chain::new_window` omitting `escape_literal`
+  on session and window names; literal format markers such as
+  `dev-#{session_name}` are now preserved identically to direct creation calls.
+  (#247)
+
+### Snapshot
+
+- Fix `Snapshot::take_in_session` mistaking a flag value literally named `--`
+  (such as `-n --` or `-s --`) for the end-of-options separator when inserting
+  `-F <format>`; `-F <format>` is now placed immediately after the subcommand
+  name. (#247)
+
 ### Command runtime
 
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.

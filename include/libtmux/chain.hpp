@@ -17,6 +17,7 @@
 
 #include "libtmux/abi.hpp"
 #include "libtmux/batch.hpp"
+#include "libtmux/format.hpp"
 #include "libtmux/keys.hpp"
 #include "libtmux/target.hpp"
 
@@ -34,7 +35,7 @@ public:
     if (!target.has_value()) {
       return fail("session name cannot address itself");
     }
-    std::vector<std::string> command{"new-session", "-s", *target};
+    std::vector<std::string> command{"new-session", "-s", escape_literal(*target)};
     if (detached) {
       command.emplace_back("-d");
     }
@@ -49,7 +50,7 @@ public:
     if (!path_component(name).has_value()) {
       return fail("window name cannot address itself");
     }
-    return add({"new-window", "-t", *target, "-n", std::string{name}});
+    return add({"new-window", "-t", *target, "-n", escape_literal(name)});
   }
 
   Chain& split_window(std::string_view session, std::string_view window) {
