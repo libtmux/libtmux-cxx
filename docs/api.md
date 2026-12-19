@@ -4209,7 +4209,7 @@ Forget the scrollback, which is the only way to bound a pane's memory without re
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> expand(std::string_view format) const;
 ```
-Ask tmux to expand a format against this pane, useful for dynamic tokens outside the snapshot (`#{pane_pid}`, `#{cursor_x}`) or for re-reading one pane without listing every pane on the server.  Guarded like the session and window forms, because tmux answers a pane that has gone with a blank and a zero exit status.
+Ask tmux to expand a format against this pane, useful for dynamic tokens outside the snapshot (`#{cursor_x}`, `#{cursor_y}`) or for re-reading one pane without listing every pane on the server.  Guarded like the session and window forms, because tmux answers a pane that has gone with a blank and a zero exit status.
 
 <a id="libtmux-entities-hpp-pane-show-message"></a>
 #### `Pane::show_message`
@@ -7345,7 +7345,7 @@ A human-readable command description with marked argument bytes masked.
 ```cpp
 std::span<const std::string> argv;
 ```
-One element per argument, with marked bytes replaced by `[REDACTED]`. Empty when the report has no argv to give.
+One element per argument, with marked bytes replaced by `[REDACTED]` (or cleared when a marked secret is a substring of `[REDACTED]`). Empty when the report has no argv to give.
 
 <a id="libtmux-command-hpp-commandreport-failure"></a>
 #### `CommandReport::failure`

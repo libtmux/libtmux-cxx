@@ -246,7 +246,8 @@ private:
 struct CommandReport {
   /// A human-readable command description with marked argument bytes masked.
   std::string_view command;
-  /// One element per argument, with marked bytes replaced by `[REDACTED]`.
+  /// One element per argument, with marked bytes replaced by `[REDACTED]` (or
+  /// cleared when a marked secret is a substring of `[REDACTED]`).
   /// Empty when the report has no argv to give.
   std::span<const std::string> argv;
   /// Nothing when the command succeeded.

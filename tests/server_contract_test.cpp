@@ -2507,7 +2507,7 @@ TEST(ServerContract, RedactedArgvGuardsAgainstMarkerSubstringSecrets) {
   EXPECT_EQ(*answer, "RED\n");
   EXPECT_EQ(seen_command.find("RED"), std::string::npos);
   ASSERT_EQ(seen_argv.size(), 3U);
-  EXPECT_EQ(seen_argv[2].find("RED"), std::string::npos);
+  EXPECT_EQ(seen_argv[2], "");
 }
 
 TEST(ServerContract, ASlowTmuxStartIsPaidOutOfOneDeadline) {

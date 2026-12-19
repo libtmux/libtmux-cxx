@@ -1136,7 +1136,7 @@ public:
   [[nodiscard]] expected<void, CommandFailure> clear_history() const;
 
   /// Ask tmux to expand a format against this pane, useful for dynamic tokens
-  /// outside the snapshot (`#{pane_pid}`, `#{cursor_x}`) or for re-reading one
+  /// outside the snapshot (`#{cursor_x}`, `#{cursor_y}`) or for re-reading one
   /// pane without listing every pane on the server.
   ///
   /// Guarded like the session and window forms, because tmux answers a pane

@@ -202,8 +202,7 @@ was recorded as it landed.
   psmux). (#255)
 
 - Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
-  (matching `Pane::wait_for_text`) and reuse `detail::is_typed_id` in the
-  `PaneId` overload. (#265)
+  (matching `Pane::wait_for_text`). (#265)
 
 - Route `redacted_argv` through `redacted_text` so marked secrets that are
   substrings of `[REDACTED]` cannot appear in `CommandReport::argv`. (#265)
@@ -211,14 +210,8 @@ was recorded as it landed.
 - Add `[[nodiscard]]` to `Parser::{feed,finish}` and
   `Connection::{execute,set_pane_output,shutdown}`. (#265)
 
-- Release `CancellationCallback`'s `CancellationState` reference before inline
-  execution on an already-stopped token, and replace `submitting_thread_` /
-  `submitting_` in `execution.hpp` with a single
+- Replace `submitting_thread_` / `submitting_` in `execution.hpp` with a single
   `std::atomic<std::thread::id>`. (#265)
-
-- Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
-  doc comments, replace `<code>\%output</code>` with backticks, and check
-  `ControlBlock::terminal` in `examples/06-streaming.cpp`. (#265)
 
 - Add `Snapshot::format_request(std::span<const std::string_view>)` as the
   single public tmux `-F` format encoder alongside `Snapshot::from_recording`
@@ -234,9 +227,11 @@ was recorded as it landed.
 
 ### Cancellation
 
-- Support move-only callables in `CancellationCallback` and destroy callbacks
+- Support move-only callables in `CancellationCallback`, destroy callbacks
   after releasing the internal state mutex during both `request_stop()` and
-  unregistration so callback destructors can safely re-enter the token. (#263)
+  unregistration so callback destructors can safely re-enter the token (#263),
+  and release `CancellationState` before inline execution on an already-stopped
+  token. (#265)
 
 - Add portable `CancellationSource`, `CancellationToken`, and
   `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
@@ -271,6 +266,10 @@ was recorded as it landed.
   `field_name()`. (#251)
 
 ### Documentation
+
+- Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
+  doc comments, replace `<code>\%output</code>` with backticks, and check
+  `ControlBlock::terminal` in `examples/06-streaming.cpp`. (#265)
 
 - Ignore `LIBTMUX_DELETED` in `scripts/docs/api_index.py` so deleted
   rvalue-overload entries render under their method names in `docs/api.md`, and
