@@ -196,7 +196,7 @@ class ScopedTmuxServer final;
 #### `ScopedTmuxServer::start`
 
 ```cpp
-static libtmux::expected<ScopedTmuxServer, std::string> start(ScopedTmuxServerOptions options = {});
+[[nodiscard]] static libtmux::expected<ScopedTmuxServer, std::string> start(ScopedTmuxServerOptions options = {});
 ```
 
 <a id="libtmux-testing-scoped-server-hpp-scopedtmuxserver-scopedtmuxserver"></a>

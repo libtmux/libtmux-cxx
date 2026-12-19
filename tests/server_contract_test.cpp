@@ -530,6 +530,87 @@ TEST(ServerContract, PortableCancellationWorksAcrossCallbacksAndOperations) {
     EXPECT_TRUE(ran);
   }
 
+  // Move-only callback registers, fires, and destroys outside the state lock.
+  {
+    struct MoveOnlyFlag {
+      bool* fired;
+      bool* destroyed;
+      MoveOnlyFlag(bool* f, bool* d) : fired{f}, destroyed{d} {}
+      MoveOnlyFlag(const MoveOnlyFlag&) = delete;
+      MoveOnlyFlag& operator=(const MoveOnlyFlag&) = delete;
+      MoveOnlyFlag(MoveOnlyFlag&& other) noexcept
+          : fired{std::exchange(other.fired, nullptr)},
+            destroyed{std::exchange(other.destroyed, nullptr)} {}
+      MoveOnlyFlag& operator=(MoveOnlyFlag&&) = delete;
+      ~MoveOnlyFlag() noexcept {
+        if (destroyed != nullptr) {
+          *destroyed = true;
+        }
+      }
+    };
+    bool fired = false;
+    bool destroyed = false;
+    libtmux::CancellationSource source;
+    const libtmux::CancellationCallback cb{
+        source.token(), [owned = std::make_unique<MoveOnlyFlag>(&fired, &destroyed)] {
+          *owned->fired = true;
+        }};
+    EXPECT_TRUE(source.request_stop());
+    EXPECT_TRUE(fired);
+    EXPECT_TRUE(destroyed);
+  }
+
+  // Callback destructor re-entering the same token must not deadlock during
+  // either request_stop() or unregistration.
+  {
+    struct ReentrantGuard {
+      libtmux::CancellationToken token;
+      std::atomic<bool>* destroyed;
+      ReentrantGuard(libtmux::CancellationToken t, std::atomic<bool>* d)
+          : token{std::move(t)}, destroyed{d} {}
+      ReentrantGuard(const ReentrantGuard&) = delete;
+      ReentrantGuard& operator=(const ReentrantGuard&) = delete;
+      ReentrantGuard(ReentrantGuard&&) = delete;
+      ReentrantGuard& operator=(ReentrantGuard&&) = delete;
+      ~ReentrantGuard() noexcept {
+        const libtmux::CancellationCallback nested{token, [] {}};
+        static_cast<void>(nested);
+        destroyed->store(true, std::memory_order_release);
+      }
+    };
+
+    // During request_stop()
+    {
+      libtmux::CancellationSource source;
+      std::atomic<bool> destroyed{false};
+      bool ran = false;
+      {
+        auto guard = std::make_unique<ReentrantGuard>(source.token(), &destroyed);
+        const libtmux::CancellationCallback cb{source.token(),
+                                               [held = std::move(guard), &ran] {
+                                                 static_cast<void>(held);
+                                                 ran = true;
+                                               }};
+        EXPECT_TRUE(source.request_stop());
+      }
+      EXPECT_TRUE(ran);
+      EXPECT_TRUE(destroyed.load(std::memory_order_acquire));
+    }
+
+    // During ~CancellationCallback() unregistration (never invoked)
+    {
+      libtmux::CancellationSource source;
+      std::atomic<bool> destroyed{false};
+      {
+        auto guard = std::make_unique<ReentrantGuard>(source.token(), &destroyed);
+        const libtmux::CancellationCallback cb{
+            source.token(), [held = std::move(guard)] { static_cast<void>(held); }};
+        static_cast<void>(cb);
+      }
+      EXPECT_TRUE(destroyed.load(std::memory_order_acquire));
+    }
+  }
+
   // Destructor on another thread waits for an in-flight callback to finish.
   {
     libtmux::CancellationSource source;

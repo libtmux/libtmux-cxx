@@ -109,7 +109,7 @@ same_socket_inode(const std::filesystem::path& left,
 /// the failure.
 class ScopedTmuxServer final {
 public:
-  static libtmux::expected<ScopedTmuxServer, std::string>
+  [[nodiscard]] static libtmux::expected<ScopedTmuxServer, std::string>
   start(ScopedTmuxServerOptions options = {});
   ~ScopedTmuxServer() noexcept;
   ScopedTmuxServer(ScopedTmuxServer&&) noexcept;

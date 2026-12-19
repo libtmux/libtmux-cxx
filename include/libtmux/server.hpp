@@ -136,14 +136,7 @@ public:
   }
   [[nodiscard]] expected<void, CommandFailure>
   bind(std::string_view table, std::string_view key,
-       std::span<const std::string> command, BindKeyOptions options = {}) const {
-    std::vector<std::string_view> views;
-    views.reserve(command.size());
-    for (const std::string& part : command) {
-      views.emplace_back(part);
-    }
-    return bind(table, key, std::span<const std::string_view>{views}, options);
-  }
+       std::span<const std::string> command, BindKeyOptions options = {}) const;
 
   /// Unbind a key in a key table. Unbinding an absent key succeeds; unbinding
   /// in a table that does not exist is refused.
@@ -393,13 +386,8 @@ public:
 
   /// A Server over a transport the caller supplies.
   ///
-  /// `BackendKind::custom` named this possibility from the first release and
-  /// nothing could reach it: the interface a backend had to satisfy lived in a
-  /// header this package does not install, so the only transport a consumer
-  /// could get was the one that launches a subprocess per command. An executor
-  /// answers one command; the library keeps session routing, batching, attach
-  /// preparation and the rest on its own side rather than making them a
-  /// promise.
+  /// The executor answers one command; the library keeps session routing,
+  /// batching, attach preparation, and capability checks on its own side.
   [[nodiscard]] static expected<Server, CommandFailure>
   over(std::shared_ptr<const CommandExecutor> executor, ExecutorOptions options = {},
        CommandObserver observer = {}, ExecutionPolicy policy = {});
@@ -421,7 +409,7 @@ public:
   ///
   /// The release is read as `tmux_version()` reads it: the daemon's when one
   /// answers, otherwise the executable's, and `ExecutorOptions::version` when
-  /// the transport declares one. That can run tmux, so the call can fail, with
+  /// the transport declares one. This may invoke tmux, so the call can fail, with
   /// the failure `tmux_version()` reports. A backend that settles the answer
   /// alone runs nothing: `false` for psmux and for an implementation nobody
   /// recognises, `true` for a feature with no release floor.
@@ -511,8 +499,8 @@ public:
   /// block before the command has finished, so a command goes over the wire
   /// only if the typed surface issues it and tmux cannot defer it as sent —
   /// `split-window` without `-I` or `-W`, `display-message` without `-I`, the
-  /// listings, and the other commands in the list in `server.cpp`, each checked
-  /// against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from
+  /// listings, and the other allow-listed commands checked against tmux's
+  /// `CMD_RETURN_WAIT`. Anything else launches, as it would from
   /// this Server: a deferring command, one that acts on the client itself, an
   /// alias or an abbreviation this cannot see through. A failure reads as the
   /// same `CommandFailure` a launch would give.

@@ -21,13 +21,28 @@ LIBTMUX_NAMESPACE_BEGIN
 
 namespace detail {
 struct CancellationState;
+struct CancellationCallbackBase {
+  virtual ~CancellationCallbackBase() = default;
+  virtual void invoke() = 0;
+};
+template <typename Callback>
+class CancellationCallbackModel final : public CancellationCallbackBase {
+public:
+  explicit CancellationCallbackModel(Callback callback) noexcept(
+      std::is_nothrow_move_constructible_v<Callback>)
+      : callback_{std::move(callback)} {}
+  void invoke() override { std::invoke(callback_); }
+
+private:
+  Callback callback_;
+};
 [[nodiscard]] bool
 cancellation_requested(const std::shared_ptr<CancellationState>& state) noexcept;
 [[nodiscard]] bool
 request_cancellation(const std::shared_ptr<CancellationState>& state) noexcept;
 [[nodiscard]] std::uint64_t
 register_cancellation_callback(const std::shared_ptr<CancellationState>& state,
-                               std::function<void()>& callback);
+                               std::unique_ptr<CancellationCallbackBase>& callback);
 void unregister_cancellation_callback(const std::shared_ptr<CancellationState>& state,
                                       std::uint64_t id) noexcept;
 } // namespace detail
@@ -90,16 +105,18 @@ class CancellationCallback final {
 public:
   template <typename Callback>
     requires std::invocable<std::decay_t<Callback>&> &&
-             std::is_copy_constructible_v<std::decay_t<Callback>>
+             std::is_constructible_v<std::decay_t<Callback>, Callback&&>
   CancellationCallback(CancellationToken token, Callback&& callback) {
     if (!token.stop_possible()) {
       return;
     }
-    std::function<void()> fn{std::forward<Callback>(callback)};
+    std::unique_ptr<detail::CancellationCallbackBase> fn =
+        std::make_unique<detail::CancellationCallbackModel<std::decay_t<Callback>>>(
+            std::forward<Callback>(callback));
     state_ = std::move(token.state_);
     id_ = detail::register_cancellation_callback(state_, fn);
     if (id_ == 0U && fn) {
-      fn();
+      fn->invoke();
     }
   }
 

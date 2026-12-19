@@ -705,7 +705,7 @@ The server a bare `tmux` command reaches from this process, unless the environme
 ```cpp
 [[nodiscard]] static expected<Server, CommandFailure> over(std::shared_ptr<const CommandExecutor> executor, ExecutorOptions options = {}, CommandObserver observer = {}, ExecutionPolicy policy = {});
 ```
-A Server over a transport the caller supplies.  `BackendKind::custom` named this possibility from the first release and nothing could reach it: the interface a backend had to satisfy lived in a header this package does not install, so the only transport a consumer could get was the one that launches a subprocess per command. An executor answers one command; the library keeps session routing, batching, attach preparation and the rest on its own side rather than making them a promise.
+A Server over a transport the caller supplies.  The executor answers one command; the library keeps session routing, batching, attach preparation, and capability checks on its own side.
 
 <a id="libtmux-server-hpp-server-capabilities"></a>
 #### `Server::capabilities`
@@ -721,7 +721,7 @@ The local backend contract; no command runs. It never reads the tmux release, wh
 ```cpp
 [[nodiscard]] expected<bool, CommandFailure> available(ServerFeature feature) const;
 ```
-Whether the tmux this handle reaches provides `feature`: what `capabilities().supports(feature)` says, and for a feature that needs a tmux release, that release too.  `ServerFeature::control_mode` needs one. This answers `false` exactly where `control()`, `control_with_options()`, `over_control()` and `Connection::connect` refuse the daemon for its release, because the answer and the refusal read one release table. `true` means the release does not stand in the way, not that a daemon is listening.  The release is read as `tmux_version()` reads it: the daemon's when one answers, otherwise the executable's, and `ExecutorOptions::version` when the transport declares one. That can run tmux, so the call can fail, with the failure `tmux_version()` reports. A backend that settles the answer alone runs nothing: `false` for psmux and for an implementation nobody recognises, `true` for a feature with no release floor.
+Whether the tmux this handle reaches provides `feature`: what `capabilities().supports(feature)` says, and for a feature that needs a tmux release, that release too.  `ServerFeature::control_mode` needs one. This answers `false` exactly where `control()`, `control_with_options()`, `over_control()` and `Connection::connect` refuse the daemon for its release, because the answer and the refusal read one release table. `true` means the release does not stand in the way, not that a daemon is listening.  The release is read as `tmux_version()` reads it: the daemon's when one answers, otherwise the executable's, and `ExecutorOptions::version` when the transport declares one. This may invoke tmux, so the call can fail, with the failure `tmux_version()` reports. A backend that settles the answer alone runs nothing: `false` for psmux and for an implementation nobody recognises, `true` for a feature with no release floor.
 
 <a id="libtmux-server-hpp-server-socket-path"></a>
 #### `Server::socket_path`
@@ -806,7 +806,7 @@ The Server supplies the socket and `session` supplies the session name; every ot
 ```cpp
 [[nodiscard]] expected<Server, CommandFailure> over_control(std::string_view session, std::size_t connections = 1) const;
 ```
-A Server whose commands travel over held-open control clients attached to `session`, rather than one launched process each.  Only where that gives the same answer. tmux can end a command's guarded block before the command has finished, so a command goes over the wire only if the typed surface issues it and tmux cannot defer it as sent — `split-window` without `-I` or `-W`, `display-message` without `-I`, the listings, and the other commands in the list in `server.cpp`, each checked against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from this Server: a deferring command, one that acts on the client itself, an alias or an abbreviation this cannot see through. A failure reads as the same `CommandFailure` a launch would give.  `connections` spreads commands over that many clients. One is enough for most callers — a connection already carries concurrent requests — and each extra client is attached to `session` and shows in `clients()`.  A command with no target resolves against the control client's session rather than the most recently used one. The typed surface always names a target; a caller passing raw commands through `run` should too. Fails with `CommandFailure`, preserving `DeliveryStatus` from control attach and distinguishing `FailureKind::validation` from `FailureKind::unsupported`.
+A Server whose commands travel over held-open control clients attached to `session`, rather than one launched process each.  Only where that gives the same answer. tmux can end a command's guarded block before the command has finished, so a command goes over the wire only if the typed surface issues it and tmux cannot defer it as sent — `split-window` without `-I` or `-W`, `display-message` without `-I`, the listings, and the other allow-listed commands checked against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from this Server: a deferring command, one that acts on the client itself, an alias or an abbreviation this cannot see through. A failure reads as the same `CommandFailure` a launch would give.  `connections` spreads commands over that many clients. One is enough for most callers — a connection already carries concurrent requests — and each extra client is attached to `session` and shows in `clients()`.  A command with no target resolves against the control client's session rather than the most recently used one. The typed surface always names a target; a caller passing raw commands through `run` should too. Fails with `CommandFailure`, preserving `DeliveryStatus` from control attach and distinguishing `FailureKind::validation` from `FailureKind::unsupported`.
 
 <a id="libtmux-server-hpp-server-over-control-2"></a>
 #### `Server::over_control`
@@ -1325,7 +1325,7 @@ enum class ReadyStatus : std::uint8_t;
 <a id="libtmux-async-hpp-commandruntimeconfig"></a>
 ### `CommandRuntimeConfig`
 
-The maximum number of accepted commands retaining any lifecycle leg. `start` rejects zero with `DeliveryStatus::not_started`. How many commands the runtime will admit at once.
+Maximum accepted commands retaining any lifecycle leg. `start` rejects zero with `DeliveryStatus::not_started`.
 
 ```cpp
 struct CommandRuntimeConfig final;
@@ -1341,7 +1341,7 @@ std::size_t capacity{256U};
 <a id="libtmux-async-hpp-commandruntimesnapshot"></a>
 ### `CommandRuntimeSnapshot`
 
-A lock-consistent instant; values may change immediately after it is read. Admission, refusal, and completion totals are monotonic. The runtime's counters at one instant, for diagnostics rather than control.  Read under a lock and stale immediately after, so a caller must not branch on `in_flight` expecting it to still hold. The totals only ever increase.
+Lock-consistent diagnostic snapshot; values may change immediately after read. Admission, refusal, and completion totals are monotonic.
 
 ```cpp
 struct CommandRuntimeSnapshot final;
@@ -1472,7 +1472,7 @@ class CommandRuntime final;
 #### `CommandRuntime::start`
 
 ```cpp
-static expected<CommandRuntime, CommandFailure> start(CommandRuntimeConfig config = {});
+[[nodiscard]] static expected<CommandRuntime, CommandFailure> start(CommandRuntimeConfig config = {});
 ```
 Starts the bounded transport; startup failures are not-started values.
 
@@ -1671,7 +1671,7 @@ Portable cancellation overloads available on both libc++ and libstdc++.
 [[nodiscard]] expected<std::string, CommandFailure> wait(std::stop_token stop) &&;
 ```
 Available when `defined(__cpp_lib_jthread) && __cpp_lib_jthread >= 201911L`.
-These three overloads exist only where the standard library provides `std::stop_token`. libstdc++ does; libc++ does not without `-fexperimental-library`, and this package pins clang with libc++ — so a default build of it has no `stop_token` overload at all, and a caller reaching for one meets "no matching member function" rather than anything that explains itself. Every non-token overload below is always present, and `cancel()` is the portable way to withdraw a wait.  The token requests transport cancellation only during this wait; it cannot undo tmux work. The eventual result retains its command failure and delivery status.
+These three overloads exist only where the standard library provides `std::stop_token`. libstdc++ does; libc++ does not without `-fexperimental-library`, and this package pins clang with libc++ — so a default build of it has no `stop_token` overload at all, and a caller reaching for one meets "no matching member function" rather than anything that explains itself. Every non-token overload above is always present, and `request_cancel()` or the `CancellationToken` overloads are the portable way to withdraw a wait.  The token requests transport cancellation only during this wait; it cannot undo tmux work. The eventual result retains its command failure and delivery status.
 
 <a id="libtmux-async-hpp-commandoperation-wait-until-3"></a>
 #### `CommandOperation::wait_until`
@@ -1817,7 +1817,7 @@ class CancellationCallback final;
 #### `CancellationCallback::CancellationCallback`
 
 ```cpp
-template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::is_copy_constructible_v<std::decay_t<Callback>> CancellationCallback(CancellationToken token, Callback&& callback);
+template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::is_constructible_v<std::decay_t<Callback>, Callback&&> CancellationCallback(CancellationToken token, Callback&& callback);
 ```
 
 <a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-2"></a>
@@ -5540,6 +5540,7 @@ tmux format requests and the snapshots their output becomes.  A snapshot is ever
 **Symbols:**
 
 - [`Snapshot`](#libtmux-snapshot-hpp-snapshot)
+  - [`Snapshot::format_request`](#libtmux-snapshot-hpp-snapshot-format-request)
   - [`Snapshot::from_recording`](#libtmux-snapshot-hpp-snapshot-from-recording)
   - [`Snapshot::Snapshot`](#libtmux-snapshot-hpp-snapshot-snapshot)
   - [`Snapshot::operator=`](#libtmux-snapshot-hpp-snapshot-operator)
@@ -5560,6 +5561,14 @@ Owning row storage, shared by every entity taken from it.
 ```cpp
 class Snapshot;
 ```
+
+<a id="libtmux-snapshot-hpp-snapshot-format-request"></a>
+#### `Snapshot::format_request`
+
+```cpp
+[[nodiscard]] static std::string format_request(std::span<const std::string_view> fields);
+```
+Build the escaped tmux `-F` format string for `fields`, terminating every field with `kFormatSeparator` so trailing empty values remain columns.
 
 <a id="libtmux-snapshot-hpp-snapshot-from-recording"></a>
 #### `Snapshot::from_recording`
@@ -7469,7 +7478,7 @@ Which tmux to run. A bare name is resolved through `PATH`, as tmux's own documen
 <a id="libtmux-command-hpp-commandexecutor"></a>
 ### `CommandExecutor`
 
-A transport a caller supplies.  `BackendKind::custom` named this possibility from the first release, but nothing implemented it: the interface a backend had to satisfy lived in the library's private headers, so the only reachable transport was the one that launches a subprocess per command. This is the seam that makes the name true.  One method, deliberately. Everything else a backend does — routing an entity command through its owning psmux session, proving a session belongs, preparing an attach argv — is either psmux's problem or the library's, and freezing it here would make a private arrangement permanent. What a transport owes is an answer to one command; the library supplies the rest and probes the daemon with `run-shell -C` unless `ExecutorOptions::version` supplies its version.  `run` is const and may be called from any thread, because a `Server` is copyable across threads and shares one executor. An implementation that keeps a connection or a buffer synchronises itself.  Returning the command's standard output is the whole contract: a listing answers its rows, a mutation answers whatever tmux printed, and a failure answers `CommandFailure` rather than throwing. An executor receives the original arguments and is responsible for what it includes in its diagnostics and logs. libtmux filters only exact byte matches of marked portions from returned failure diagnostics.  A batch arrives here too, as one request whose argv carries `;` between the grouped commands — there is no second method to implement, but the separators must reach tmux as they are. A transport that interprets or drops them turns one fail-fast group into something else without saying so.  Only an argument for which `CommandArgument::is_separator` holds is a separator. A data argument that is `;` or ends in one reaches tmux with a backslash before that `;`, or tmux reads it as the end of the command, and a transport that sends `argv()` as it stands loses the character.
+A caller-supplied transport.  The executor answers one command; the library supplies session routing, batching, attach preparation, and the `run-shell -C` version probe unless `ExecutorOptions::version` supplies a version.  `run` is const and may be called from any thread, because a `Server` is copyable across threads and shares one executor. An implementation that keeps a connection or a buffer synchronises itself.  Returning the command's standard output is the whole contract: a listing answers its rows, a mutation answers whatever tmux printed, and a failure answers `CommandFailure` rather than throwing. An executor receives the original arguments and is responsible for what it includes in its diagnostics and logs. libtmux filters only exact byte matches of marked portions from returned failure diagnostics.  A batch arrives here too, as one request whose argv carries `;` between the grouped commands — there is no second method to implement, but the separators must reach tmux as they are. A transport that interprets or drops them turns one fail-fast group into something else without saying so.  Only an argument for which `CommandArgument::is_separator` holds is a separator. A data argument that is `;` or ends in one reaches tmux with a backslash before that `;`, or tmux reads it as the end of the command, and a transport that sends `argv()` as it stands loses the character.
 
 ```cpp
 class CommandExecutor;
@@ -8113,7 +8122,7 @@ class Connection final;
 #### `Connection::connect`
 
 ```cpp
-static expected<Connection, ProtocolError> connect(ConnectionOptions options);
+[[nodiscard]] static expected<Connection, ProtocolError> connect(ConnectionOptions options);
 ```
 
 <a id="libtmux-control-hpp-connection-connection"></a>

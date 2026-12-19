@@ -169,12 +169,11 @@ expected<void, CommandFailure> usable_table(std::string_view table) {
   return {};
 }
 
-} // namespace
-
+template <typename Part>
 expected<void, CommandFailure>
-ServerKeys::bind(std::string_view table, std::string_view key,
-                 std::span<const std::string_view> command,
-                 BindKeyOptions options) const {
+bind_key_impl(const std::shared_ptr<const detail::Backend>& backend,
+              std::string_view table, std::string_view key,
+              std::span<const Part> command, BindKeyOptions options) {
   if (const auto usable = usable_table(table); !usable.has_value()) {
     return unexpected(usable.error());
   }
@@ -184,10 +183,11 @@ ServerKeys::bind(std::string_view table, std::string_view key,
                                      .exit_code = 0,
                                      .diagnostic = "a binding needs a command to run"});
   }
-  if (refuses_feature(backend_, ServerFeature::server_state)) {
+  if (refuses_feature(backend, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("key bindings"));
   }
   std::vector<std::string> argv{"bind-key"};
+  argv.reserve(command.size() + 6U);
   if (options.repeatable) {
     argv.emplace_back("-r");
   }
@@ -195,10 +195,26 @@ ServerKeys::bind(std::string_view table, std::string_view key,
   argv.emplace_back(table);
   argv.emplace_back("--");
   argv.emplace_back(key);
-  for (const std::string_view part : command) {
+  for (const Part& part : command) {
     argv.emplace_back(part);
   }
-  return applied(run_with_policy(backend_, argv));
+  return applied(run_with_policy(backend, argv));
+}
+
+} // namespace
+
+expected<void, CommandFailure>
+ServerKeys::bind(std::string_view table, std::string_view key,
+                 std::span<const std::string_view> command,
+                 BindKeyOptions options) const {
+  return bind_key_impl(backend_, table, key, command, options);
+}
+
+expected<void, CommandFailure> ServerKeys::bind(std::string_view table,
+                                                std::string_view key,
+                                                std::span<const std::string> command,
+                                                BindKeyOptions options) const {
+  return bind_key_impl(backend_, table, key, command, options);
 }
 
 expected<void, CommandFailure> ServerKeys::unbind(std::string_view table,

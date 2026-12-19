@@ -47,6 +47,13 @@ enum class TargetError : std::uint8_t {
   return value.size() > 1 && value.front() == '$';
 }
 
+namespace detail {
+[[nodiscard]] constexpr bool is_typed_id(std::string_view value, char prefix) noexcept {
+  return value.size() > 1U && value.front() == prefix &&
+         value.find_first_not_of("0123456789", 1U) == std::string_view::npos;
+}
+} // namespace detail
+
 /// Validate one path component. Ids skip validation because they contain no
 /// separator by construction.
 [[nodiscard]] inline expected<std::string, TargetError>

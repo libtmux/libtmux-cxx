@@ -1,34 +1,33 @@
 #pragma once
 
 #include <cstdlib>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace libtmux::mcp::detail {
 
-// The environment, as the MCP reads it.
-//
-// A set-but-empty value is not the same as an unset one here: `LIBTMUX_TOOLSETS=`
-// selects no toolset at all, and collapsing the two would hand that caller the
-// default surface instead. `std::getenv` is standard C++; MSVC deprecates it
-// anyway and `/WX` makes the nag fatal, and since these variables are written
-// through `_putenv_s` the CRT's own snapshot is the one that has to be read.
+// Read an environment variable without collapsing set-but-empty values to
+// absent: `LIBTMUX_TOOLSETS=` selects no toolset rather than the default.
 [[nodiscard]] inline std::optional<std::string>
 environment_value(std::string_view name) {
   const std::string owned{name};
 #if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4996)
-#endif
+  char* raw = nullptr;
+  std::size_t length = 0U;
+  if (_dupenv_s(&raw, &length, owned.c_str()) != 0 || raw == nullptr) {
+    return std::nullopt;
+  }
+  const std::unique_ptr<char, decltype(&std::free)> buffer{raw, &std::free};
+  return std::string{buffer.get()};
+#else
   const char* const found = std::getenv(owned.c_str());
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
   if (found == nullptr) {
     return std::nullopt;
   }
   return std::string{found};
+#endif
 }
 
 } // namespace libtmux::mcp::detail

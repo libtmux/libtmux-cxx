@@ -254,7 +254,8 @@ private:
 /// stays the surface for a command whose final result matters.
 class Connection final {
 public:
-  static expected<Connection, ProtocolError> connect(ConnectionOptions options);
+  [[nodiscard]] static expected<Connection, ProtocolError>
+  connect(ConnectionOptions options);
 
   ~Connection() noexcept;
   Connection(Connection&&) noexcept;

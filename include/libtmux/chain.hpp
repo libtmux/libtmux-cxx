@@ -243,13 +243,14 @@ public:
     }
     if (!line.empty()) {
       const auto arguments = literal_arguments(line);
-      if (arguments.has_value()) {
-        CommandRequest literal{"send-keys", "-t", std::string{target}};
-        for (const std::string& argument : *arguments) {
-          literal.emplace_back(argument);
-        }
-        add(std::move(literal));
+      if (!arguments.has_value()) {
+        return fail("invalid literal text");
       }
+      CommandRequest literal{"send-keys", "-t", std::string{target}};
+      for (const std::string& argument : *arguments) {
+        literal.emplace_back(argument);
+      }
+      add(std::move(literal));
     }
     return add(CommandRequest{"send-keys", "-t", std::string{target}, "Enter"});
   }
@@ -290,8 +291,7 @@ private:
 
   [[nodiscard]] static bool valid_typed_id(std::string_view value,
                                            char prefix) noexcept {
-    return value.size() > 1U && value.front() == prefix &&
-           value.find_first_not_of("0123456789", 1U) == std::string_view::npos;
+    return detail::is_typed_id(value, prefix);
   }
 
   bool append_environment(
