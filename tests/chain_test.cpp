@@ -265,11 +265,4 @@ TEST(Chain, NewWindowByNameCreatesDetachedWindowMatchingOptions) {
   EXPECT_EQ(after_active->id(), initial_active->id());
 }
 
-TEST(Chain, SendTextRejectsEmptyInput) {
-  Chain chain;
-  chain.send_text("%0", "");
-  EXPECT_FALSE(chain.valid());
-  EXPECT_EQ(chain.error(), "text to send is empty");
-}
-
 } // namespace

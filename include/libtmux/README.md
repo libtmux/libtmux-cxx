@@ -71,7 +71,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`target.hpp`](target.hpp) | The id-based targets every operation is addressed by |
 | [`delivery.hpp`](delivery.hpp) | `DeliveryStatus` — whether a failed command was not started, written, answered, or left indeterminate |
 | [`command.hpp`](command.hpp) | `CommandFailure`, `FailureKind` — the one command error type; `CommandExecutor`, the one method a transport owes |
-| [`error.hpp`](error.hpp) | Converting `ProtocolError` and validation enums to and from `CommandFailure` |
+| [`error.hpp`](error.hpp) | Converting `ProtocolError` to and from `CommandFailure`, and validation enums to `CommandFailure` |
 
 ### Asking questions
 

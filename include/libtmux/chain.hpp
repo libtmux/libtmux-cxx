@@ -201,7 +201,7 @@ public:
     }
     const auto arguments = literal_arguments(text);
     if (!arguments.has_value()) {
-      return fail(text.empty() ? "text to send is empty" : "invalid literal text");
+      return fail("text to send is empty");
     }
     CommandRequest command{"send-keys", "-t", std::string{target}};
     for (const std::string& argument : *arguments) {
