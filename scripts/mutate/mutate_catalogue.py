@@ -69,7 +69,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="key-table-whitespace",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find="  if (table.find_first_of("
         '" \\t\\n\\r\\f\\v"'
         ") != std::string_view::npos) {",
@@ -81,7 +81,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-new-file-mode",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find="O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600",
         replace="O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644",
         target="libtmux_buffer_test",
@@ -94,7 +94,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-existing-file-mode",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             "    file.descriptor =\n"
             "        ::open(destination.c_str(), "
@@ -113,7 +113,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-created-file-cleanup",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find="    if (created && ::fstat(file.descriptor, &held) == 0 &&",
         replace="    if (static_cast<void>(created); "
         "::fstat(file.descriptor, &held) == 0 &&",
@@ -124,7 +124,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-definite-failure-cleanup",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             "  if (!saved.has_value() && "
             "(saved.error().delivery == DeliveryStatus::not_started ||\n"
@@ -148,7 +148,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-cleanup-file-identity",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             "        ::lstat(destination.c_str(), &present) == 0 && "
             "held.st_dev == present.st_dev &&\n"
@@ -162,7 +162,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-uncertain-delivery",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             "  if (!saved.has_value() && "
             "(saved.error().delivery == DeliveryStatus::not_started ||\n"
@@ -179,7 +179,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-literal-path",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find="escape_literal(destination.string())",
         replace="destination.string()",
         target="libtmux_buffer_test",
@@ -188,7 +188,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-local-open-failure",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             '    return refuse("could not open the buffer destination: " +\n'
             "                  "
@@ -242,7 +242,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="tmux37-unnamed-break-guard",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find=(
             "      on_release_of(support::capabilities::WorkaroundId::"
             "break_pane_misnames_windows,\n"
@@ -262,7 +262,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="unnamed-only-pane-stays-put",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find=(
             '      "if-shell", "-F", "-t", target, '
             '"#{==:#{window_panes},1}", current, guarded};'
@@ -278,7 +278,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="named-only-pane-stays-put",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find=(
             '      "if-shell", "-F", "-t", target, '
             '"#{==:#{window_panes},1}", retained, native};'
@@ -294,7 +294,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="unnamed-break-report-keeps-source-session",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find="      created.session_id().str() != owner) {",
         replace="        false) {",
         target="libtmux_backend_seam_test",
@@ -304,7 +304,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="named-break-report-keeps-source-session",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find=(
             "  auto created =\n"
             "      named_break_report(executor, *std::move(broken), "
@@ -321,7 +321,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="tmux37-named-break-repair",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find=(
             "  const bool raw_tmux_37 = support::capabilities::affects(\n"
             "      support::capabilities::WorkaroundId::break_pane_misnames_windows,\n"
@@ -696,7 +696,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="buffer-load-names-it",
-        path="src/server.cpp",
+        path="src/server_handles.cpp",
         find=(
             '"load-buffer", "-b", std::string{name},\n'
             '                                            "--",'
@@ -817,7 +817,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="send-line-submits",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find='  static_cast<void>(batch.add({"send-keys", "-t", target, "Enter"}));',
         replace="  static_cast<void>(target);",
         target="libtmux_entity_test",
@@ -1082,7 +1082,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="pane-toggle-zoom-sends-flag",
-        path="src/entities.cpp",
+        path="src/pane.cpp",
         find='  return effect(run({"resize-pane", "-Z", "-t", pane_target(*this)}));',
         replace='  return effect(run({"resize-pane", "-t", pane_target(*this)}));',
         target="libtmux_entity_test",
