@@ -164,4 +164,47 @@ TEST(Lowering, EveryNumericOperatorHasItsOwnName) {
   EXPECT_EQ(lowered(libtmux::pane::width >= 1), "gte");
 }
 
+static_assert(sizeof(libtmux::FilterExpr<Pane>) <=
+                  sizeof(libtmux::FilterExpr<Pane>::StringTest) + 16,
+              "RelationTest must stay boxed out of FilterExpr's variant storage");
+
+TEST(Lowering, FlattensSameModeGroupsAndPreservesMixedNesting) {
+  const auto rendered = [](const libtmux::FilterExpr<Pane>& expr) {
+    TextSink sink;
+    lower(expr, sink);
+    return sink.out;
+  };
+  EXPECT_EQ(rendered(pane::active && pane::dead && pane::width > 80),
+            "(and pane_active:true pane_dead:true pane_width:gt=80 ) ");
+  EXPECT_EQ(
+      rendered((pane::active || pane::dead) || (pane::width > 80 || pane::height > 24)),
+      "(or pane_active:true pane_dead:true pane_width:gt=80 pane_height:gt=24 ) ");
+  EXPECT_EQ(rendered((pane::active && pane::dead) || pane::width > 80),
+            "(or (and pane_active:true pane_dead:true ) pane_width:gt=80 ) ");
+}
+
+TEST(Lowering, CopyingBoxedRelationTestPreservesLoweringAndEvaluation) {
+  const auto expr =
+      libtmux::any_of<Holder>("panes", read_panes, pane::command == "nvim");
+  const auto copy = expr;
+  TextSink sink;
+  lower(copy, sink);
+  EXPECT_EQ(sink.out, "(panes:0 pane_current_command:eq=nvim ) ");
+  const Holder empty{};
+  EXPECT_FALSE(copy(empty));
+}
+
+TEST(Lowering, NullRelationTestEvaluatesAndLowersToFalse) {
+  const libtmux::FilterExpr<Holder> empty_rel{
+      std::unique_ptr<libtmux::FilterExpr<Holder>::RelationTest>{}};
+  const Holder holder{};
+  EXPECT_FALSE(empty_rel(holder));
+  const auto expr =
+      empty_rel && libtmux::any_of<Holder>("panes", read_panes, pane::active);
+  EXPECT_FALSE(expr(holder));
+  TextSink sink;
+  lower(expr, sink);
+  EXPECT_EQ(sink.out, "(and (or ) (panes:0 pane_active:true ) ) ");
+}
+
 } // namespace

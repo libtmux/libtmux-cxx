@@ -95,7 +95,7 @@ std::optional<std::string> inherited_tmux_socket() {
   return std::string{inherited, std::strcspn(inherited, ",")};
 }
 
-enum class PinStatus { pinned, missing, retry_elsewhere, failed };
+enum class PinStatus : std::uint8_t { pinned, missing, retry_elsewhere, failed };
 
 class DirectoryGuard final {
 public:

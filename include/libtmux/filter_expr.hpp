@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -29,14 +30,27 @@ LIBTMUX_NAMESPACE_BEGIN
 template <typename Kind> class EntityId;
 
 /// How a text field is compared. `iequals` folds case; the rest do not.
-enum class StringOp { equals, iequals, contains, starts_with, ends_with };
+enum class StringOp : std::uint8_t {
+  equals,
+  iequals,
+  contains,
+  starts_with,
+  ends_with
+};
 /// tmux renders a count, a size and an index as text. Comparing them as text
 /// puts "9" after "10", so a numeric field is its own kind with its own
 /// operations rather than a string field a caller must remember to convert.
 /// How a numeric field is compared, on the value rather than on its text.
-enum class NumberOp { equals, not_equals, less, less_equal, greater, greater_equal };
+enum class NumberOp : std::uint8_t {
+  equals,
+  not_equals,
+  less,
+  less_equal,
+  greater,
+  greater_equal
+};
 /// Whether a group's operands must all hold or any one of them.
-enum class Combine { conjunction, disjunction };
+enum class Combine : std::uint8_t { conjunction, disjunction };
 
 /// A field is a named accessor: the name is what a future tmux-format lowering
 /// needs, the accessor is what in-memory evaluation needs.
@@ -126,8 +140,8 @@ public:
     LoweredExpression child;
   };
 
-  using Node =
-      std::variant<StringTest, BoolTest, NumberTest, Group, Negation, RelationTest>;
+  using Node = std::variant<StringTest, BoolTest, NumberTest, Group, Negation,
+                            std::unique_ptr<RelationTest>>;
 
   explicit FilterExpr(Node node) : node_{std::move(node)} {}
 
@@ -149,13 +163,47 @@ public:
 
   [[nodiscard]] const Node& node() const noexcept { return node_; }
 
+  [[nodiscard]] friend FilterExpr operator&&(FilterExpr left, FilterExpr right) {
+    return combine(Combine::conjunction, std::move(left), std::move(right));
+  }
+
+  [[nodiscard]] friend FilterExpr operator||(FilterExpr left, FilterExpr right) {
+    return combine(Combine::disjunction, std::move(left), std::move(right));
+  }
+
 private:
+  [[nodiscard]] static FilterExpr combine(Combine mode, FilterExpr left,
+                                          FilterExpr right) {
+    std::vector<FilterExpr> operands;
+    if (auto* left_group = std::get_if<Group>(&left.node_);
+        left_group != nullptr && left_group->combine == mode) {
+      operands = std::move(left_group->operands);
+    } else {
+      operands.reserve(2);
+      operands.push_back(std::move(left));
+    }
+    if (auto* right_group = std::get_if<Group>(&right.node_);
+        right_group != nullptr && right_group->combine == mode) {
+      operands.reserve(operands.size() + right_group->operands.size());
+      for (FilterExpr& operand : right_group->operands) {
+        operands.push_back(std::move(operand));
+      }
+    } else {
+      operands.push_back(std::move(right));
+    }
+    return FilterExpr{Group{mode, std::move(operands)}};
+  }
+
   static Node clone(const Node& node) {
     return std::visit(
         [](const auto& alternative) -> Node {
           using Alternative = std::decay_t<decltype(alternative)>;
           if constexpr (std::is_same_v<Alternative, Negation>) {
             return Negation{std::make_unique<FilterExpr>(*alternative.operand)};
+          } else if constexpr (std::is_same_v<Alternative,
+                                              std::unique_ptr<RelationTest>>) {
+            return alternative ? std::make_unique<RelationTest>(*alternative)
+                               : std::unique_ptr<RelationTest>{};
           } else {
             return alternative;
           }
@@ -222,8 +270,9 @@ private:
     return !(*negation.operand)(entity);
   }
 
-  static bool evaluate(const RelationTest& test, const Entity& entity) {
-    return test.evaluate(entity);
+  static bool evaluate(const std::unique_ptr<RelationTest>& test,
+                       const Entity& entity) {
+    return test != nullptr && test->evaluate(entity);
   }
 
   static constexpr char fold(char value) noexcept {
@@ -422,28 +471,6 @@ template <typename Entity> struct BoolFieldHandle {
     return *this == !expected;
   }
 };
-
-template <typename Entity>
-[[nodiscard]] FilterExpr<Entity> operator&&(FilterExpr<Entity> left,
-                                            FilterExpr<Entity> right) {
-  std::vector<FilterExpr<Entity>> operands;
-  operands.reserve(2);
-  operands.push_back(std::move(left));
-  operands.push_back(std::move(right));
-  return FilterExpr<Entity>{
-      typename FilterExpr<Entity>::Group{Combine::conjunction, std::move(operands)}};
-}
-
-template <typename Entity>
-[[nodiscard]] FilterExpr<Entity> operator||(FilterExpr<Entity> left,
-                                            FilterExpr<Entity> right) {
-  std::vector<FilterExpr<Entity>> operands;
-  operands.reserve(2);
-  operands.push_back(std::move(left));
-  operands.push_back(std::move(right));
-  return FilterExpr<Entity>{
-      typename FilterExpr<Entity>::Group{Combine::disjunction, std::move(operands)}};
-}
 
 template <typename Entity>
 [[nodiscard]] FilterExpr<Entity> operator!(FilterExpr<Entity> operand) {

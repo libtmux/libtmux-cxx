@@ -10,6 +10,7 @@
 #include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
 #include <concepts>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -23,7 +24,7 @@ LIBTMUX_NAMESPACE_BEGIN
 ///
 /// The two want opposite fixes, which is why they are distinct: one needs
 /// wider criteria and the other needs narrower.
-enum class CardinalityError { none_matched, several_matched };
+enum class CardinalityError : std::uint8_t { none_matched, several_matched };
 
 [[nodiscard]] constexpr std::string_view to_string(CardinalityError error) noexcept {
   switch (error) {

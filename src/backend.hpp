@@ -64,7 +64,7 @@ class Backend {
 public:
   Backend() = default;
   explicit Backend(CommandObserver observer, ExecutionPolicy policy = {})
-      : observer_{std::move(observer)}, policy_{policy} {}
+      : observer_{std::move(observer)}, policy_{std::move(policy)} {}
   Backend(const Backend&) = delete;
   Backend& operator=(const Backend&) = delete;
   Backend(Backend&&) = delete;
@@ -247,11 +247,11 @@ class SubprocessBackend final : public Backend {
 public:
   [[nodiscard]] static expected<std::shared_ptr<const SubprocessBackend>,
                                 CommandFailure>
-  open(std::vector<std::string> connection, CommandObserver observer = {},
+  open(const std::vector<std::string>& connection, CommandObserver observer = {},
        ExecutionPolicy policy = {});
   [[nodiscard]] static expected<std::shared_ptr<const SubprocessBackend>,
                                 CommandFailure>
-  open_startable(std::vector<std::string> connection,
+  open_startable(const std::vector<std::string>& connection,
                  std::optional<std::string> configuration,
                  CommandObserver observer = {}, ExecutionPolicy policy = {});
 
@@ -384,7 +384,7 @@ public:
   // operation nobody has waited on yet can still carry it.
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret(const CommandRequest& command, std::size_t allowed_bytes,
-            ProcessReply reply) const;
+            const ProcessReply& reply) const;
 
   // The same, for a transport that failed before there was a reply.
   [[nodiscard]] expected<std::string, CommandFailure>
@@ -392,7 +392,7 @@ public:
 
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret_unobserved(const CommandRequest& command, std::size_t allowed_bytes,
-                       ProcessReply reply) const;
+                       const ProcessReply& reply) const;
 
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret_failure_unobserved(const CommandRequest& command,
@@ -422,7 +422,7 @@ private:
 
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret_reply(const CommandRequest& command, std::size_t allowed_bytes,
-                  ProcessReply reply, bool notify_observer) const;
+                  const ProcessReply& reply, bool notify_observer) const;
 
   // The endpoint's version once it has passed the floor. A live daemon is
   // remembered until a fenced command finds it replaced; an absent endpoint is

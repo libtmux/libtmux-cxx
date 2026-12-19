@@ -27,6 +27,7 @@
 #include "libtmux/cardinality.hpp"
 #include "libtmux/entities.hpp"
 #include "libtmux/error.hpp"
+#include "libtmux/formatters.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "libtmux/version.hpp"

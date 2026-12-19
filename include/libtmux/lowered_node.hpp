@@ -7,6 +7,7 @@
 // lets a relation keep its child: the child compares a different entity, so it
 // cannot live in the parent's variant, but its lowered form can.
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,7 +20,7 @@ LIBTMUX_NAMESPACE_BEGIN
 /// One node of a filter after it has been reduced to what tmux's `-f` format
 /// language can express.
 struct LoweredNode {
-  enum class Kind {
+  enum class Kind : std::uint8_t {
     string_test,
     bool_test,
     number_test,

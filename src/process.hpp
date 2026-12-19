@@ -1,6 +1,7 @@
 #pragma once
 
 #include "libtmux/abi.hpp"
+#include <cstdint>
 
 #include "libtmux/delivery.hpp"
 #include "libtmux/expected.hpp"
@@ -22,7 +23,7 @@
 LIBTMUX_NAMESPACE_BEGIN
 namespace detail {
 
-enum class StdioPolicy { capture, inherit_terminal };
+enum class StdioPolicy : std::uint8_t { capture, inherit_terminal };
 
 struct ProcessRequest {
   std::filesystem::path executable;
@@ -48,7 +49,7 @@ struct ProcessReply {
 };
 
 struct ProcessError {
-  enum class Kind {
+  enum class Kind : std::uint8_t {
     validation,
     spawn,
     pre_exec,
@@ -110,7 +111,7 @@ run_process(const ProcessRequest& request);
 #if !defined(_WIN32)
 using ProcessOutputObserver =
     std::function<void(std::string_view stream, std::string_view bytes)>;
-enum class DescendantPolicy { leave_running, terminate };
+enum class DescendantPolicy : std::uint8_t { leave_running, terminate };
 
 // An observer runs on the caller's thread; throwing stops and reaps the child.
 [[nodiscard]] expected<ProcessReply, ProcessError>

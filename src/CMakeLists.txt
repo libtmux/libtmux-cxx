@@ -3,15 +3,16 @@
 include(GNUInstallDirs)
 
 set(LIBTMUX_SOURCES
-    version.cpp support_versions.cpp support_capabilities.cpp server.cpp backend.cpp snapshot.cpp entities.cpp layout.cpp
-    socket_identity.cpp control.cpp completion_queue.cpp command_engine.cpp async.cpp
+    version.cpp support_versions.cpp support_capabilities.cpp server.cpp server_handles.cpp backend.cpp snapshot.cpp
+    entities.cpp session.cpp window.cpp pane.cpp layout.cpp
+    socket_identity.cpp control.cpp completion_queue.cpp command_engine.cpp async.cpp async_ledger.cpp
     cancellation.cpp process_validation.cpp wait.cpp)
 list(APPEND LIBTMUX_SOURCES support_commands.cpp)
 if(WIN32)
   list(APPEND LIBTMUX_SOURCES process_windows.cpp connection_windows.cpp)
 else()
   list(APPEND LIBTMUX_SOURCES process.cpp posix_child.cpp process_engine.cpp
-       connection.cpp notification_stream.cpp spawn_descriptors.cpp)
+       connection.cpp connection_spawn.cpp notification_stream.cpp spawn_descriptors.cpp)
 endif()
 # No STATIC keyword, so `BUILD_SHARED_LIBS` decides — which is what the
 # design note promised and what a distribution packaging this will reach for.

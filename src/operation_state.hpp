@@ -596,7 +596,7 @@ private:
   Subscription(OperationCancellation<T> cancellation, WeakCompletionMailbox mailbox,
                std::optional<CompletionToken> token) noexcept
       : cancellation_{std::move(cancellation)}, mailbox_{std::move(mailbox)},
-        token_{std::move(token)} {}
+        token_{token} {}
 
   OperationCancellation<T> cancellation_;
   WeakCompletionMailbox mailbox_;

@@ -20,7 +20,7 @@ against that.
 | [`backend.cpp`](backend.cpp) | The default backend: one process per command |
 | `ControlExecutor`, in [`server.cpp`](server.cpp) | The other one: commands over held-open control connections, behind `Server::over_control` |
 | [`process.hpp`](process.hpp), [`process.cpp`](process.cpp) | Spawning, timeouts, capture limits. The only file that knows what a pipe is |
-| [`connection.cpp`](connection.cpp) | The control client lifecycle, request writes, and reply ownership |
+| [`connection.cpp`](connection.cpp), [`connection_spawn.cpp`](connection_spawn.cpp) | The control client lifecycle, request writes, reply ownership, and POSIX child spawn helpers |
 | [`notification_stream.cpp`](notification_stream.cpp) | One bounded notification log with independent consumer cursors |
 
 Contract tests use a scripted executor to pin the argv an operation sends
@@ -31,8 +31,9 @@ servers. The seam also lets control mode supply a second implementation.
 
 | File | Does |
 |---|---|
-| [`entities.cpp`](entities.cpp) | Session, window, pane and buffer operations, and the argv each one sends |
-| [`server.cpp`](server.cpp) | Listing, addressing, and the factories |
+| [`entities.cpp`](entities.cpp), [`session.cpp`](session.cpp), [`window.cpp`](window.cpp), [`pane.cpp`](pane.cpp) | Shared entity helpers, buffer/client operations, and session/window/pane operations |
+| [`server.cpp`](server.cpp), [`server_handles.cpp`](server_handles.cpp) | Listing, addressing, factories, sub-handles (`buffers`, `keys`, `environment`, `options`), and `ServerSnapshot` |
+| [`async.cpp`](async.cpp), [`async_ledger.cpp`](async_ledger.cpp) | Asynchronous command runtime, operations, admission ledger, and leases |
 | [`snapshot.cpp`](snapshot.cpp) | Parsing what tmux printed into the shared row store an entity indexes into |
 | [`control.cpp`](control.cpp) | Control-mode types on the public side of the seam |
 | [`version.cpp`](version.cpp) | Out of line so the package ships a compiled artifact, not headers alone |

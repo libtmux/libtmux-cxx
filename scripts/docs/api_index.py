@@ -48,6 +48,7 @@ HEADER_ORDER = [
     "target.hpp",
     "socket.hpp",
     "format.hpp",
+    "formatters.hpp",
     "version.hpp",
     "lowering.hpp",
     "lowered_node.hpp",

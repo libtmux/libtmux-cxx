@@ -305,15 +305,16 @@ SubprocessBackend::SubprocessBackend(std::vector<std::string> connection,
                                      bool socket_missing, bool startable,
                                      std::optional<std::string> startup_configuration,
                                      CommandObserver observer, ExecutionPolicy policy)
-    : Backend{std::move(observer), policy}, connection_{std::move(connection)},
-      identity_{std::move(identity)}, socket_path_{std::move(socket_path)},
+    : Backend{std::move(observer), std::move(policy)},
+      connection_{std::move(connection)}, identity_{std::move(identity)},
+      socket_path_{std::move(socket_path)},
       selected_socket_path_{std::move(selected_socket_path)},
       socket_alias_{std::move(socket_alias)}, socket_missing_{socket_missing},
       startable_{startable}, startup_configuration_{std::move(startup_configuration)} {}
 
 expected<std::shared_ptr<const SubprocessBackend>, CommandFailure>
-SubprocessBackend::open(std::vector<std::string> connection, CommandObserver observer,
-                        ExecutionPolicy policy) {
+SubprocessBackend::open(const std::vector<std::string>& connection,
+                        CommandObserver observer, ExecutionPolicy policy) {
   const std::string selected = resolved_socket_path(connection).value_or(std::string{});
   auto endpoint = bind_socket_endpoint(connection);
   if (!endpoint.has_value()) {
@@ -325,16 +326,15 @@ SubprocessBackend::open(std::vector<std::string> connection, CommandObserver obs
   auto backend = std::shared_ptr<SubprocessBackend>{new SubprocessBackend{
       std::move(endpoint->connection), std::move(endpoint->socket_path), selected,
       std::move(endpoint->identity), std::move(endpoint->alias), endpoint->missing,
-      false, std::nullopt, std::move(observer), policy}};
+      false, std::nullopt, std::move(observer), std::move(policy)}};
   return std::shared_ptr<const SubprocessBackend>{std::move(backend)};
 }
 
 expected<std::shared_ptr<const SubprocessBackend>, CommandFailure>
-SubprocessBackend::open_startable(std::vector<std::string> connection,
+SubprocessBackend::open_startable(const std::vector<std::string>& connection,
                                   std::optional<std::string> configuration,
                                   CommandObserver observer, ExecutionPolicy policy) {
-  const std::vector<std::string> selector = connection;
-  const std::string selected = resolved_socket_path(selector).value_or(std::string{});
+  const std::string selected = resolved_socket_path(connection).value_or(std::string{});
   auto endpoint = bind_socket_endpoint(connection);
   if (!endpoint.has_value()) {
     return unexpected(CommandFailure{.kind = FailureKind::pipe,
@@ -343,7 +343,7 @@ SubprocessBackend::open_startable(std::vector<std::string> connection,
                                      .diagnostic = std::move(endpoint.error())});
   }
   if (endpoint->missing) {
-    const auto resolved = resolved_socket_path(selector);
+    const auto resolved = resolved_socket_path(connection);
     if (!resolved.has_value()) {
       return unexpected(CommandFailure{
           .kind = FailureKind::validation,
@@ -359,7 +359,7 @@ SubprocessBackend::open_startable(std::vector<std::string> connection,
     // create that directory — the one command guaranteed to skip the step
     // that creates it. tmux's own client then reports "error creating
     // <path>" on stderr but still exits 0, so nothing here saw it fail.
-    endpoint->connection = selector;
+    endpoint->connection = connection;
     endpoint->socket_path = *resolved;
     endpoint->identity = "pending:" + *resolved;
     endpoint->alias.reset();
@@ -367,7 +367,7 @@ SubprocessBackend::open_startable(std::vector<std::string> connection,
   auto backend = std::shared_ptr<SubprocessBackend>{new SubprocessBackend{
       std::move(endpoint->connection), std::move(endpoint->socket_path), selected,
       std::move(endpoint->identity), std::move(endpoint->alias), endpoint->missing,
-      true, std::move(configuration), std::move(observer), policy}};
+      true, std::move(configuration), std::move(observer), std::move(policy)}};
   return std::shared_ptr<const SubprocessBackend>{std::move(backend)};
 }
 
@@ -792,20 +792,20 @@ SubprocessBackend::interpret_failure_unobserved(const CommandRequest& command,
 
 expected<std::string, CommandFailure>
 SubprocessBackend::interpret(const CommandRequest& command, std::size_t allowed_bytes,
-                             ProcessReply reply) const {
-  return interpret_reply(command, allowed_bytes, std::move(reply), true);
+                             const ProcessReply& reply) const {
+  return interpret_reply(command, allowed_bytes, reply, true);
 }
 
 expected<std::string, CommandFailure>
 SubprocessBackend::interpret_unobserved(const CommandRequest& command,
                                         std::size_t allowed_bytes,
-                                        ProcessReply reply) const {
-  return interpret_reply(command, allowed_bytes, std::move(reply), false);
+                                        const ProcessReply& reply) const {
+  return interpret_reply(command, allowed_bytes, reply, false);
 }
 
 expected<std::string, CommandFailure>
 SubprocessBackend::interpret_reply(const CommandRequest& command,
-                                   std::size_t allowed_bytes, ProcessReply reply,
+                                   std::size_t allowed_bytes, const ProcessReply& reply,
                                    bool notify_observer) const {
   const auto reported = [this, &command](CommandFailure failure) {
     return report_failure(command, std::move(failure));

@@ -347,7 +347,7 @@ void ProcessEngine::launch_loop() {
       failure = failure_;
       ++launching_;
     }
-    launch_one(std::move(work), stopping, std::move(failure));
+    launch_one(std::move(work), stopping, failure);
     {
       std::lock_guard lock{mutex_};
       --launching_;
@@ -400,8 +400,8 @@ void ProcessEngine::launch_one(EnginePending work, bool stopping,
     }
   }
   auto launch_gate = channel_->gate_launch();
-  if (launch_gate.failure()) {
-    const auto channel_failure = *launch_gate.failure();
+  if (const auto gate_failure = launch_gate.failure()) {
+    const auto channel_failure = *gate_failure;
     launch_gate.unlock();
     static_cast<void>(work.source.publish(unexpected(
         reported(process_error(ProcessError::Kind::pipe, DeliveryStatus::not_started,

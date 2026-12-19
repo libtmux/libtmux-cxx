@@ -10,6 +10,7 @@
 
 #include "libtmux/abi.hpp"
 #include <concepts>
+#include <cstdint>
 #include <functional>
 #include <ranges>
 #include <string>
@@ -25,7 +26,7 @@ LIBTMUX_NAMESPACE_BEGIN
 ///
 /// `all_of` and `none_of` hold for an empty relation, which is set theory
 /// rather than an oversight; `any_of` is usually what a caller means.
-enum class Quantifier { any_of, all_of, none_of, is };
+enum class Quantifier : std::uint8_t { any_of, all_of, none_of, is };
 
 /// Join two listings on the id one of them carries.
 ///
@@ -128,9 +129,9 @@ template <typename Entity>
   };
   NodeCollector collector;
   lower(test, collector);
-  return FilterExpr<Entity>{typename FilterExpr<Entity>::RelationTest{
+  return FilterExpr<Entity>{std::make_unique<typename FilterExpr<Entity>::RelationTest>(
       std::move(name), static_cast<int>(quantifier), std::move(evaluate),
-      collector.take()}};
+      collector.take())};
 }
 
 template <typename Entity>
@@ -159,9 +160,9 @@ template <typename Entity>
   };
   NodeCollector collector;
   lower(test, collector);
-  return FilterExpr<Entity>{typename FilterExpr<Entity>::RelationTest{
+  return FilterExpr<Entity>{std::make_unique<typename FilterExpr<Entity>::RelationTest>(
       std::move(name), static_cast<int>(Quantifier::is), std::move(evaluate),
-      collector.take()}};
+      collector.take())};
 }
 
 template <typename Child, typename Parent, typename Kind, typename Range>

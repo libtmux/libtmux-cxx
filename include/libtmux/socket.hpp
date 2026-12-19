@@ -16,6 +16,7 @@
 #include "libtmux/expected.hpp"
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,7 +44,7 @@ inline constexpr std::size_t kSocketPathLimit = sizeof(sockaddr_un::sun_path) - 
 ///
 /// Length is the one that surprises: a unix socket path is bounded by the
 /// platform, not by tmux.
-enum class SocketError {
+enum class SocketError : std::uint8_t {
   empty,
   name_has_separator,
   path_too_long,
@@ -97,7 +98,7 @@ socket_path_arguments(std::string_view path) {
 }
 
 /// What chose a socket when the caller named none.
-enum class SocketSource {
+enum class SocketSource : std::uint8_t {
   none,          ///< Neither variable is set: tmux picks the server.
   path_variable, ///< `LIBTMUX_SOCKET_PATH`, tmux `-S`.
   name_variable, ///< `LIBTMUX_SOCKET`, tmux `-L`.

@@ -193,7 +193,12 @@ struct Pipe final {
   std::vector<std::string> result;
   result.reserve(values.size());
   for (const auto& [name, value] : values) {
-    result.push_back(name + "=" + value);
+    std::string entry;
+    entry.reserve(name.size() + 1U + value.size());
+    entry.append(name);
+    entry.push_back('=');
+    entry.append(value);
+    result.push_back(std::move(entry));
   }
   return result;
 }

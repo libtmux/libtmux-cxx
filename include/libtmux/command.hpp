@@ -15,7 +15,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <format>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -31,7 +30,7 @@ LIBTMUX_NAMESPACE_BEGIN
 
 /// Why a command did not produce an answer, in the order a caller would
 /// diagnose them: bad before it left, then how it left, then what came back.
-enum class FailureKind {
+enum class FailureKind : std::uint8_t {
   validation,
   spawn,
   pre_exec,
@@ -430,19 +429,3 @@ public:
 };
 
 LIBTMUX_NAMESPACE_END
-
-/// Formatting a failure is how it reaches a log line, so the type every call
-/// can return knows how to write itself.
-///
-/// Inheriting the string formatter keeps fill, alignment and width working, so
-/// `{:>40}` pads a failure exactly as it pads its text. `__cpp_lib_format` is
-/// deliberately not tested here: libc++ 18 leaves it undefined while
-/// `std::format` works, so guarding on it would drop this from the clang lane
-/// and keep it on the GCC one.
-template <>
-struct std::formatter<libtmux::CommandFailure> : std::formatter<std::string> {
-  template <typename Context>
-  auto format(const libtmux::CommandFailure& failure, Context& context) const {
-    return std::formatter<std::string>::format(libtmux::to_string(failure), context);
-  }
-};

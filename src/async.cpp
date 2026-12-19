@@ -1,447 +1,26 @@
-#include "libtmux/async.hpp"
-#include "libtmux/detail/command_completion.hpp"
-
-#include "backend.hpp"
-#include "command_engine.hpp"
-#include "completion_queue.hpp"
-#include "deadline.hpp"
-#include "operation_state.hpp"
-#include "process.hpp"
-#include "process_validation.hpp"
-#if !defined(_WIN32)
-#include "process_engine.hpp"
-#endif
-
-#include <algorithm>
-#include <atomic>
-#include <condition_variable>
-#include <cstdint>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <new>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <string_view>
-#include <thread>
-#include <utility>
-#include <vector>
-
-#include "libtmux/server.hpp"
+#include "async_runtime_internal.hpp"
 
 LIBTMUX_NAMESPACE_BEGIN
 
-namespace {
-
-[[nodiscard]] ReadyStatus to_ready_status(detail::QueueReadyStatus status) {
-  switch (status) {
-  case detail::QueueReadyStatus::ready:
-    return ReadyStatus::ready;
-  case detail::QueueReadyStatus::timeout:
-    return ReadyStatus::timeout;
-  case detail::QueueReadyStatus::closed:
-    return ReadyStatus::closed;
-  }
-  return ReadyStatus::closed;
-}
-
-[[nodiscard]] CommandFailure immediate_failure(FailureKind kind,
-                                               std::string diagnostic) {
-  return CommandFailure{.kind = kind,
-                        .delivery = DeliveryStatus::not_started,
-                        .exit_code = 0,
-                        .diagnostic = std::move(diagnostic)};
-}
-
-[[nodiscard]] CommandFailure
-accepted_internal_failure(std::string_view diagnostic) noexcept {
-  CommandFailure failure{.kind = FailureKind::pipe,
-                         .delivery = DeliveryStatus::indeterminate,
-                         .diagnostic = {}};
-  // A diagnostic allocation must not interrupt completion of admitted work.
-  try {
-    failure.diagnostic.assign(diagnostic);
-  } catch (const std::bad_alloc&) {
-  }
-  return failure;
-}
-
+using detail::async_runtime::accepted_internal_failure;
+using detail::async_runtime::ActiveObserverDisposition;
+using detail::async_runtime::ActiveReadinessWait;
+using detail::async_runtime::immediate_failure;
+using detail::async_runtime::Observation;
+using detail::async_runtime::ObserverLeg;
+using detail::async_runtime::ObserverRecord;
+using detail::async_runtime::ResultHooks;
+using detail::async_runtime::RuntimeLease;
+using detail::async_runtime::RuntimeLedger;
+using detail::async_runtime::to_ready_status;
 #if !defined(_WIN32)
-[[nodiscard]] FailureKind process_failure_kind(detail::ProcessError::Kind kind) {
-  switch (kind) {
-  case detail::ProcessError::Kind::validation:
-    return FailureKind::validation;
-  case detail::ProcessError::Kind::spawn:
-    return FailureKind::spawn;
-  case detail::ProcessError::Kind::pre_exec:
-    return FailureKind::pre_exec;
-  case detail::ProcessError::Kind::pipe:
-  case detail::ProcessError::Kind::output_limit:
-    return FailureKind::pipe;
-  case detail::ProcessError::Kind::timeout:
-    return FailureKind::timeout;
-  case detail::ProcessError::Kind::cancelled:
-    return FailureKind::cancelled;
-  }
-  return FailureKind::pipe;
-}
-#endif
-
-class RuntimeLedger final {
-public:
-  explicit RuntimeLedger(std::size_t capacity) noexcept : capacity_{capacity} {}
-
-  [[nodiscard]] bool accepting() const noexcept {
-    std::lock_guard lock{mutex_};
-    return accepting_;
-  }
-
-  void stop() noexcept {
-    std::lock_guard lock{mutex_};
-    accepting_ = false;
-  }
-
-  [[nodiscard]] bool full() const noexcept {
-    std::lock_guard lock{mutex_};
-    return in_flight_ >= capacity_;
-  }
-
-  void refuse() noexcept {
-    std::lock_guard lock{mutex_};
-    ++refused_;
-  }
-
-  [[nodiscard]] CommandRuntimeSnapshot snapshot() const noexcept {
-    std::lock_guard lock{mutex_};
-    return CommandRuntimeSnapshot{.capacity = capacity_,
-                                  .in_flight = in_flight_,
-                                  .pending_results = pending_results_,
-                                  .pending_observers = pending_observers_,
-                                  .accepted = accepted_,
-                                  .refused = refused_,
-                                  .completed = completed_,
-                                  .accepting = accepting_};
-  }
-
-private:
-  friend class RuntimeLease;
-
-  mutable std::mutex mutex_;
-  std::size_t capacity_{};
-  std::size_t in_flight_{};
-  std::size_t pending_results_{};
-  std::size_t pending_observers_{};
-  std::uint64_t accepted_{};
-  std::uint64_t refused_{};
-  std::uint64_t completed_{};
-  bool accepting_{true};
-};
-
-class RuntimeLease final {
-public:
-  explicit RuntimeLease(std::shared_ptr<RuntimeLedger> ledger) noexcept
-      : ledger_{std::move(ledger)} {}
-
-  void admit(bool has_observer) noexcept {
-    std::lock_guard lock{ledger_->mutex_};
-    admitted_ = true;
-    observer_finished_ = !has_observer;
-    ++ledger_->in_flight_;
-    ++ledger_->pending_results_;
-    if (has_observer) {
-      ++ledger_->pending_observers_;
-    }
-    ++ledger_->accepted_;
-  }
-
-  void complete() noexcept {
-    std::lock_guard lock{ledger_->mutex_};
-    if (admitted_ && !completed_) {
-      completed_ = true;
-      ++ledger_->completed_;
-    }
-  }
-
-  void finish_transport() noexcept { finish(Leg::transport); }
-  void finish_result() noexcept { finish(Leg::result); }
-  void finish_observer() noexcept { finish(Leg::observer); }
-
-private:
-  enum class Leg { transport, result, observer };
-
-  void finish(Leg leg) noexcept {
-    std::lock_guard lock{ledger_->mutex_};
-    if (!admitted_) {
-      return;
-    }
-    switch (leg) {
-    case Leg::transport:
-      transport_finished_ = true;
-      break;
-    case Leg::result:
-      if (!result_finished_) {
-        result_finished_ = true;
-        --ledger_->pending_results_;
-      }
-      break;
-    case Leg::observer:
-      if (!observer_finished_) {
-        observer_finished_ = true;
-        --ledger_->pending_observers_;
-      }
-      break;
-    }
-    if (!released_ && transport_finished_ && result_finished_ && observer_finished_) {
-      released_ = true;
-      --ledger_->in_flight_;
-    }
-  }
-
-  std::shared_ptr<RuntimeLedger> ledger_;
-  bool admitted_{};
-  bool completed_{};
-  bool transport_finished_{};
-  bool result_finished_{};
-  bool observer_finished_{};
-  bool released_{};
-};
-
-class ResultHooks final : public detail::OperationHooks {
-public:
-  explicit ResultHooks(std::shared_ptr<RuntimeLease> lease) noexcept
-      : lease_{std::move(lease)} {}
-
-  void wake_reactor() noexcept override {}
-
-  void release_admission() noexcept override {
-    if (lease_) {
-      lease_->finish_result();
-      lease_.reset();
-    }
-  }
-
-private:
-  std::shared_ptr<RuntimeLease> lease_;
-};
-
-class ObserverLeg final {
-public:
-  explicit ObserverLeg(std::shared_ptr<RuntimeLease> lease) noexcept
-      : lease_{std::move(lease)} {}
-  ~ObserverLeg() { release(); }
-  ObserverLeg(const ObserverLeg&) = delete;
-  ObserverLeg& operator=(const ObserverLeg&) = delete;
-  ObserverLeg(ObserverLeg&& other) noexcept : lease_{std::move(other.lease_)} {}
-  ObserverLeg& operator=(ObserverLeg&&) = delete;
-
-  void release() noexcept {
-    if (lease_) {
-      lease_->finish_observer();
-      lease_.reset();
-    }
-  }
-
-private:
-  std::shared_ptr<RuntimeLease> lease_;
-};
-
-struct Observation final {
-  CommandObserver callback;
-  std::string command;
-  std::vector<std::string> argv;
-  CommandFailure failure;
-  bool failed{};
-  // Measured from admission to the result being ready, which for an
-  // asynchronous command is the wait a caller actually paid — not the span
-  // the dispatching thread spent inside tmux.
-  std::chrono::steady_clock::time_point started{std::chrono::steady_clock::now()};
-  std::optional<std::chrono::nanoseconds> elapsed{};
-
-  void dispatch() const {
-    callback(CommandReport{.command = command,
-                           .argv = argv,
-                           .failure = failed ? &failure : nullptr,
-                           .elapsed = elapsed});
-  }
-};
-
-class ObserverRecord final {
-public:
-  ObserverRecord(std::shared_ptr<Observation> observation,
-                 std::shared_ptr<RuntimeLease> lease) noexcept
-      : observation_{std::move(observation)}, leg_{std::move(lease)} {}
-  ~ObserverRecord() {
-    leg_.release();
-    observation_.reset();
-  }
-  ObserverRecord(const ObserverRecord&) = delete;
-  ObserverRecord& operator=(const ObserverRecord&) = delete;
-  ObserverRecord(ObserverRecord&&) noexcept = default;
-  ObserverRecord& operator=(ObserverRecord&&) = delete;
-
-  void operator()() {
-    leg_.release();
-    observation_->dispatch();
-  }
-
-private:
-  std::shared_ptr<Observation> observation_;
-  ObserverLeg leg_;
-};
-
-class ActiveObserverDisposition final {
-public:
-  explicit ActiveObserverDisposition(std::atomic_size_t& active) noexcept
-      : active_{active} {
-    active_.fetch_add(1U);
-  }
-  ~ActiveObserverDisposition() { active_.fetch_sub(1U); }
-  ActiveObserverDisposition(const ActiveObserverDisposition&) = delete;
-  ActiveObserverDisposition& operator=(const ActiveObserverDisposition&) = delete;
-
-private:
-  std::atomic_size_t& active_;
-};
-
-// Blocked `wait_ready` callers, which `close` waits out. Never held by the
-// closing thread: `wait_ready` runs no caller code.
-class ActiveReadinessWait final {
-public:
-  ActiveReadinessWait(std::atomic_size_t& active, std::mutex& mutex,
-                      std::condition_variable& idle) noexcept
-      : active_{active}, mutex_{mutex}, idle_{idle} {
-    active_.fetch_add(1U);
-  }
-  ~ActiveReadinessWait() {
-    const std::lock_guard<std::mutex> lock{mutex_};
-    if (active_.fetch_sub(1U) == 1U) {
-      idle_.notify_all();
-    }
-  }
-  ActiveReadinessWait(const ActiveReadinessWait&) = delete;
-  ActiveReadinessWait& operator=(const ActiveReadinessWait&) = delete;
-
-private:
-  std::atomic_size_t& active_;
-  std::mutex& mutex_;
-  std::condition_variable& idle_;
-};
-
-#if !defined(_WIN32)
-#if defined(LIBTMUX_FAULT_INJECTION)
-std::mutex launch_observer_mutex;
-std::function<void(const detail::ProcessRequest&)> runtime_launch_observer;
-std::function<void()> runtime_completion_observer;
-std::optional<detail::RuntimeFailurePoint> runtime_action_failure;
-bool fail_runtime_start{};
-bool fail_runtime_subscription{};
-bool force_windows_validation{};
-
-[[nodiscard]] std::function<void(const detail::ProcessRequest&)>
-copy_runtime_launch_observer() {
-  std::lock_guard lock{launch_observer_mutex};
-  return runtime_launch_observer;
-}
-
-[[nodiscard]] bool consume_runtime_start_failure() {
-  std::lock_guard lock{launch_observer_mutex};
-  return std::exchange(fail_runtime_start, false);
-}
-
-[[nodiscard]] bool consume_runtime_subscription_failure() {
-  std::lock_guard lock{launch_observer_mutex};
-  return std::exchange(fail_runtime_subscription, false);
-}
-
-[[nodiscard]] bool use_windows_validation_for_test() {
-  std::lock_guard lock{launch_observer_mutex};
-  return force_windows_validation;
-}
-
-[[nodiscard]] bool consume_runtime_action_failure(detail::RuntimeFailurePoint point) {
-  std::lock_guard lock{launch_observer_mutex};
-  if (runtime_action_failure != point) {
-    return false;
-  }
-  runtime_action_failure.reset();
-  return true;
-}
-
-void notify_runtime_completion_observer() noexcept {
-  std::function<void()> observer;
-  try {
-    {
-      std::lock_guard lock{launch_observer_mutex};
-      observer = runtime_completion_observer;
-    }
-    if (observer) {
-      observer();
-    }
-  } catch (...) {
-  }
-}
-#else
-// Without fault injection there is no state to consult, and every caller below
-// asks the same questions. Answering them as constants leaves the runtime's own
-// code unguarded and folds each branch away, so the shipped archive carries
-// neither the lock nor the paths that only a test could reach.
-[[nodiscard]] constexpr bool consume_runtime_start_failure() noexcept { return false; }
-[[nodiscard]] constexpr bool consume_runtime_subscription_failure() noexcept {
-  return false;
-}
-[[nodiscard]] constexpr bool use_windows_validation_for_test() noexcept {
-  return false;
-}
-[[nodiscard]] constexpr bool
-consume_runtime_action_failure(detail::RuntimeFailurePoint) noexcept {
-  return false;
-}
-[[nodiscard]] inline std::function<void(const detail::ProcessRequest&)>
-copy_runtime_launch_observer() {
-  return {};
-}
-inline void notify_runtime_completion_observer() noexcept {}
-#endif
-#endif
-
-} // namespace
-
-#if !defined(_WIN32) && defined(LIBTMUX_FAULT_INJECTION)
-namespace detail {
-
-void set_runtime_launch_observer_for_test(
-    std::function<void(const ProcessRequest&)> observer) {
-  std::lock_guard lock{launch_observer_mutex};
-  runtime_launch_observer = std::move(observer);
-}
-
-void fail_next_runtime_action_for_test(RuntimeFailurePoint point) {
-  std::lock_guard lock{launch_observer_mutex};
-  runtime_action_failure = point;
-}
-
-void set_runtime_completion_observer_for_test(std::function<void()> observer) {
-  std::lock_guard lock{launch_observer_mutex};
-  runtime_completion_observer = std::move(observer);
-}
-
-void fail_next_runtime_start_for_test() {
-  std::lock_guard lock{launch_observer_mutex};
-  fail_runtime_start = true;
-}
-
-void fail_next_runtime_subscription_for_test() {
-  std::lock_guard lock{launch_observer_mutex};
-  fail_runtime_subscription = true;
-}
-
-void force_runtime_windows_validation_for_test(bool enabled) {
-  std::lock_guard lock{launch_observer_mutex};
-  force_windows_validation = enabled;
-}
-
-} // namespace detail
+using detail::async_runtime::consume_runtime_action_failure;
+using detail::async_runtime::consume_runtime_start_failure;
+using detail::async_runtime::consume_runtime_subscription_failure;
+using detail::async_runtime::copy_runtime_launch_observer;
+using detail::async_runtime::notify_runtime_completion_observer;
+using detail::async_runtime::process_failure_kind;
+using detail::async_runtime::use_windows_validation_for_test;
 #endif
 
 #if !defined(_WIN32)
@@ -511,7 +90,7 @@ struct CommandRuntime::State final {
 
   using Submission = expected<std::unique_ptr<CommandOperation::State>, CommandFailure>;
 
-  [[nodiscard]] Submission submit(std::shared_ptr<const detail::Backend> backend,
+  [[nodiscard]] Submission submit(const std::shared_ptr<const detail::Backend>& backend,
                                   CommandRequest command,
                                   std::optional<std::chrono::milliseconds> timeout,
                                   std::optional<std::size_t> output_limit,
@@ -534,12 +113,12 @@ struct CommandRuntime::State final {
       checked = subprocess->check_command(command, budget.remaining());
     }
 #endif
-    return submit_checked(std::move(backend), std::move(command), budget, output_limit,
+    return submit_checked(backend, std::move(command), budget, output_limit,
                           std::move(checked), completion);
   }
 
   [[nodiscard]] Submission submit_checked(
-      std::shared_ptr<const detail::Backend> backend, CommandRequest command,
+      const std::shared_ptr<const detail::Backend>& backend, CommandRequest command,
       const detail::Deadline& budget, std::optional<std::size_t> output_limit,
       [[maybe_unused]] Checked checked, detail::CommandCompletion* completion) {
     // The submission lock makes preflight, admission, engine submission, and task
@@ -710,7 +289,7 @@ struct CommandRuntime::State final {
         }};
 #endif
 
-    if (observation) {
+    if (observation && observer_token.has_value()) {
       const bool registered = observers_.register_record(
           *observer_token, ObserverRecord{observation, lease});
       if (!registered) {

@@ -97,6 +97,38 @@ was recorded as it landed.
 
   After: `if (!options.name.has_value() || options.name->empty()) reject();`
 
+- Move `std::formatter` specializations for `CommandFailure`, `EntityId`,
+  `Session`, `Window`, `Pane`, and `Client` from `libtmux/command.hpp` and
+  `libtmux/entities.hpp` into opt-in `libtmux/formatters.hpp` (included by
+  `libtmux/libtmux.hpp`). Source-breaking for callers that format those types
+  without including `libtmux/libtmux.hpp`. (#259)
+
+  Before: `#include "libtmux/entities.hpp"`
+
+  After: `#include "libtmux/formatters.hpp"`
+
+- Give small public enums across `libtmux/` and `libtmux::test` (including
+  per-entity `Field` enums, `FailureKind`, `ServerImplementation`,
+  `BackendKind`, `ServerFeature`, `CardinalityError`, `VersionError`,
+  `SocketMode`, `KeyError`, `LoweredNode::Kind`, `TargetError`, `Quantifier`,
+  `StringOp`, `NumberOp`, `Combine`, `LookupParseError`, `SocketError`, and
+  `SocketSource`) an explicit `std::uint8_t` underlying type under ABI `v4`.
+  ABI-breaking; rebuild consumers. (#259)
+
+  Before: `enum class FailureKind { ... };` (default `int`)
+
+  After: `enum class FailureKind : std::uint8_t { ... };`
+
+- Box `FilterExpr::RelationTest` behind `std::unique_ptr<RelationTest>` in
+  `FilterExpr::Node` (shrinking `FilterExpr<Pane>` from 128 bytes to 64 bytes
+  on libc++) and flatten same-mode `Group` operands in `operator&&` and
+  `operator||` while preserving mixed nesting. Source- and ABI-breaking for
+  code inspecting `FilterExpr::Node` directly. (#259)
+
+  Before: `std::variant<StringTest, BoolTest, NumberTest, Group, Negation, RelationTest>`
+
+  After: `std::variant<StringTest, BoolTest, NumberTest, Group, Negation, std::unique_ptr<RelationTest>>`
+
 - Remove superseded `Window::target()`. Source-breaking. Use
   `window.checked_target()` or typed `WindowId` / `Window` methods instead.
   (#253)

@@ -36,7 +36,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstddef>
-#include <format>
+#include <cstdint>
 #include <functional>
 #include <iosfwd>
 #include <memory>
@@ -510,7 +510,7 @@ private:
 class Session : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"session"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     name,
     attached,
@@ -731,7 +731,7 @@ class Window : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"window"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     name,
     active,
@@ -1037,7 +1037,7 @@ class Pane : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"pane"};
   static constexpr std::string_view kSessionNameField{"session_name"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     id,
     command,
     active,
@@ -1370,7 +1370,7 @@ public:
 class Command : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"command"};
-  enum class Field : std::size_t { name, alias, usage, count_ };
+  enum class Field : std::uint8_t { name, alias, usage, count_ };
   static constexpr std::array kFields = detail::make_field_names<Field>({{
       {Field::name, "command_list_name"},
       {Field::alias, "command_list_alias"},
@@ -1419,7 +1419,7 @@ public:
 class Buffer : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"buffer"};
-  enum class Field : std::size_t { name, size, sample, created, count_ };
+  enum class Field : std::uint8_t { name, size, sample, created, count_ };
   static constexpr std::array kFields = detail::make_field_names<Field>({{
       {Field::name, "buffer_name"},
       {Field::size, "buffer_size"},
@@ -1478,7 +1478,7 @@ private:
 class Client : private detail::Row {
 public:
   static constexpr std::string_view kNoun{"client"};
-  enum class Field : std::size_t {
+  enum class Field : std::uint8_t {
     name,
     session_name,
     read_only,
@@ -1607,8 +1607,8 @@ std::ostream& operator<<(std::ostream& stream, const Pane& pane);
 std::ostream& operator<<(std::ostream& stream, const Client& client);
 
 /// The same text as a value, for a caller building a message rather than
-/// writing to a stream. `std::format` reaches these through the formatters at
-/// the end of this header.
+/// writing to a stream. `std::format` reaches these through
+/// `libtmux/formatters.hpp` (included by `libtmux/libtmux.hpp`).
 [[nodiscard]] std::string to_string(const Session& session);
 [[nodiscard]] std::string to_string(const Window& window);
 [[nodiscard]] std::string to_string(const Pane& pane);
@@ -1891,43 +1891,4 @@ template <> struct std::hash<libtmux::Pane> {
 /// Hashing a client, on the same terms as its equality.
 template <> struct std::hash<libtmux::Client> {
   [[nodiscard]] std::size_t operator()(const libtmux::Client& value) const noexcept;
-};
-
-/// An entity formats as it prints.
-///
-/// Inheriting the string formatter keeps fill, alignment and width working, so
-/// `{:>24}` pads a pane exactly as it pads its text. `__cpp_lib_format` is
-/// deliberately not tested: libc++ 18 leaves it undefined while `std::format`
-/// works, so guarding on it would drop these from the clang lane and keep them
-/// on the GCC one.
-template <typename Kind>
-struct std::formatter<libtmux::EntityId<Kind>> : std::formatter<std::string_view> {
-  template <typename Context>
-  auto format(const libtmux::EntityId<Kind>& value, Context& context) const {
-    return std::formatter<std::string_view>::format(value.value(), context);
-  }
-};
-template <> struct std::formatter<libtmux::Session> : std::formatter<std::string> {
-  template <typename Context>
-  auto format(const libtmux::Session& value, Context& context) const {
-    return std::formatter<std::string>::format(libtmux::to_string(value), context);
-  }
-};
-template <> struct std::formatter<libtmux::Window> : std::formatter<std::string> {
-  template <typename Context>
-  auto format(const libtmux::Window& value, Context& context) const {
-    return std::formatter<std::string>::format(libtmux::to_string(value), context);
-  }
-};
-template <> struct std::formatter<libtmux::Pane> : std::formatter<std::string> {
-  template <typename Context>
-  auto format(const libtmux::Pane& value, Context& context) const {
-    return std::formatter<std::string>::format(libtmux::to_string(value), context);
-  }
-};
-template <> struct std::formatter<libtmux::Client> : std::formatter<std::string> {
-  template <typename Context>
-  auto format(const libtmux::Client& value, Context& context) const {
-    return std::formatter<std::string>::format(libtmux::to_string(value), context);
-  }
 };
