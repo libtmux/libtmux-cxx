@@ -344,7 +344,7 @@ expected<Window, CommandFailure> Session::new_window(std::string_view name) cons
 }
 
 expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) const {
-  if (options.name.empty()) {
+  if (!options.name.has_value() || options.name->empty()) {
     return unexpected(rejected("window name is empty"));
   }
   if (auto refusal =
@@ -352,9 +352,10 @@ expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) c
                   "psmux can report a failed new-window as an existing window")) {
     return unexpected(std::move(*refusal));
   }
+  const std::string_view window_name = *options.name;
   if (backend() != nullptr) {
     if (auto invalid =
-            detail::refuse_name_on_exact_37(*backend(), options.name, "window")) {
+            detail::refuse_name_on_exact_37(*backend(), window_name, "window")) {
       return unexpected(std::move(*invalid));
     }
   }
@@ -363,29 +364,29 @@ expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) c
     target += ":" + std::to_string(*options.index);
   }
   CommandRequest command{"new-window", "-t", std::move(target),
-                         "-P",         "-n", escape_literal(options.name)};
+                         "-P",         "-n", escape_literal(window_name)};
   if (!options.focus) {
     command.emplace_back("-d");
   }
   if (options.after_current) {
     command.emplace_back("-a");
   }
-  if (!options.start_directory.empty()) {
+  if (options.start_directory.has_value() && !options.start_directory->empty()) {
     command.emplace_back("-c");
-    command.push_back(escape_literal(options.start_directory));
+    command.push_back(escape_literal(*options.start_directory));
   }
   if (const auto env = detail::append_environment(command, options.environment);
       !env.has_value()) {
     return unexpected(env.error());
   }
-  if (!options.shell_command.empty()) {
+  if (options.shell_command.has_value() && !options.shell_command->empty()) {
     // Positional, so it goes last and after `--`: a command beginning with a
     // dash is data here, not a flag of new-window.
     command.emplace_back("--");
-    command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
+    command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Window>(backend(), std::move(command), FormatArgument::flag,
-                                    options.name, {}, session_route(*this));
+                                    window_name, {}, session_route(*this));
 }
 
 expected<void, CommandFailure> Session::rename(std::string_view name) const {
@@ -524,11 +525,6 @@ expected<void, CommandFailure> Session::set_hook(std::string_view name,
 
 // --- Window ----------------------------------------------------------------
 
-std::string Window::target() const {
-  auto result = checked_target();
-  return result.has_value() ? *std::move(result) : std::string{};
-}
-
 expected<std::string, CommandFailure> Window::checked_target() const {
   if (auto refusal =
           refused(ServerFeature::reusable_window_target,
@@ -549,7 +545,8 @@ std::string window_command_target(const Window& window) {
 #if defined(_WIN32)
   return window.id().str();
 #else
-  return window.target();
+  auto result = window.checked_target();
+  return result.has_value() ? *std::move(result) : std::string{};
 #endif
 }
 
@@ -651,17 +648,17 @@ expected<Pane, CommandFailure> Window::split(SplitOptions options) const {
     command.emplace_back("-l");
     command.push_back(std::to_string(*options.percentage) + "%");
   }
-  if (!options.start_directory.empty()) {
+  if (options.start_directory.has_value() && !options.start_directory->empty()) {
     command.emplace_back("-c");
-    command.push_back(escape_literal(options.start_directory));
+    command.push_back(escape_literal(*options.start_directory));
   }
   if (const auto env = detail::append_environment(command, options.environment);
       !env.has_value()) {
     return unexpected(env.error());
   }
-  if (!options.shell_command.empty()) {
+  if (options.shell_command.has_value() && !options.shell_command->empty()) {
     command.emplace_back("--");
-    command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
+    command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Pane>(
       backend(), std::move(command), FormatArgument::flag,
@@ -802,8 +799,8 @@ expected<void, CommandFailure> Window::link_to(const Session& target) const {
                              "psmux cannot link a window between sessions")) {
     return unexpected(std::move(*refusal));
   }
-  return effect(
-      run({"link-window", "-s", this->target(), "-t", session_target(target) + ":"}));
+  return effect(run({"link-window", "-s", window_command_target(*this), "-t",
+                     session_target(target) + ":"}));
 }
 
 expected<void, CommandFailure> Window::unlink() const {
@@ -1209,17 +1206,17 @@ expected<Pane, CommandFailure> Pane::split(SplitOptions options) const {
     command.emplace_back("-l");
     command.push_back(std::to_string(*options.percentage) + "%");
   }
-  if (!options.start_directory.empty()) {
+  if (options.start_directory.has_value() && !options.start_directory->empty()) {
     command.emplace_back("-c");
-    command.push_back(escape_literal(options.start_directory));
+    command.push_back(escape_literal(*options.start_directory));
   }
   if (const auto env = detail::append_environment(command, options.environment);
       !env.has_value()) {
     return unexpected(env.error());
   }
-  if (!options.shell_command.empty()) {
+  if (options.shell_command.has_value() && !options.shell_command->empty()) {
     command.emplace_back("--");
-    command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
+    command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Pane>(
       backend(), std::move(command), FormatArgument::flag,
@@ -1602,10 +1599,6 @@ expected<void, CommandFailure> Pane::set_title(std::string_view title) const {
       run({"select-pane", "-t", pane_target(*this), "-T", escape_literal(title)}));
 }
 
-expected<void, CommandFailure> Pane::respawn(bool replace_running) const {
-  return respawn(RespawnOptions{.replace_running = replace_running});
-}
-
 expected<void, CommandFailure> Pane::respawn(RespawnOptions options) const {
   if (auto refusal = refused(ServerFeature::captured_mutation,
                              "psmux respawn-pane can terminate the session server")) {
@@ -1615,9 +1608,9 @@ expected<void, CommandFailure> Pane::respawn(RespawnOptions options) const {
   if (options.replace_running) {
     command.emplace_back("-k");
   }
-  if (!options.start_directory.empty()) {
+  if (options.start_directory.has_value() && !options.start_directory->empty()) {
     command.emplace_back("-c");
-    command.push_back(escape_literal(options.start_directory));
+    command.push_back(escape_literal(*options.start_directory));
   }
   return effect(run(command));
 }
@@ -1707,7 +1700,8 @@ expected<void, CommandFailure> Pane::unset_option(std::string_view name) const {
 
 // --- Client ----------------------------------------------------------------
 
-expected<void, CommandFailure> Pane::paste(const Buffer& buffer, bool consume) const {
+expected<void, CommandFailure> Pane::paste(const Buffer& buffer,
+                                           PasteOptions options) const {
   if (from_different_servers(*this, buffer)) {
     return unexpected(crossed_servers());
   }
@@ -1717,8 +1711,11 @@ expected<void, CommandFailure> Pane::paste(const Buffer& buffer, bool consume) c
   }
   std::vector<std::string> command{"paste-buffer", "-t", pane_target(*this), "-b",
                                    std::string{buffer.name()}};
-  if (consume) {
+  if (options.consume) {
     command.emplace_back("-d");
+  }
+  if (options.bracketed) {
+    command.emplace_back("-p");
   }
   return effect(run(command));
 }

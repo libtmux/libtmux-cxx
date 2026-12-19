@@ -92,8 +92,7 @@ The following capability boundaries fail before dispatch on Windows:
   commands, and window targets.
 
 `Session::attach_command()` and `Window::checked_target()` return an explicit
-unsupported failure on Windows. `Window::target()` retains its empty
-compatibility sentinel. Ambiguous `-L default`, unsafe registry names, and
+unsupported failure on Windows. Ambiguous `-L default`, unsafe registry names, and
 typed arguments containing psmux command separators or line breaks are
 malformed requests instead, so they report `FailureKind::validation`.
 

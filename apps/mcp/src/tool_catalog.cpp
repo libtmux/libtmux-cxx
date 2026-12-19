@@ -2640,16 +2640,16 @@ resolve_session(const Server& server, std::string_view target) {
         static std::atomic_uint64_t sequence{0U};
         NewSessionOptions options;
         options.name = optional(arguments, "name");
-        if (options.name.empty()) {
+        if (!options.name.has_value() || options.name->empty()) {
           options.name = "libtmux-mcp-" + std::to_string(++sequence);
         }
         options.first_window_name = optional(arguments, "windowName");
         options.start_directory = optional(arguments, "startDirectory");
         if (arguments.contains("width")) {
-          options.width = static_cast<int>(integer(arguments, "width"));
+          options.width = integer(arguments, "width");
         }
         if (arguments.contains("height")) {
-          options.height = static_cast<int>(integer(arguments, "height"));
+          options.height = integer(arguments, "height");
         }
         const auto session = server.new_session(std::move(options));
         return session.has_value()
@@ -2682,7 +2682,7 @@ resolve_session(const Server& server, std::string_view target) {
         }
         NewWindowOptions options;
         options.name = optional(arguments, "name");
-        if (options.name.empty()) {
+        if (!options.name.has_value() || options.name->empty()) {
           options.name = "libtmux-mcp-" + std::to_string(++sequence);
         }
         options.start_directory = optional(arguments, "startDirectory");
@@ -3180,7 +3180,7 @@ resolve_session(const Server& server, std::string_view target) {
         auto edit = detail::note_literal_write(
             detail::pane_server_identity(server, *final), pane->id().str(), typed_text,
             boolean(arguments, "enter"));
-        const auto answer = pane->paste(*buffer, true);
+        const auto answer = pane->paste(*buffer, {.consume = true});
         if (!answer.has_value()) {
           if (answer.error().delivery != DeliveryStatus::not_started) {
             edit.commit();

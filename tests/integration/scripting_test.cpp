@@ -85,7 +85,7 @@ TEST(Scripting, ABackgroundedCommandRunsWithoutBeingWaitedFor) {
   // Failing and backgrounded: the call succeeds because tmux stops waiting
   // once the command has started, which is the difference being asserted.
   ASSERT_TRUE(
-      server.run_shell("touch " + evidence.string() + "; exit 3", /*background=*/true)
+      server.run_shell("touch " + evidence.string() + "; exit 3", {.background = true})
           .has_value());
 
   const auto deadline = std::chrono::steady_clock::now() + 5s;

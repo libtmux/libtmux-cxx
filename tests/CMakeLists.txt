@@ -1076,6 +1076,7 @@ foreach(
   parse_refuses_a_const_temporary
   relation_join_refuses_a_temporary
   parent_join_refuses_a_temporary
+  parent_join_refuses_a_produced_element
   entity_ids_do_not_mix
   entity_id_value_refuses_a_temporary
   session_name_refuses_a_temporary
@@ -1102,6 +1103,9 @@ foreach(
   filter_window_session_id_rejects_pane_id
   children_join_rejects_wrong_id_kind
   parent_join_rejects_wrong_id_kind
+  chain_new_window_rejects_pane_id
+  chain_send_text_rejects_window_id
+  chain_send_line_rejects_session_id
   no_implicit_submit)
   set(probe_source "${probe}")
   set(probe_definition "")
@@ -1111,6 +1115,9 @@ foreach(
   elseif(probe STREQUAL "parent_join_refuses_a_temporary")
     set(probe_source relation_join_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_PARENT_JOIN)
+  elseif(probe STREQUAL "parent_join_refuses_a_produced_element")
+    set(probe_source relation_join_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PARENT_PRODUCED)
   elseif(probe STREQUAL "session_name_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
   elseif(probe STREQUAL "window_layout_refuses_a_temporary")
@@ -1179,6 +1186,14 @@ foreach(
   elseif(probe STREQUAL "parent_join_rejects_wrong_id_kind")
     set(probe_source relation_join_rejects_wrong_id_kind)
     set(probe_definition LIBTMUX_TEST_PARENT_WRONG_ID_KIND)
+  elseif(probe STREQUAL "chain_new_window_rejects_pane_id")
+    set(probe_source chain_rejects_wrong_id_kind)
+  elseif(probe STREQUAL "chain_send_text_rejects_window_id")
+    set(probe_source chain_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_CHAIN_SEND_TEXT_WINDOW_ID)
+  elseif(probe STREQUAL "chain_send_line_rejects_session_id")
+    set(probe_source chain_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_CHAIN_SEND_LINE_SESSION_ID)
   endif()
   add_library(libtmux_compile_${probe} OBJECT EXCLUDE_FROM_ALL
               compile/${probe_source}.cpp)

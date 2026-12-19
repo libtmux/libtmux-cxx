@@ -141,7 +141,7 @@ TEST(WaitContracts, AMatchSplitAcrossAWrappedRowIsFound) {
   const auto waited = pane->wait_for_text(head + tail, options);
   typist.join();
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched) << "path " << static_cast<int>(waited->path);
+  EXPECT_TRUE(waited->matched()) << "path " << static_cast<int>(waited->path);
   EXPECT_FALSE(waited->matched_at_entry) << "the line printed after the wait began";
   EXPECT_EQ(waited->path,
             lane.running < k37 ? WaitPath::capture_polling : WaitPath::control_output);
@@ -157,14 +157,18 @@ TEST(WaitContracts, ADeadPaneEndsTheWaitWithTheOutputSoFar) {
   }};
   libtmux::WaitOptions options;
   options.timeout = 10s;
-  options.on_progress = [&began](std::chrono::milliseconds, WaitPath) { began = true; };
+  options.hooks.on_progress = [&began](std::chrono::milliseconds, WaitPath) {
+    began = true;
+  };
   const auto waited = pane.wait_for_text("never-printed", options);
   killer.join();
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->pane_died);
-  EXPECT_FALSE(waited->reason.empty());
-  EXPECT_FALSE(waited->matched);
-  EXPECT_FALSE(waited->timed_out);
+  EXPECT_TRUE(waited->pane_died());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::pane_died);
+  ASSERT_TRUE(waited->reason.has_value());
+  EXPECT_FALSE(waited->reason->empty());
+  EXPECT_FALSE(waited->matched());
+  EXPECT_FALSE(waited->timed_out());
   EXPECT_NE(waited->text.find("before-death"), std::string::npos) << waited->text;
   EXPECT_LT(waited->elapsed, 8s);
 }
@@ -179,14 +183,18 @@ TEST(WaitContracts, AKilledServerEndsTheWaitTheSameWay) {
   }};
   libtmux::WaitOptions options;
   options.timeout = 10s;
-  options.on_progress = [&began](std::chrono::milliseconds, WaitPath) { began = true; };
+  options.hooks.on_progress = [&began](std::chrono::milliseconds, WaitPath) {
+    began = true;
+  };
   const auto waited = pane.wait_for_text("never-printed", options);
   killer.join();
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->pane_died);
-  EXPECT_FALSE(waited->reason.empty());
-  EXPECT_FALSE(waited->matched);
-  EXPECT_FALSE(waited->timed_out);
+  EXPECT_TRUE(waited->pane_died());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::pane_died);
+  ASSERT_TRUE(waited->reason.has_value());
+  EXPECT_FALSE(waited->reason->empty());
+  EXPECT_FALSE(waited->matched());
+  EXPECT_FALSE(waited->timed_out());
   EXPECT_NE(waited->text.find("before-death"), std::string::npos) << waited->text;
   EXPECT_LT(waited->elapsed, 8s);
 }
@@ -214,14 +222,18 @@ TEST(WaitContracts, AKilledServerEndsTheWaitWhileAnotherClientIsStopped) {
   }};
   libtmux::WaitOptions options;
   options.timeout = 10s;
-  options.on_progress = [&began](std::chrono::milliseconds, WaitPath) { began = true; };
+  options.hooks.on_progress = [&began](std::chrono::milliseconds, WaitPath) {
+    began = true;
+  };
   const auto waited = pane.wait_for_text("never-printed", options);
   killer.join();
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->pane_died);
-  EXPECT_FALSE(waited->reason.empty());
-  EXPECT_FALSE(waited->matched);
-  EXPECT_FALSE(waited->timed_out);
+  EXPECT_TRUE(waited->pane_died());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::pane_died);
+  ASSERT_TRUE(waited->reason.has_value());
+  EXPECT_FALSE(waited->reason->empty());
+  EXPECT_FALSE(waited->matched());
+  EXPECT_FALSE(waited->timed_out());
   EXPECT_NE(waited->text.find("before-death"), std::string::npos) << waited->text;
   EXPECT_LT(waited->elapsed, 8s);
 }
@@ -238,7 +250,7 @@ TEST(WaitContracts, ADroppedStreamOnALivePaneKeepsWaitingByPolling) {
   std::atomic<long> client{0};
   libtmux::WaitOptions options;
   options.timeout = 10s;
-  options.observe_control_client = [&client](std::int64_t pid) {
+  options.hooks.observe_control_client = [&client](std::int64_t pid) {
     client = static_cast<long>(pid);
     return std::shared_ptr<void>{};
   };
@@ -256,9 +268,9 @@ TEST(WaitContracts, ADroppedStreamOnALivePaneKeepsWaitingByPolling) {
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
   ASSERT_NE(client.load(), 0) << "the wait never opened a control client; path "
                               << static_cast<int>(waited->path) << " matched "
-                              << waited->matched;
-  EXPECT_FALSE(waited->pane_died) << "the pane lives; only its stream dropped";
-  EXPECT_TRUE(waited->matched);
+                              << waited->matched();
+  EXPECT_FALSE(waited->pane_died()) << "the pane lives; only its stream dropped";
+  EXPECT_TRUE(waited->matched());
   EXPECT_EQ(waited->path, WaitPath::capture_polling);
 }
 

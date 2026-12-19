@@ -74,7 +74,7 @@ private:
 }
 
 [[nodiscard]] bool gave_up(const WaitOptions& options) {
-  return options.cancelled && options.cancelled();
+  return options.hooks.cancelled && options.hooks.cancelled();
 }
 
 // The whole wait in one place, so that the several paths below cannot drift
@@ -216,7 +216,7 @@ using BoundedGrid = expected<std::optional<GridSnapshot>, CommandFailure>;
 
 [[nodiscard]] WaitResult matched_result(const Wait& wait, WaitPath path,
                                         std::string text) {
-  return WaitResult{.matched = true,
+  return WaitResult{.outcome = WaitOutcome::matched,
                     .matched_at_entry = wait.matched_at_entry,
                     .elapsed = wait.deadline.elapsed(),
                     .path = path,
@@ -226,11 +226,11 @@ using BoundedGrid = expected<std::optional<GridSnapshot>, CommandFailure>;
 
 [[nodiscard]] bool confirms(Wait& wait, std::string_view text,
                             std::optional<PaneCursor> cursor) {
-  if (wait.options.sent) {
-    wait.sent = wait.options.sent(wait.pane_id);
+  if (wait.options.hooks.sent) {
+    wait.sent = wait.options.hooks.sent(wait.pane_id);
   }
-  const bool pending = wait.options.input_pending
-                           ? wait.options.input_pending(wait.pane_id)
+  const bool pending = wait.options.hooks.input_pending
+                           ? wait.options.hooks.input_pending(wait.pane_id)
                            : !wait.sent.empty();
   return detail::output_confirms(text, wait.wanted, wait.sent, cursor, pending);
 }
@@ -253,9 +253,9 @@ using BoundedGrid = expected<std::optional<GridSnapshot>, CommandFailure>;
   }
   const bool present =
       !wait.wanted.empty() && text.find(wait.wanted) != std::string::npos;
-  return WaitResult{.matched_at_entry = wait.matched_at_entry,
-                    .timed_out = true,
-                    .present_unconfirmed = present,
+  return WaitResult{.outcome = present ? WaitOutcome::timed_out_unconfirmed
+                                       : WaitOutcome::timed_out,
+                    .matched_at_entry = wait.matched_at_entry,
                     .elapsed = wait.deadline.elapsed(),
                     .path = path,
                     .pane_id = wait.pane_id,
@@ -263,8 +263,8 @@ using BoundedGrid = expected<std::optional<GridSnapshot>, CommandFailure>;
 }
 
 void report(const Wait& wait, WaitPath path) {
-  if (wait.options.on_progress) {
-    wait.options.on_progress(wait.deadline.elapsed(), path);
+  if (wait.options.hooks.on_progress) {
+    wait.options.hooks.on_progress(wait.deadline.elapsed(), path);
   }
 }
 
@@ -293,11 +293,11 @@ void report(const Wait& wait, WaitPath path) {
 
 [[nodiscard]] WaitResult pane_died(const Wait& wait, WaitPath path, std::string last,
                                    std::string reason) {
-  return WaitResult{.matched_at_entry = wait.matched_at_entry,
+  return WaitResult{.outcome = WaitOutcome::pane_died,
+                    .matched_at_entry = wait.matched_at_entry,
                     .elapsed = wait.deadline.elapsed(),
                     .path = path,
                     .pane_id = wait.pane_id,
-                    .pane_died = true,
                     .reason = std::move(reason),
                     .text = std::move(last)};
 }
@@ -395,8 +395,8 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
   // attached clients does not count this wait's own observation as somebody
   // else.
   std::shared_ptr<void> observed;
-  if (wait.options.observe_control_client) {
-    observed = wait.options.observe_control_client(connection.native_child_pid());
+  if (wait.options.hooks.observe_control_client) {
+    observed = wait.options.hooks.observe_control_client(connection.native_child_pid());
   }
   if (gave_up(wait.options)) {
     return unexpected(cancelled_failure());
@@ -601,7 +601,7 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
       return unexpected(std::move(reply.error()));
     }
     if (!reply->has_value()) {
-      return WaitResult{.timed_out = true,
+      return WaitResult{.outcome = WaitOutcome::timed_out,
                         .elapsed = deadline.elapsed(),
                         .path = WaitPath::pane_lookup};
     }

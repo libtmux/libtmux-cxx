@@ -57,6 +57,10 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`ExecutorOptions::implementation`](#libtmux-server-hpp-executoroptions-implementation)
   - [`ExecutorOptions::socket_path`](#libtmux-server-hpp-executoroptions-socket-path)
   - [`ExecutorOptions::version`](#libtmux-server-hpp-executoroptions-version)
+- [`BindKeyOptions`](#libtmux-server-hpp-bindkeyoptions)
+  - [`BindKeyOptions::repeatable`](#libtmux-server-hpp-bindkeyoptions-repeatable)
+- [`RunShellOptions`](#libtmux-server-hpp-runshelloptions)
+  - [`RunShellOptions::background`](#libtmux-server-hpp-runshelloptions-background)
 - [`Server`](#libtmux-server-hpp-server)
   - [`Server::at_socket_path`](#libtmux-server-hpp-server-at-socket-path)
   - [`Server::at_socket_path`](#libtmux-server-hpp-server-at-socket-path-2)
@@ -99,6 +103,8 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::load_buffer`](#libtmux-server-hpp-server-load-buffer)
   - [`Server::save_buffer`](#libtmux-server-hpp-server-save-buffer)
   - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key)
+  - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key-2)
+  - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key-3)
   - [`Server::unbind_key`](#libtmux-server-hpp-server-unbind-key)
   - [`Server::run_shell`](#libtmux-server-hpp-server-run-shell)
   - [`Server::source_file`](#libtmux-server-hpp-server-source-file)
@@ -161,10 +167,40 @@ std::optional<Version> version{};
 ```
 The tmux this transport speaks to. Absent asks the executor by running `-V`, which a transport that only speaks tmux subcommands cannot answer — such an executor names the version here instead.
 
-<a id="libtmux-server-hpp-server"></a>
-### `Server`
+<a id="libtmux-server-hpp-bindkeyoptions"></a>
+### `BindKeyOptions`
 
 One tmux server, addressed by the socket it listens on.  The entry point: sessions, windows and panes are read from here and carry the server with them. Constructing a handle sends no command. Only a startable handle may create an absent daemon; ordinary handles never do.  A Server is a handle. Copying one costs a reference count, and every entity read from it keeps the same connection alive, so a listing outlives the Server value that produced it. The connection is fixed at construction, which is what makes a Server safe to copy between threads. Apart from `is_alive()`, which answers `bool`, a call that reaches tmux returns an `expected`, and the library does not throw to report a tmux failure.  # What is on here  The members fall into a few groups.  **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when the caller names none, and `from_env()` reads the server this process is already inside. `startable_at_socket_path()`, `startable_at_socket_name()` and `startable_at_default()` build handles that may create an absent server, and `over()` builds a handle over a transport you supply. `is_alive()` and `check_alive()` answer whether anything is listening, the second keeping the reason when nothing is. `capabilities()` says what the handle may rely on and runs no command; on psmux that is exact inspection and namespace cleanup only. Most typed calls outside it report `FailureKind::unsupported` there; `control()` and `over_control()` report a `ProtocolError` instead, and the environment calls and raw commands are not checked. `available()` adds the tmux release to that answer for a feature that needs one. `tmux_version()` reports the tmux release, and `socket_path()` reports the resolved socket. `control()` and `control_with_options()` open a control-mode connection to one session, and `over_control()` returns a Server whose commands travel over held-open control clients.  `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`, `startable_at_socket_path()`, `startable_at_socket_name()`, `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`, `capabilities()`, `available()`, `control()`, `over_control()`, `tmux_version()`, `socket_path()` and `control_with_options()`  **Finding one thing.** Look up a session, window or pane by a target, such as an id or a `session:window` path. The lookup resolves the target the way tmux does: a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve comes back as a `FailureKind::missing` failure.  `session()`, `window()` and `pane()`  **Listing everything.** Each listing is one snapshot: iterating or filtering it never reaches tmux again, and a current view needs a fresh call. The window and pane listings span every session.  `sessions()`, `windows()`, `panes()` and `clients()`  **Querying things and getting around.** A listing already in memory is filtered without tmux: `matching()` takes a `FilterExpr` built from an entity's typed fields, and `exactly_one()` takes the single match, borrowing it from the listing, where `exactly_one_owned()` takes a copy. Both report `CardinalityError::none_matched` or `CardinalityError::several_matched` otherwise. `children_of()` and `parent_of()` join two listings on an id so a filter can ask about related rows. To move between levels, go down with `Session::windows()`, `Session::panes()` and `Window::panes()`, up with `Pane::window()`, `Pane::session()`, `Window::session()` and `Client::session()`, and across to the active window or pane with `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`. Each of those asks tmux, so each can fail.  `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`, `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`, `Pane::window()`, `Pane::session()`, `Window::session()`, `Client::session()`, `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`  **Changing things.** `new_session()` creates a session detached and returns it, and `kill()` ends the server and everything in it.  `new_session()` and `kill()`  **Options and hooks.** `options()`, `server_options()`, `global_options()`, `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook set globally is read back, since `hooks()` without a target does not report it; `set_server_option()`, `set_global_option()` and `set_global_hook()` write them. The environment every new process starts with is `environment()`, with `set_environment()` to bind a name, `unset_environment()` to forget it, and `remove_environment()` to keep the name but take it out of what a process inherits.  `options()`, `server_options()`, `global_options()`, `hooks()`, `global_hooks()`, `set_server_option()`, `set_global_option()`, `set_global_hook()`, `environment()`, `set_environment()`, `unset_environment()` and `remove_environment()`  **Everything else tmux keeps.** Paste buffers: `buffers()` lists them, `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one to and from files. Key bindings: `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux understands, `expand()` expands a format against the server alone, `source_file()` runs a configuration file and `check_file()` reports what tmux would refuse in it without running any, and `validate_layouts()` checks saved layouts without applying them. `run_shell()` reports whether a shell command ran, not what it printed, and `show_message()` puts a message on every attached client's status line. `wait_for()` blocks until `signal()` releases a channel, and with no timeout never gives up; `wait_for_text()` waits for the pane a target names to produce some text.  `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`, `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`, `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`  **Things that need a terminal.** None are here: every command this library runs talks to tmux through pipes. `Session::attach_command()` returns the argv for a terminal you own to run.  `Session::attach_command()`  **Running a command.** Anything tmux can do that is not here is reachable through `run()`, which runs one command; `run_batch()` and `run_chain()` run several, and `try_submit()` admits one to a `CommandRuntime` without waiting for it.  `run()`, `run_batch()`, `run_chain()` and `try_submit()`
+
+```cpp
+struct BindKeyOptions;
+```
+
+<a id="libtmux-server-hpp-bindkeyoptions-repeatable"></a>
+#### `BindKeyOptions::repeatable`
+
+```cpp
+bool repeatable{false};
+```
+Let the key repeat without pressing the prefix again (`bind-key -r`).
+
+<a id="libtmux-server-hpp-runshelloptions"></a>
+### `RunShellOptions`
+
+```cpp
+struct RunShellOptions;
+```
+
+<a id="libtmux-server-hpp-runshelloptions-background"></a>
+#### `RunShellOptions::background`
+
+```cpp
+bool background{false};
+```
+Return once started (`run-shell -b`). Exit status is not observed.
+
+<a id="libtmux-server-hpp-server"></a>
+### `Server`
 
 ```cpp
 class Server;
@@ -486,9 +522,23 @@ Save a buffer to a literal path on this process's filesystem.  Relative paths us
 #### `Server::bind_key`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, const std::vector<std::string>& command, bool repeatable = false) const;
+[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::span<const std::string_view> command, BindKeyOptions options = {}) const;
 ```
 Bind a key in a key table, and take a binding away again.  The command is argv, not a string, so nothing here has to be quoted for tmux to take it apart again correctly.  A table name containing whitespace is refused. tmux accepts one and then prints it unquoted in `list-keys`, where `-T my table X command` cannot be told apart from the table `my` bound to the key `table` — so a name that survives being listed is required, the same way a target refuses a name that cannot survive being parsed.  Key names are tmux's to check: unlike `send-keys`, `bind-key` reports an unknown one — including an empty one — so there is nothing for this to add, and nothing here repeats it.  `repeatable` is tmux's `-r`, letting the key repeat without the prefix being pressed again.
+
+<a id="libtmux-server-hpp-server-bind-key-2"></a>
+#### `Server::bind_key`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::initializer_list<std::string_view> command, BindKeyOptions options = {}) const;
+```
+
+<a id="libtmux-server-hpp-server-bind-key-3"></a>
+#### `Server::bind_key`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::span<const std::string> command, BindKeyOptions options = {}) const;
+```
 
 <a id="libtmux-server-hpp-server-unbind-key"></a>
 #### `Server::unbind_key`
@@ -502,7 +552,7 @@ Unbinding a key that was not bound succeeds; unbinding in a table that does not 
 #### `Server::run_shell`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> run_shell(std::string_view command, bool background = false) const;
+[[nodiscard]] expected<void, CommandFailure> run_shell(std::string_view command, RunShellOptions options = {}) const;
 ```
 Run a shell command on the machine the server is on.  Reports whether it ran, not what it printed. tmux hands back the output on most versions and discards it on 3.3a and 3.4, and an answer that is empty on two versions in the middle of the range is worse than no answer at all. A caller that needs the output redirects it to a file.  What is uniform is the exit status: a command that fails is a failure here, carrying its code in `exit_code`.  `background` is tmux's `-b`, which returns as soon as the command is started. Nothing can then be said about how it ended, so a backgrounded command that fails still reports success.
 
@@ -1480,6 +1530,9 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
 - [`RespawnOptions`](#libtmux-entities-hpp-respawnoptions)
   - [`RespawnOptions::replace_running`](#libtmux-entities-hpp-respawnoptions-replace-running)
   - [`RespawnOptions::start_directory`](#libtmux-entities-hpp-respawnoptions-start-directory)
+- [`PasteOptions`](#libtmux-entities-hpp-pasteoptions)
+  - [`PasteOptions::consume`](#libtmux-entities-hpp-pasteoptions-consume)
+  - [`PasteOptions::bracketed`](#libtmux-entities-hpp-pasteoptions-bracketed)
 - [`CaptureOptions`](#libtmux-entities-hpp-captureoptions)
   - [`CaptureOptions::start_line`](#libtmux-entities-hpp-captureoptions-start-line)
   - [`CaptureOptions::end_line`](#libtmux-entities-hpp-captureoptions-end-line)
@@ -1586,7 +1639,6 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Window::session_name`](#libtmux-entities-hpp-window-session-name)
   - [`Window::session_name`](#libtmux-entities-hpp-window-session-name-2)
   - [`Window::operator==`](#libtmux-entities-hpp-window-operator)
-  - [`Window::target`](#libtmux-entities-hpp-window-target)
   - [`Window::checked_target`](#libtmux-entities-hpp-window-checked-target)
   - [`Window::session`](#libtmux-entities-hpp-window-session)
   - [`Window::panes`](#libtmux-entities-hpp-window-panes)
@@ -1686,7 +1738,6 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Pane::stop_piping`](#libtmux-entities-hpp-pane-stop-piping)
   - [`Pane::set_title`](#libtmux-entities-hpp-pane-set-title)
   - [`Pane::respawn`](#libtmux-entities-hpp-pane-respawn)
-  - [`Pane::respawn`](#libtmux-entities-hpp-pane-respawn-2)
   - [`Pane::clear_history`](#libtmux-entities-hpp-pane-clear-history)
   - [`Pane::expand`](#libtmux-entities-hpp-pane-expand)
   - [`Pane::show_message`](#libtmux-entities-hpp-pane-show-message)
@@ -1946,15 +1997,15 @@ Spanning the full width or height of the window rather than of the pane.
 #### `SplitOptions::start_directory`
 
 ```cpp
-std::string start_directory{};
+std::optional<std::string> start_directory{};
 ```
-Where the new pane starts. Empty inherits from the window.
+Where the new pane starts. Absent inherits from the window.
 
 <a id="libtmux-entities-hpp-splitoptions-shell-command"></a>
 #### `SplitOptions::shell_command`
 
 ```cpp
-std::string shell_command{};
+std::optional<std::string> shell_command{};
 ```
 Run this instead of the default shell.
 
@@ -1962,7 +2013,7 @@ Run this instead of the default shell.
 #### `SplitOptions::percentage`
 
 ```cpp
-std::optional<int> percentage{};
+std::optional<long long> percentage{};
 ```
 Size as a percentage of the space being divided.
 
@@ -1995,21 +2046,21 @@ struct NewWindowOptions;
 #### `NewWindowOptions::name`
 
 ```cpp
-std::string name{};
+std::optional<std::string> name{};
 ```
 
 <a id="libtmux-entities-hpp-newwindowoptions-start-directory"></a>
 #### `NewWindowOptions::start_directory`
 
 ```cpp
-std::string start_directory{};
+std::optional<std::string> start_directory{};
 ```
 
 <a id="libtmux-entities-hpp-newwindowoptions-shell-command"></a>
 #### `NewWindowOptions::shell_command`
 
 ```cpp
-std::string shell_command{};
+std::optional<std::string> shell_command{};
 ```
 
 <a id="libtmux-entities-hpp-newwindowoptions-after-current"></a>
@@ -2046,7 +2097,7 @@ Variables the new process starts with, on top of what tmux passes down.  Pairs r
 <a id="libtmux-entities-hpp-newsessionoptions"></a>
 ### `NewSessionOptions`
 
-What a new session is created as, including its first window.  tmux always creates a first window, so the fields naming one are not optional in effect — leaving them empty takes tmux's defaults rather than creating nothing.
+What a new session is created as, including its first window.  tmux always creates a first window, so the fields naming one are not optional in effect — leaving them absent takes tmux's defaults rather than creating nothing.
 
 ```cpp
 struct NewSessionOptions;
@@ -2056,21 +2107,21 @@ struct NewSessionOptions;
 #### `NewSessionOptions::name`
 
 ```cpp
-std::string name{};
+std::optional<std::string> name{};
 ```
 
 <a id="libtmux-entities-hpp-newsessionoptions-start-directory"></a>
 #### `NewSessionOptions::start_directory`
 
 ```cpp
-std::string start_directory{};
+std::optional<std::string> start_directory{};
 ```
 
 <a id="libtmux-entities-hpp-newsessionoptions-first-window-name"></a>
 #### `NewSessionOptions::first_window_name`
 
 ```cpp
-std::string first_window_name{};
+std::optional<std::string> first_window_name{};
 ```
 The name of the window the session starts with.
 
@@ -2078,14 +2129,14 @@ The name of the window the session starts with.
 #### `NewSessionOptions::shell_command`
 
 ```cpp
-std::string shell_command{};
+std::optional<std::string> shell_command{};
 ```
 
 <a id="libtmux-entities-hpp-newsessionoptions-width"></a>
 #### `NewSessionOptions::width`
 
 ```cpp
-std::optional<int> width{};
+std::optional<long long> width{};
 ```
 The size tmux gives the session while no client is attached. Without it a detached session is 80x24, and a pane that reports its size to a program reports that.
 
@@ -2093,7 +2144,7 @@ The size tmux gives the session while no client is attached. Without it a detach
 #### `NewSessionOptions::height`
 
 ```cpp
-std::optional<int> height{};
+std::optional<long long> height{};
 ```
 
 <a id="libtmux-entities-hpp-newsessionoptions-environment"></a>
@@ -2122,9 +2173,32 @@ bool replace_running{false};
 #### `RespawnOptions::start_directory`
 
 ```cpp
-std::string start_directory{};
+std::optional<std::string> start_directory{};
 ```
-Where the configured replacement process starts. Empty inherits the pane's current directory. The command builder escapes tmux format markers exactly once before this value reaches tmux.
+Where the replacement process starts. Absent inherits the pane's current directory. The command builder escapes tmux format markers once.
+
+<a id="libtmux-entities-hpp-pasteoptions"></a>
+### `PasteOptions`
+
+```cpp
+struct PasteOptions;
+```
+
+<a id="libtmux-entities-hpp-pasteoptions-consume"></a>
+#### `PasteOptions::consume`
+
+```cpp
+bool consume{false};
+```
+Delete the buffer once pasted (`paste-buffer -d`).
+
+<a id="libtmux-entities-hpp-pasteoptions-bracketed"></a>
+#### `PasteOptions::bracketed`
+
+```cpp
+bool bracketed{false};
+```
+Wrap pasted bytes in bracketed-paste sequences (`paste-buffer -p`).
 
 <a id="libtmux-entities-hpp-captureoptions"></a>
 ### `CaptureOptions`
@@ -2139,7 +2213,7 @@ struct CaptureOptions;
 #### `CaptureOptions::start_line`
 
 ```cpp
-std::optional<int> start_line{};
+std::optional<long long> start_line{};
 ```
 Where to start, counting back into the scrollback. Absent starts at the top of the visible pane.
 
@@ -2147,7 +2221,7 @@ Where to start, counting back into the scrollback. Absent starts at the top of t
 #### `CaptureOptions::end_line`
 
 ```cpp
-std::optional<int> end_line{};
+std::optional<long long> end_line{};
 ```
 
 <a id="libtmux-entities-hpp-captureoptions-whole-history"></a>
@@ -2867,20 +2941,13 @@ std::string_view session_name() const&& = LIBTMUX_DELETED("keep the entity alive
 ```
 Two values are the same window when they name the same tmux object on the same connection — not when they were listed at the same moment. A window refreshed after a rename equals the one it was refreshed from.
 
-<a id="libtmux-entities-hpp-window-target"></a>
-#### `Window::target`
-
-```cpp
-[[nodiscard]] std::string target() const;
-```
-How to address this window, and the reason a window id alone will not do.  The same window can be linked into several sessions, and a bare `@id` leaves tmux to pick one of those homes: the index it reports, the session it names, and the link a move or a kill lands on then depend on a choice the caller did not make. Qualifying by the session this window was listed from names one link.  Prefer `checked_target()`; this source-compatible form returns an empty string when psmux cannot bind a reusable target without a stale race.
-
 <a id="libtmux-entities-hpp-window-checked-target"></a>
 #### `Window::checked_target`
 
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> checked_target() const;
 ```
+How to address this window, and the reason a window id alone will not do.  The same window can be linked into several sessions, and a bare `@id` leaves tmux to pick one of those homes: the index it reports, the session it names, and the link a move or a kill lands on then depend on a choice the caller did not make. Qualifying by the session this window was listed from names one link.
 
 <a id="libtmux-entities-hpp-window-session"></a>
 #### `Window::session`
@@ -3543,16 +3610,9 @@ Name this pane. The title is what `#{pane_title}` reports and what a status line
 #### `Pane::respawn`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> respawn(bool replace_running = false) const;
+[[nodiscard]] expected<void, CommandFailure> respawn(RespawnOptions options = {}) const;
 ```
 Start the pane's command again.  tmux refuses a pane whose process is still running unless told to kill it, and that refusal is kept rather than smoothed over: replacing a live process is a decision, so `replace_running` has to be asked for.
-
-<a id="libtmux-entities-hpp-pane-respawn-2"></a>
-#### `Pane::respawn`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> respawn(RespawnOptions options) const;
-```
 
 <a id="libtmux-entities-hpp-pane-clear-history"></a>
 #### `Pane::clear_history`
@@ -3582,7 +3642,7 @@ Show a message to the clients watching this pane's session, expanded against thi
 #### `Pane::paste`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> paste(const Buffer& buffer, bool consume = false) const;
+[[nodiscard]] expected<void, CommandFailure> paste(const Buffer& buffer, PasteOptions options = {}) const;
 ```
 Deliver a buffer's text to this pane, as if it had been typed. The text arrives on the command line and is not run: a caller wanting it executed sends Enter afterwards, which is the same distinction `send_text` draws.  `consume` is tmux's `-d`, deleting the buffer once it has been pasted, which is what a caller treating it as a one-shot transfer wants.
 
@@ -6071,6 +6131,8 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-2)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-3)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-4)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-5)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-6)
 
 <a id="libtmux-relations-hpp-quantifier"></a>
 ### `Quantifier`
@@ -6100,7 +6162,7 @@ enum class Quantifier;
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child> [[nodiscard]] auto children_of(const std::vector<Child>& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
+template <typename Parent, typename Child, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
 ```
 Join two listings on the id one of them carries.  A relation predicate has to reach the related rows without running tmux, so the caller lists both kinds once and links them here. The result borrows the rows it was given, exactly as a filtered view does, so it must not outlive the listing it reads.
 
@@ -6108,28 +6170,28 @@ Join two listings on the id one of them carries.  A relation predicate has to re
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
+template <typename Parent, typename Child, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Child> auto children_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-children-of-3"></a>
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child, typename Kind> [[nodiscard]] auto children_of(const std::vector<Child>& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
+template <typename Parent, typename Child, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::same_as<std::ranges::range_value_t<Range>, Child> [[nodiscard]] auto children_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-children-of-4"></a>
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child, typename Kind> auto children_of(const std::vector<Child>&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
+template <typename Parent, typename Child, typename Kind, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Child> auto children_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of"></a>
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent> [[nodiscard]] auto parent_of(const std::vector<Parent>& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
+template <typename Child, typename Parent, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> && std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>, Parent> [[nodiscard]] auto parent_of(Range&& rows, StringFieldHandle<Child> foreign_key, StringFieldHandle<Parent> key);
 ```
 The same join read the other way: the one row a child points at, or none. Keep `rows` alive while using the lookup or a row it returns.
 
@@ -6189,21 +6251,35 @@ An absent to-one link never satisfies `is`: a window with no active pane is not 
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent, typename Kind> [[nodiscard]] auto parent_of(const std::vector<Parent>& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
+template <typename Child, typename Parent, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && std::ranges::range<const std::views::all_t<Range>> && std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>> && std::same_as<std::remove_cvref_t<std::ranges::range_reference_t<Range>>, Parent> [[nodiscard]] auto parent_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of-3"></a>
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent, typename Kind> auto parent_of(const std::vector<Parent>&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+template <typename Child, typename Parent, typename Kind, typename Range> requires std::ranges::borrowed_range<Range> && (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must " "yield lvalue references");
 ```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of-4"></a>
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+template <typename Child, typename Parent, typename Range> requires std::ranges::borrowed_range<Range> && (!std::is_lvalue_reference_v<std::ranges::range_reference_t<Range>>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED("parent_of returns a pointer to an element, so the range must " "yield lvalue references");
+```
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-5"></a>
+#### `parent_of`
+
+```cpp
+template <typename Child, typename Parent, typename Kind, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+```
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-6"></a>
+#### `parent_of`
+
+```cpp
+template <typename Child, typename Parent, typename Range> requires(!std::ranges::borrowed_range<Range>) && std::same_as<std::ranges::range_value_t<Range>, Parent> auto parent_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
 ```
 
 <a id="libtmux-cardinality-hpp"></a>
@@ -8168,16 +8244,27 @@ inline constexpr std::string_view kCommandSeparator = ";";
 <a id="libtmux-chain-hpp"></a>
 ## `libtmux/chain.hpp`
 
-Compose several tmux commands as one fail-fast group.  A chain is a typed front for a batch: each step validates its own arguments as it is added, so a bad target or key name is reported where it was written rather than as a tmux message about a command the caller cannot see.  The chain records the first validation failure and stops accumulating. That keeps the fluent form honest — the alternative, throwing mid-expression or silently dropping a step, both leave the caller guessing which parts ran.
+Compose several tmux commands as one fail-fast group.  Each step validates its arguments as it is added, stopping at the first validation failure so a later valid step cannot mask it.
 
 **Symbols:**
 
 - [`Chain`](#libtmux-chain-hpp-chain)
   - [`Chain::new_session`](#libtmux-chain-hpp-chain-new-session)
+  - [`Chain::new_session`](#libtmux-chain-hpp-chain-new-session-2)
   - [`Chain::new_window`](#libtmux-chain-hpp-chain-new-window)
+  - [`Chain::new_window`](#libtmux-chain-hpp-chain-new-window-2)
+  - [`Chain::new_window`](#libtmux-chain-hpp-chain-new-window-3)
+  - [`Chain::new_window`](#libtmux-chain-hpp-chain-new-window-4)
   - [`Chain::split_window`](#libtmux-chain-hpp-chain-split-window)
+  - [`Chain::split_window`](#libtmux-chain-hpp-chain-split-window-2)
+  - [`Chain::split_window`](#libtmux-chain-hpp-chain-split-window-3)
+  - [`Chain::split_window`](#libtmux-chain-hpp-chain-split-window-4)
   - [`Chain::send_text`](#libtmux-chain-hpp-chain-send-text)
+  - [`Chain::send_text`](#libtmux-chain-hpp-chain-send-text-2)
   - [`Chain::send_key`](#libtmux-chain-hpp-chain-send-key)
+  - [`Chain::send_key`](#libtmux-chain-hpp-chain-send-key-2)
+  - [`Chain::send_line`](#libtmux-chain-hpp-chain-send-line)
+  - [`Chain::send_line`](#libtmux-chain-hpp-chain-send-line-2)
   - [`Chain::command`](#libtmux-chain-hpp-chain-command)
   - [`Chain::valid`](#libtmux-chain-hpp-chain-valid)
   - [`Chain::error`](#libtmux-chain-hpp-chain-error)
@@ -8186,7 +8273,7 @@ Compose several tmux commands as one fail-fast group.  A chain is a typed front 
 <a id="libtmux-chain-hpp-chain"></a>
 ### `Chain`
 
-Several commands built up and sent as one tmux invocation.  tmux runs a chain until a command fails and discards the rest, so the chain is the unit of atomicity a caller gets — and the reply count alone cannot say which command failed.
+Several commands built up and sent as one fail-fast tmux invocation.
 
 ```cpp
 class Chain;
@@ -8199,18 +8286,67 @@ class Chain;
 Chain& new_session(std::string_view name, bool detached = true);
 ```
 
+<a id="libtmux-chain-hpp-chain-new-session-2"></a>
+#### `Chain::new_session`
+
+```cpp
+Chain& new_session(NewSessionOptions options);
+```
+
 <a id="libtmux-chain-hpp-chain-new-window"></a>
 #### `Chain::new_window`
 
 ```cpp
-Chain& new_window(std::string_view session, std::string_view name);
+template <std::convertible_to<std::string_view> Name> Chain& new_window(std::string_view session, Name&& name);
+```
+
+<a id="libtmux-chain-hpp-chain-new-window-2"></a>
+#### `Chain::new_window`
+
+```cpp
+template <std::convertible_to<std::string_view> Name> Chain& new_window(const SessionId& session, Name&& name);
+```
+
+<a id="libtmux-chain-hpp-chain-new-window-3"></a>
+#### `Chain::new_window`
+
+```cpp
+Chain& new_window(std::string_view session, NewWindowOptions options);
+```
+
+<a id="libtmux-chain-hpp-chain-new-window-4"></a>
+#### `Chain::new_window`
+
+```cpp
+Chain& new_window(const SessionId& session, NewWindowOptions options);
 ```
 
 <a id="libtmux-chain-hpp-chain-split-window"></a>
 #### `Chain::split_window`
 
 ```cpp
-Chain& split_window(std::string_view session, std::string_view window);
+template <std::convertible_to<std::string_view> WindowName> Chain& split_window(std::string_view session, WindowName&& window);
+```
+
+<a id="libtmux-chain-hpp-chain-split-window-2"></a>
+#### `Chain::split_window`
+
+```cpp
+Chain& split_window(std::string_view target, SplitOptions options = {});
+```
+
+<a id="libtmux-chain-hpp-chain-split-window-3"></a>
+#### `Chain::split_window`
+
+```cpp
+Chain& split_window(const WindowId& window, SplitOptions options = {});
+```
+
+<a id="libtmux-chain-hpp-chain-split-window-4"></a>
+#### `Chain::split_window`
+
+```cpp
+Chain& split_window(const PaneId& pane, SplitOptions options = {});
 ```
 
 <a id="libtmux-chain-hpp-chain-send-text"></a>
@@ -8221,11 +8357,40 @@ Chain& send_text(std::string_view target, std::string_view text);
 ```
 Literal text, never interpreted as key names or formats.
 
+<a id="libtmux-chain-hpp-chain-send-text-2"></a>
+#### `Chain::send_text`
+
+```cpp
+Chain& send_text(const PaneId& pane, std::string_view text);
+```
+
 <a id="libtmux-chain-hpp-chain-send-key"></a>
 #### `Chain::send_key`
 
 ```cpp
 Chain& send_key(std::string_view target, std::string_view key);
+```
+
+<a id="libtmux-chain-hpp-chain-send-key-2"></a>
+#### `Chain::send_key`
+
+```cpp
+Chain& send_key(const PaneId& pane, std::string_view key);
+```
+
+<a id="libtmux-chain-hpp-chain-send-line"></a>
+#### `Chain::send_line`
+
+```cpp
+Chain& send_line(std::string_view target, std::string_view line);
+```
+Literal text (when non-empty) followed by `Enter`, matching `Pane::send_line`.
+
+<a id="libtmux-chain-hpp-chain-send-line-2"></a>
+#### `Chain::send_line`
+
+```cpp
+Chain& send_line(const PaneId& pane, std::string_view line);
 ```
 
 <a id="libtmux-chain-hpp-chain-command"></a>
@@ -8343,6 +8508,8 @@ Split `capture-pane -p` output into lines.  Every captured line is newline-termi
   - [`capture_lines`](#libtmux-capture-hpp-free-symbols-capture-lines-3)
   - [`without_trailing_blanks`](#libtmux-capture-hpp-free-symbols-without-trailing-blanks)
   - [`output_confirms`](#libtmux-capture-hpp-free-symbols-output-confirms)
+  - [`output_confirms`](#libtmux-capture-hpp-free-symbols-output-confirms-2)
+  - [`output_confirms`](#libtmux-capture-hpp-free-symbols-output-confirms-3)
 
 <a id="libtmux-capture-hpp-free-symbols"></a>
 ### `Free symbols`
@@ -8383,17 +8550,36 @@ Drop the blank rows a pane pads its height with, keeping blank lines that have c
 #### `output_confirms`
 
 ```cpp
-[[nodiscard]] inline bool output_confirms(std::string_view captured, std::string_view wanted, const std::vector<std::string>& sent = {});
+[[nodiscard]] inline bool output_confirms(std::string_view captured, std::string_view wanted, std::span<const std::string_view> sent = {});
 ```
 Whether `wanted` appears in captured text as something the pane produced, rather than as text that is merely on screen.  Waiting for a pane to say something is the first thing a supervising program needs and the easiest to get wrong, because a capture shows two things that are not output. The first is a command still sitting on the prompt: it has been typed, nothing has run it, and searching for it succeeds immediately. The second is its echo. A shell echoes typed input at least once — the kernel's own cooked-mode echo — and often twice more before anything runs, from the line editor's redisplay and from any unrelated repaint. None of those are output, however many rows they end up spread across.  `sent` is what the calling program itself typed into this pane and has not had confirmed. Every whole occurrence of every entry is masked before `wanted` is looked for, so an echo cannot be credited to the pane no matter where a redraw moved it, and a short entry cannot corrupt a longer real word that merely contains it. That is the check row position alone misses: the same unsubmitted line, unchanged, after something else pushed it off the last row without the pane having produced anything.
+
+<a id="libtmux-capture-hpp-free-symbols-output-confirms-2"></a>
+#### `output_confirms`
+
+```cpp
+[[nodiscard]] inline bool output_confirms(std::string_view captured, std::string_view wanted, std::initializer_list<std::string_view> sent);
+```
+
+<a id="libtmux-capture-hpp-free-symbols-output-confirms-3"></a>
+#### `output_confirms`
+
+```cpp
+[[nodiscard]] inline bool output_confirms(std::string_view captured, std::string_view wanted, std::span<const std::string> sent);
+```
 
 <a id="libtmux-wait-hpp"></a>
 ## `libtmux/wait.hpp`
 
-Wait for a pane to say something.  This is the first thing a supervising program needs and the easiest to get wrong, which is why it belongs here rather than in each consumer. The hard parts are not the loop: they are telling output apart from a command still sitting on the prompt (`output_confirms` in `capture.hpp`), preferring the control stream's `%output` over re-reading the screen, and falling back to capture when no connection can be opened.
+Wait for a pane to produce text.  Tells output apart from a command still sitting on the prompt (`output_confirms` in `capture.hpp`), prefers the control stream's `%output` over polling, and falls back to capture when no control connection opens.
 
 **Symbols:**
 
+- [`WaitOutcome`](#libtmux-wait-hpp-waitoutcome)
+  - [`WaitOutcome::matched`](#libtmux-wait-hpp-waitoutcome-matched)
+  - [`WaitOutcome::timed_out`](#libtmux-wait-hpp-waitoutcome-timed-out)
+  - [`WaitOutcome::timed_out_unconfirmed`](#libtmux-wait-hpp-waitoutcome-timed-out-unconfirmed)
+  - [`WaitOutcome::pane_died`](#libtmux-wait-hpp-waitoutcome-pane-died)
 - [`WaitPath`](#libtmux-wait-hpp-waitpath)
   - [`WaitPath::pane_lookup`](#libtmux-wait-hpp-waitpath-pane-lookup)
   - [`WaitPath::capture_at_entry`](#libtmux-wait-hpp-waitpath-capture-at-entry)
@@ -8402,30 +8588,63 @@ Wait for a pane to say something.  This is the first thing a supervising program
   - [`WaitPath::control_output`](#libtmux-wait-hpp-waitpath-control-output)
   - [`WaitPath::capture_polling`](#libtmux-wait-hpp-waitpath-capture-polling)
 - [`WaitResult`](#libtmux-wait-hpp-waitresult)
-  - [`WaitResult::matched`](#libtmux-wait-hpp-waitresult-matched)
+  - [`WaitResult::outcome`](#libtmux-wait-hpp-waitresult-outcome)
   - [`WaitResult::matched_at_entry`](#libtmux-wait-hpp-waitresult-matched-at-entry)
-  - [`WaitResult::timed_out`](#libtmux-wait-hpp-waitresult-timed-out)
-  - [`WaitResult::present_unconfirmed`](#libtmux-wait-hpp-waitresult-present-unconfirmed)
   - [`WaitResult::elapsed`](#libtmux-wait-hpp-waitresult-elapsed)
   - [`WaitResult::path`](#libtmux-wait-hpp-waitresult-path)
   - [`WaitResult::pane_id`](#libtmux-wait-hpp-waitresult-pane-id)
-  - [`WaitResult::pane_died`](#libtmux-wait-hpp-waitresult-pane-died)
   - [`WaitResult::reason`](#libtmux-wait-hpp-waitresult-reason)
   - [`WaitResult::text`](#libtmux-wait-hpp-waitresult-text)
+  - [`WaitResult::matched`](#libtmux-wait-hpp-waitresult-matched)
+  - [`WaitResult::timed_out`](#libtmux-wait-hpp-waitresult-timed-out)
+  - [`WaitResult::pane_died`](#libtmux-wait-hpp-waitresult-pane-died)
+- [`WaitHooks`](#libtmux-wait-hpp-waithooks)
+  - [`WaitHooks::sent`](#libtmux-wait-hpp-waithooks-sent)
+  - [`WaitHooks::bool`](#libtmux-wait-hpp-waithooks-bool)
+  - [`WaitHooks::bool`](#libtmux-wait-hpp-waithooks-bool-2)
+  - [`WaitHooks::void`](#libtmux-wait-hpp-waithooks-void)
+  - [`WaitHooks::observe_control_client`](#libtmux-wait-hpp-waithooks-observe-control-client)
 - [`WaitOptions`](#libtmux-wait-hpp-waitoptions)
   - [`WaitOptions::timeout`](#libtmux-wait-hpp-waitoptions-timeout)
-  - [`WaitOptions::sent`](#libtmux-wait-hpp-waitoptions-sent)
-  - [`WaitOptions::bool`](#libtmux-wait-hpp-waitoptions-bool)
   - [`WaitOptions::match_budget`](#libtmux-wait-hpp-waitoptions-match-budget)
   - [`WaitOptions::poll_interval`](#libtmux-wait-hpp-waitoptions-poll-interval)
-  - [`WaitOptions::bool`](#libtmux-wait-hpp-waitoptions-bool-2)
-  - [`WaitOptions::void`](#libtmux-wait-hpp-waitoptions-void)
-  - [`WaitOptions::observe_control_client`](#libtmux-wait-hpp-waitoptions-observe-control-client)
+  - [`WaitOptions::hooks`](#libtmux-wait-hpp-waitoptions-hooks)
+- [`Free symbols`](#libtmux-wait-hpp-free-symbols)
+  - [`to_string`](#libtmux-wait-hpp-free-symbols-to-string)
+
+<a id="libtmux-wait-hpp-waitoutcome"></a>
+### `WaitOutcome`
+
+How a wait ended. Mutually exclusive outcomes replace separate booleans so contradictory states are unrepresentable.
+
+```cpp
+enum class WaitOutcome : std::uint8_t;
+```
+
+<a id="libtmux-wait-hpp-waitoutcome-matched"></a>
+#### `WaitOutcome::matched` — `matched,`
+
+`text` contains `wanted` as output the pane produced.
+
+<a id="libtmux-wait-hpp-waitoutcome-timed-out"></a>
+#### `WaitOutcome::timed_out` — `timed_out,`
+
+The deadline expired before `wanted` appeared as confirmed output.
+
+<a id="libtmux-wait-hpp-waitoutcome-timed-out-unconfirmed"></a>
+#### `WaitOutcome::timed_out_unconfirmed` — `timed_out_unconfirmed,`
+
+The deadline expired while `wanted` was on screen, but every occurrence was unconfirmed (for example, echoed caller input).
+
+<a id="libtmux-wait-hpp-waitoutcome-pane-died"></a>
+#### `WaitOutcome::pane_died` — `pane_died,`
+
+The pane or its server disappeared while the wait ran.
 
 <a id="libtmux-wait-hpp-waitpath"></a>
 ### `WaitPath`
 
-Which path answered the wait. A caller that reports on how it learned something needs this; a caller that does not can ignore it.
+Which path answered the wait.
 
 ```cpp
 enum class WaitPath : std::uint8_t;
@@ -8434,7 +8653,7 @@ enum class WaitPath : std::uint8_t;
 <a id="libtmux-wait-hpp-waitpath-pane-lookup"></a>
 #### `WaitPath::pane_lookup` — `pane_lookup,`
 
-The target never resolved to a pane, so nothing was ever waited on. Only the `Server` overload can answer this: a `Pane` is already resolved.
+The target never resolved to a pane. Only the `Server` overload reports this; a `Pane` is already resolved.
 
 <a id="libtmux-wait-hpp-waitpath-capture-at-entry"></a>
 #### `WaitPath::capture_at_entry` — `capture_at_entry,`
@@ -8444,22 +8663,22 @@ Already on screen when the wait began, and credited to the pane.
 <a id="libtmux-wait-hpp-waitpath-capture-after-control-connect"></a>
 #### `WaitPath::capture_after_control_connect` — `capture_after_control_connect,`
 
-Found by the capture taken right after the control connection opened, which closes the window between the entry capture and the first notification.
+Found by the capture taken right after the control connection opened.
 
 <a id="libtmux-wait-hpp-waitpath-capture-before-control"></a>
 #### `WaitPath::capture_before_control` — `capture_before_control,`
 
-The budget expired before a connection could be opened.
+The budget expired before a control connection could be opened.
 
 <a id="libtmux-wait-hpp-waitpath-control-output"></a>
 #### `WaitPath::control_output` — `control_output,`
 
-A `%output` notification for this pane prompted the capture that matched.
+A `%output` notification for this pane prompted the matching capture.
 
 <a id="libtmux-wait-hpp-waitpath-capture-polling"></a>
 #### `WaitPath::capture_polling` — `capture_polling,`
 
-No connection could be opened, or the one that was open stopped delivering while the pane lived, so the screen was re-read on a timer. A wait that lost its stream keeps waiting here rather than ending.
+Re-read on a timer because no control connection stayed open.
 
 <a id="libtmux-wait-hpp-waitresult"></a>
 ### `WaitResult`
@@ -8468,13 +8687,12 @@ No connection could be opened, or the one that was open stopped delivering while
 struct WaitResult;
 ```
 
-<a id="libtmux-wait-hpp-waitresult-matched"></a>
-#### `WaitResult::matched`
+<a id="libtmux-wait-hpp-waitresult-outcome"></a>
+#### `WaitResult::outcome`
 
 ```cpp
-bool matched{};
+WaitOutcome outcome{WaitOutcome::timed_out};
 ```
-`text` contains `wanted` as something the pane produced.
 
 <a id="libtmux-wait-hpp-waitresult-matched-at-entry"></a>
 #### `WaitResult::matched_at_entry`
@@ -8482,22 +8700,7 @@ bool matched{};
 ```cpp
 bool matched_at_entry{};
 ```
-`wanted` was already on screen before the wait began. True whether or not the wait went on to credit it to the pane, so a caller can tell a fresh line apart from one that was always there.
-
-<a id="libtmux-wait-hpp-waitresult-timed-out"></a>
-#### `WaitResult::timed_out`
-
-```cpp
-bool timed_out{};
-```
-
-<a id="libtmux-wait-hpp-waitresult-present-unconfirmed"></a>
-#### `WaitResult::present_unconfirmed`
-
-```cpp
-bool present_unconfirmed{};
-```
-`wanted` is on screen, but every occurrence of it is text the caller itself sent — so the pane has not produced it, and this is not a match. Distinct from a silent timeout, where `wanted` never appeared at all.
+Whether `wanted` was already on screen before the wait began, regardless of whether it was credited to the pane.
 
 <a id="libtmux-wait-hpp-waitresult-elapsed"></a>
 #### `WaitResult::elapsed`
@@ -8517,25 +8720,17 @@ WaitPath path{};
 #### `WaitResult::pane_id`
 
 ```cpp
-std::string pane_id{};
+std::optional<std::string> pane_id{};
 ```
-The pane that was waited on. Empty only when the target never resolved, which the schema of a caller reporting this must allow for.
-
-<a id="libtmux-wait-hpp-waitresult-pane-died"></a>
-#### `WaitResult::pane_died`
-
-```cpp
-bool pane_died{};
-```
-The pane, or the server it lived on, went away while the wait ran. The wait failed, and `text` is the last capture taken before that. Reported the same way on every path and for a killed server as for a killed pane: a wait whose pane is gone has nothing to start again on.
+The pane waited on; absent only when `Server::wait_for_text` timed out before resolving its target.
 
 <a id="libtmux-wait-hpp-waitresult-reason"></a>
 #### `WaitResult::reason`
 
 ```cpp
-std::string reason{};
+std::optional<std::string> reason{};
 ```
-Why the pane could not be read, in tmux's own words. Empty unless `pane_died`.
+Why the pane could not be read, in tmux's own words. Present when `outcome == WaitOutcome::pane_died`.
 
 <a id="libtmux-wait-hpp-waitresult-text"></a>
 #### `WaitResult::text`
@@ -8544,6 +8739,76 @@ Why the pane could not be read, in tmux's own words. Empty unless `pane_died`.
 std::string text{};
 ```
 The last capture taken, matched or not.
+
+<a id="libtmux-wait-hpp-waitresult-matched"></a>
+#### `WaitResult::matched`
+
+```cpp
+[[nodiscard]] bool matched() const noexcept;
+```
+
+<a id="libtmux-wait-hpp-waitresult-timed-out"></a>
+#### `WaitResult::timed_out`
+
+```cpp
+[[nodiscard]] bool timed_out() const noexcept;
+```
+
+<a id="libtmux-wait-hpp-waitresult-pane-died"></a>
+#### `WaitResult::pane_died`
+
+```cpp
+[[nodiscard]] bool pane_died() const noexcept;
+```
+
+<a id="libtmux-wait-hpp-waithooks"></a>
+### `WaitHooks`
+
+Optional callbacks used by supervising callers such as the MCP server.
+
+```cpp
+struct WaitHooks;
+```
+
+<a id="libtmux-wait-hpp-waithooks-sent"></a>
+#### `WaitHooks::sent`
+
+```cpp
+std::function<std::vector<std::string>(std::string_view pane_id)> sent{};
+```
+Whole input echoes to discount, queried before every match attempt.
+
+<a id="libtmux-wait-hpp-waithooks-bool"></a>
+#### `WaitHooks::bool`
+
+```cpp
+std::function<bool(std::string_view pane_id)> input_pending;
+```
+Read after `sent`. Absent means `!sent.empty()`.
+
+<a id="libtmux-wait-hpp-waithooks-bool-2"></a>
+#### `WaitHooks::bool`
+
+```cpp
+std::function<bool()> cancelled;
+```
+Polled alongside `poll_interval`; returning true ends the wait with `FailureKind::cancelled`.
+
+<a id="libtmux-wait-hpp-waithooks-void"></a>
+#### `WaitHooks::void`
+
+```cpp
+std::function<void(std::chrono::milliseconds elapsed, WaitPath path)> on_progress;
+```
+Called at most once per second while the wait runs.
+
+<a id="libtmux-wait-hpp-waithooks-observe-control-client"></a>
+#### `WaitHooks::observe_control_client`
+
+```cpp
+std::function<std::shared_ptr<void>(std::int64_t pid)> observe_control_client{};
+```
+Called with the control client's PID when the wait opens one; the wait holds the returned guard until it closes that connection.
 
 <a id="libtmux-wait-hpp-waitoptions"></a>
 ### `WaitOptions`
@@ -8559,29 +8824,13 @@ struct WaitOptions;
 std::chrono::milliseconds timeout{std::chrono::seconds{10}};
 ```
 
-<a id="libtmux-wait-hpp-waitoptions-sent"></a>
-#### `WaitOptions::sent`
-
-```cpp
-std::function<std::vector<std::string>(std::string_view pane_id)> sent{};
-```
-Whole input echoes to discount, queried before every match attempt. The caller retains submitted echoes for this wait's lifetime and drops pending text when an unmodelled edit invalidates it.
-
-<a id="libtmux-wait-hpp-waitoptions-bool"></a>
-#### `WaitOptions::bool`
-
-```cpp
-std::function<bool(std::string_view pane_id)> input_pending;
-```
-Read after `sent`. A submitted line may still be discounted without excluding real output on the cursor row. Absent means `!sent.empty()`.
-
 <a id="libtmux-wait-hpp-waitoptions-match-budget"></a>
 #### `WaitOptions::match_budget`
 
 ```cpp
 std::size_t match_budget{8U * 1024U * 1024U};
 ```
-How much text this wait will search before giving up. A pane that prints faster than the search can read it would otherwise spin until the deadline; this reports instead. Counted across every capture, not per capture.
+Maximum total bytes searched across every capture before failing.
 
 <a id="libtmux-wait-hpp-waitoptions-poll-interval"></a>
 #### `WaitOptions::poll_interval`
@@ -8589,31 +8838,24 @@ How much text this wait will search before giving up. A pane that prints faster 
 ```cpp
 std::chrono::milliseconds poll_interval{50};
 ```
-How long the fallback waits between captures, and the longest the event path blocks before checking the deadline and cancellation.
+Delay between polling captures and maximum wait between cancellation checks on the event path.
 
-<a id="libtmux-wait-hpp-waitoptions-bool-2"></a>
-#### `WaitOptions::bool`
-
-```cpp
-std::function<bool()> cancelled;
-```
-Whether the caller has given up. Polled rather than a `std::stop_token` because the loop already wakes on `poll_interval` and most callers have a flag rather than a token; a token adapts in one line — `[stop] { return stop.stop_requested(); }` — while the reverse would cost the caller a thread. A cancelled wait answers `FailureKind::cancelled`.
-
-<a id="libtmux-wait-hpp-waitoptions-void"></a>
-#### `WaitOptions::void`
+<a id="libtmux-wait-hpp-waitoptions-hooks"></a>
+#### `WaitOptions::hooks`
 
 ```cpp
-std::function<void(std::chrono::milliseconds elapsed, WaitPath path)> on_progress;
+WaitHooks hooks{};
 ```
-Called at most once per second while the wait runs, with how long it has been waiting and how it is currently waiting. For a caller forwarding progress to somebody else; the wait does not need it.
 
-<a id="libtmux-wait-hpp-waitoptions-observe-control-client"></a>
-#### `WaitOptions::observe_control_client`
+<a id="libtmux-wait-hpp-free-symbols"></a>
+### `Free symbols`
+
+<a id="libtmux-wait-hpp-free-symbols-to-string"></a>
+#### `to_string`
 
 ```cpp
-std::function<std::shared_ptr<void>(std::int64_t pid)> observe_control_client{};
+[[nodiscard]] constexpr std::string_view to_string(WaitOutcome outcome) noexcept;
 ```
-Called with the control client's process id when the wait opens one, and expected to answer a guard that the wait holds until it closes that connection. A caller that reports on attached clients needs this, or its own observation reads as somebody else being attached.
 
 <a id="libtmux-target-hpp"></a>
 ## `libtmux/target.hpp`

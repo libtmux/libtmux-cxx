@@ -687,7 +687,7 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="mcp-wait-omits-unresolved-pane",
         path="apps/mcp/src/wait_for_text.cpp",
-        find="  if (!pane_id.empty()) {",
+        find="  if (pane_id.has_value() && !pane_id->empty()) {",
         replace="  if (true) {",
         target="mcp_schema_test",
         test_regex=r"^consumer[.]mcp[.]schema$",

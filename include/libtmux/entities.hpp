@@ -80,12 +80,12 @@ struct SplitOptions {
   bool before{false};
   /// Spanning the full width or height of the window rather than of the pane.
   bool full_size{false};
-  /// Where the new pane starts. Empty inherits from the window.
-  std::string start_directory{};
+  /// Where the new pane starts. Absent inherits from the window.
+  std::optional<std::string> start_directory{};
   /// Run this instead of the default shell.
-  std::string shell_command{};
+  std::optional<std::string> shell_command{};
   /// Size as a percentage of the space being divided.
-  std::optional<int> percentage{};
+  std::optional<long long> percentage{};
   /// Make the new pane the active one.
   bool focus{false};
   /// Variables the new process starts with, on top of what tmux passes down.
@@ -103,9 +103,9 @@ struct SplitOptions {
 /// Placing a window after the current one shifts the windows above it up, so
 /// an index a caller is holding can change.
 struct NewWindowOptions {
-  std::string name{};
-  std::string start_directory{};
-  std::string shell_command{};
+  std::optional<std::string> name{};
+  std::optional<std::string> start_directory{};
+  std::optional<std::string> shell_command{};
   /// Immediately after the current window rather than at the end.
   bool after_current{false};
   /// Put the window at this index rather than at the next free one.
@@ -128,19 +128,19 @@ struct NewWindowOptions {
 /// What a new session is created as, including its first window.
 ///
 /// tmux always creates a first window, so the fields naming one are not
-/// optional in effect — leaving them empty takes tmux's defaults rather than
+/// optional in effect — leaving them absent takes tmux's defaults rather than
 /// creating nothing.
 struct NewSessionOptions {
-  std::string name{};
-  std::string start_directory{};
+  std::optional<std::string> name{};
+  std::optional<std::string> start_directory{};
   /// The name of the window the session starts with.
-  std::string first_window_name{};
-  std::string shell_command{};
+  std::optional<std::string> first_window_name{};
+  std::optional<std::string> shell_command{};
   /// The size tmux gives the session while no client is attached. Without it a
   /// detached session is 80x24, and a pane that reports its size to a program
   /// reports that.
-  std::optional<int> width{};
-  std::optional<int> height{};
+  std::optional<long long> width{};
+  std::optional<long long> height{};
   /// Variables the new process starts with, on top of what tmux passes down.
   ///
   /// Pairs rather than `NAME=value` strings: tmux takes a `-e` without an `=`
@@ -153,10 +153,16 @@ struct NewSessionOptions {
 
 struct RespawnOptions {
   bool replace_running{false};
-  /// Where the configured replacement process starts. Empty inherits the
-  /// pane's current directory. The command builder escapes tmux format markers
-  /// exactly once before this value reaches tmux.
-  std::string start_directory{};
+  /// Where the replacement process starts. Absent inherits the pane's current
+  /// directory. The command builder escapes tmux format markers once.
+  std::optional<std::string> start_directory{};
+};
+
+struct PasteOptions {
+  /// Delete the buffer once pasted (`paste-buffer -d`).
+  bool consume{false};
+  /// Wrap pasted bytes in bracketed-paste sequences (`paste-buffer -p`).
+  bool bracketed{false};
 };
 
 /// Which part of a pane's screen and scrollback a capture reads.
@@ -166,8 +172,8 @@ struct RespawnOptions {
 struct CaptureOptions {
   /// Where to start, counting back into the scrollback. Absent starts at the
   /// top of the visible pane.
-  std::optional<int> start_line{};
-  std::optional<int> end_line{};
+  std::optional<long long> start_line{};
+  std::optional<long long> end_line{};
   /// Everything tmux still remembers, which is what a caller reading history
   /// usually means.
   bool whole_history{false};
@@ -849,10 +855,6 @@ public:
   /// it names, and the link a move or a kill lands on then depend on a choice
   /// the caller did not make. Qualifying by the session this window was listed
   /// from names one link.
-  ///
-  /// Prefer `checked_target()`; this source-compatible form returns an empty
-  /// string when psmux cannot bind a reusable target without a stale race.
-  [[nodiscard]] std::string target() const;
   [[nodiscard]] expected<std::string, CommandFailure> checked_target() const;
 
   [[nodiscard]] expected<Session, CommandFailure> session() const;
@@ -1315,8 +1317,7 @@ public:
   /// it, and that refusal is kept rather than smoothed over: replacing a
   /// live process is a decision, so `replace_running` has to be asked for.
   [[nodiscard]] expected<void, CommandFailure>
-  respawn(bool replace_running = false) const;
-  [[nodiscard]] expected<void, CommandFailure> respawn(RespawnOptions options) const;
+  respawn(RespawnOptions options = {}) const;
 
   /// Forget the scrollback, which is the only way to bound a pane's memory
   /// without restarting what is running in it.
@@ -1344,7 +1345,7 @@ public:
   /// `consume` is tmux's `-d`, deleting the buffer once it has been pasted,
   /// which is what a caller treating it as a one-shot transfer wants.
   [[nodiscard]] expected<void, CommandFailure> paste(const Buffer& buffer,
-                                                     bool consume = false) const;
+                                                     PasteOptions options = {}) const;
 
   [[nodiscard]] expected<void, CommandFailure> select() const;
   [[nodiscard]] expected<void, CommandFailure> kill() const;

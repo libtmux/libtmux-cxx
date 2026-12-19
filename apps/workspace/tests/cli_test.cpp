@@ -1987,7 +1987,7 @@ TEST(WorkspaceCliTmux, CaptureLeavesOutTheShellTmuxStartedForThePane) {
   const auto ready = panes->front().wait_for_text("capture-ready",
                                                   {.timeout = std::chrono::seconds{1}});
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
-  ASSERT_TRUE(ready->matched) << ready->text;
+  ASSERT_TRUE(ready->matched()) << ready->text;
   const auto settled = panes->front().refresh();
   ASSERT_TRUE(settled.has_value());
   // How tmux names the shell it started is its business and differs by
@@ -2039,7 +2039,7 @@ TEST(WorkspaceCliTmux, CaptureTreatsAnyOrdinaryShellAsTheDefaultOne) {
   const auto ready = panes->front().wait_for_text("capture-ready",
                                                   {.timeout = std::chrono::seconds{1}});
   ASSERT_TRUE(ready.has_value()) << ready.error().diagnostic;
-  ASSERT_TRUE(ready->matched) << ready->text;
+  ASSERT_TRUE(ready->matched()) << ready->text;
   const auto settled = panes->front().refresh();
   ASSERT_TRUE(settled.has_value());
   ASSERT_EQ(settled->command(), "bash");

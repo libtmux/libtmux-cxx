@@ -140,7 +140,7 @@ TEST(KeyBindings, ARepeatableBindingSaysSoInTheListing) {
 
   ASSERT_TRUE(server
                   .bind_key("spiketable", "B", {"display-message", "again"},
-                            /*repeatable=*/true)
+                            {.repeatable = true})
                   .has_value());
 
   // tmux prints the flag it was given, which is the only place the

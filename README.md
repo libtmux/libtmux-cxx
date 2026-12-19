@@ -91,7 +91,7 @@ int run(const std::filesystem::path& socket) {
   (void)pane->send_line("echo \"6 x 7 = $((6 * 7))\"");
   const auto answered =
       pane->wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-  if (!answered.has_value() || !answered->matched) {
+  if (!answered.has_value() || !answered->matched()) {
     std::cerr << "the pane never printed the answer\n";
     return 1;
   }
@@ -648,7 +648,7 @@ notification or a capture answered:
 
 const auto answered =
     shell.wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-if (!answered.has_value() || !answered->matched) {
+if (!answered.has_value() || !answered->matched()) {
   std::cerr << "the pane never printed the answer\n";
   return 1;
 }

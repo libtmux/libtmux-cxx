@@ -1407,10 +1407,10 @@ expected<void, CommandFailure> usable_table(std::string_view table) {
 
 } // namespace
 
-expected<void, CommandFailure> Server::bind_key(std::string_view table,
-                                                std::string_view key,
-                                                const std::vector<std::string>& command,
-                                                bool repeatable) const {
+expected<void, CommandFailure>
+Server::bind_key(std::string_view table, std::string_view key,
+                 std::span<const std::string_view> command,
+                 BindKeyOptions options) const {
   if (const auto usable = usable_table(table); !usable.has_value()) {
     return unexpected(usable.error());
   }
@@ -1424,14 +1424,16 @@ expected<void, CommandFailure> Server::bind_key(std::string_view table,
     return unexpected(unsupported_psmux_state("key bindings"));
   }
   std::vector<std::string> argv{"bind-key"};
-  if (repeatable) {
+  if (options.repeatable) {
     argv.emplace_back("-r");
   }
   argv.emplace_back("-T");
   argv.emplace_back(table);
   argv.emplace_back("--");
   argv.emplace_back(key);
-  argv.insert(argv.end(), command.begin(), command.end());
+  for (const std::string_view part : command) {
+    argv.emplace_back(part);
+  }
   return applied(run(argv));
 }
 
@@ -1450,7 +1452,7 @@ expected<void, CommandFailure> Server::unbind_key(std::string_view table,
 }
 
 expected<void, CommandFailure> Server::run_shell(std::string_view command,
-                                                 bool background) const {
+                                                 RunShellOptions options) const {
   if (command.empty()) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
@@ -1461,7 +1463,7 @@ expected<void, CommandFailure> Server::run_shell(std::string_view command,
     return unexpected(unsupported_psmux_state("run-shell state"));
   }
   CommandRequest argv{"run-shell"};
-  if (background) {
+  if (options.background) {
     argv.emplace_back("-b");
   }
   argv.emplace_back("--");
@@ -1617,22 +1619,28 @@ expected<Session, CommandFailure> Server::new_session(std::string_view name) con
 }
 
 expected<Session, CommandFailure> Server::new_session(NewSessionOptions options) const {
-  if (options.name.empty()) {
+  const std::string_view session_name =
+      options.name.has_value() ? std::string_view{*options.name} : std::string_view{};
+  if (session_name.empty()) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,
                                      .diagnostic = "session name is empty"});
   }
-  if (auto invalid = libtmux_psmux::invalid_session_name(options.name);
+  if (auto invalid = libtmux_psmux::invalid_session_name(session_name);
       invalid.has_value()) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,
                                      .diagnostic = std::move(*invalid)});
   }
-  for (const auto* name : {&options.name, &options.first_window_name}) {
+  if (auto invalid =
+          detail::refuse_name_on_exact_37(*backend_, session_name, "session")) {
+    return unexpected(std::move(*invalid));
+  }
+  if (options.first_window_name.has_value() && !options.first_window_name->empty()) {
     if (auto invalid = detail::refuse_name_on_exact_37(
-            *backend_, *name, name == &options.name ? "session" : "window")) {
+            *backend_, *options.first_window_name, "window")) {
       return unexpected(std::move(*invalid));
     }
   }
@@ -1645,14 +1653,14 @@ expected<Session, CommandFailure> Server::new_session(NewSessionOptions options)
             "psmux cannot prove ownership of a concurrently created session; "
             "create it with the psmux CLI and reacquire it from this Server"});
   }
-  CommandRequest command{"new-session", "-d", "-P", "-s", escape_literal(options.name)};
-  if (!options.first_window_name.empty()) {
+  CommandRequest command{"new-session", "-d", "-P", "-s", escape_literal(session_name)};
+  if (options.first_window_name.has_value() && !options.first_window_name->empty()) {
     command.emplace_back("-n");
-    command.push_back(escape_literal(options.first_window_name));
+    command.push_back(escape_literal(*options.first_window_name));
   }
-  if (!options.start_directory.empty()) {
+  if (options.start_directory.has_value() && !options.start_directory->empty()) {
     command.emplace_back("-c");
-    command.push_back(escape_literal(options.start_directory));
+    command.push_back(escape_literal(*options.start_directory));
   }
   if (options.width.has_value()) {
     command.emplace_back("-x");
@@ -1666,12 +1674,12 @@ expected<Session, CommandFailure> Server::new_session(NewSessionOptions options)
       !env.has_value()) {
     return unexpected(env.error());
   }
-  if (!options.shell_command.empty()) {
+  if (options.shell_command.has_value() && !options.shell_command->empty()) {
     command.emplace_back("--");
-    command.push_back(CommandArgument::sensitive(std::move(options.shell_command)));
+    command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   auto created = detail::one_entity<Session>(backend_, std::move(command),
-                                             FormatArgument::flag, options.name);
+                                             FormatArgument::flag, session_name);
   return created;
 }
 

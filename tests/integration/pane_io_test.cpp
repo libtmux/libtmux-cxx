@@ -142,13 +142,13 @@ TEST(PaneIo, WaitForTextSeesOutputThatArrivesAfterTheWaitBegins) {
 
   libtmux::WaitOptions options;
   options.timeout = std::chrono::seconds{5};
-  options.sent = [&command](std::string_view) {
+  options.hooks.sent = [&command](std::string_view) {
     return std::vector<std::string>{command};
   };
   const auto waited = pane->wait_for_text("delayed-marker", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched) << waited->text;
-  EXPECT_FALSE(waited->timed_out);
+  EXPECT_TRUE(waited->matched()) << waited->text;
+  EXPECT_FALSE(waited->timed_out());
   EXPECT_FALSE(waited->matched_at_entry)
       << "the marker was not on screen when the wait began";
 }
@@ -164,19 +164,19 @@ TEST(PaneIo, WaitForTextCreditsTextAlreadyOnScreenAtEntry) {
   ASSERT_TRUE(pane->send_line(command).has_value());
   libtmux::WaitOptions settle;
   settle.timeout = std::chrono::seconds{5};
-  settle.sent = [&command](std::string_view) {
+  settle.hooks.sent = [&command](std::string_view) {
     return std::vector<std::string>{command};
   };
   ASSERT_TRUE(pane->wait_for_text("settled-marker", settle).has_value());
 
   libtmux::WaitOptions options;
   options.timeout = std::chrono::seconds{5};
-  options.sent = [&command](std::string_view) {
+  options.hooks.sent = [&command](std::string_view) {
     return std::vector<std::string>{command};
   };
   const auto waited = pane->wait_for_text("settled-marker", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched) << waited->text;
+  EXPECT_TRUE(waited->matched()) << waited->text;
   EXPECT_TRUE(waited->matched_at_entry);
   EXPECT_EQ(waited->path, libtmux::WaitPath::capture_at_entry);
 }
@@ -199,14 +199,16 @@ TEST(PaneIo, WaitForTextDoesNotCreditACallersOwnEchoAsOutput) {
 
   libtmux::WaitOptions options;
   options.timeout = std::chrono::milliseconds{1500};
-  options.sent = [&typed](std::string_view) { return std::vector<std::string>{typed}; };
+  options.hooks.sent = [&typed](std::string_view) {
+    return std::vector<std::string>{typed};
+  };
   const auto waited = pane->wait_for_text(typed, options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_FALSE(waited->matched)
+  EXPECT_FALSE(waited->matched())
       << "the echo of a command is not its output: " << waited->text;
-  EXPECT_TRUE(waited->timed_out);
+  EXPECT_TRUE(waited->timed_out());
   // Not a silent timeout: it is on screen, and the caller is told so.
-  EXPECT_TRUE(waited->present_unconfirmed);
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::timed_out_unconfirmed);
 }
 
 TEST(PaneIo, WaitForTextTimesOutRatherThanHangingOnAQuietPane) {
@@ -220,9 +222,9 @@ TEST(PaneIo, WaitForTextTimesOutRatherThanHangingOnAQuietPane) {
   options.timeout = std::chrono::milliseconds{750};
   const auto waited = pane->wait_for_text("text-that-never-appears", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_FALSE(waited->matched);
-  EXPECT_TRUE(waited->timed_out);
-  EXPECT_FALSE(waited->present_unconfirmed)
+  EXPECT_FALSE(waited->matched());
+  EXPECT_TRUE(waited->timed_out());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::timed_out)
       << "nothing resembling the wanted text was ever on screen";
   EXPECT_GE(waited->elapsed, std::chrono::milliseconds{750});
 }
@@ -238,7 +240,7 @@ TEST(PaneIo, WaitForTextAnswersCancellationRatherThanTheDeadline) {
   // not spend the budget first.
   libtmux::WaitOptions options;
   options.timeout = std::chrono::seconds{30};
-  options.cancelled = [] { return true; };
+  options.hooks.cancelled = [] { return true; };
   const auto started = std::chrono::steady_clock::now();
   const auto waited = pane->wait_for_text("text-that-never-appears", options);
   ASSERT_FALSE(waited.has_value()) << "a cancelled wait is a failure, not a timeout";
@@ -272,10 +274,10 @@ TEST(PaneIo, WaitForTextRejoinsALineTmuxOnlyWrappedForDisplay) {
 
   libtmux::WaitOptions options;
   options.timeout = std::chrono::seconds{5};
-  options.sent = [&command](std::string_view) {
+  options.hooks.sent = [&command](std::string_view) {
     return std::vector<std::string>{command};
   };
   const auto waited = pane->wait_for_text(marker, options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched) << waited->text;
+  EXPECT_TRUE(waited->matched()) << waited->text;
 }

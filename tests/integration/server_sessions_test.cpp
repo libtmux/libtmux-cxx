@@ -200,7 +200,10 @@ TEST(ServerSessions, TypedEntityIdsResolveLookupsFiltersAndWait) {
   options.timeout = std::chrono::seconds{5};
   const auto waited = server.wait_for_text(pane_id, "typed-id-ok", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched);
+  EXPECT_TRUE(waited->matched());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::matched);
+  EXPECT_EQ(waited->pane_id, pane_id.str());
+  EXPECT_FALSE(waited->reason.has_value());
 
   const auto bad_session = server.session(libtmux::SessionId{"work.name"});
   ASSERT_FALSE(bad_session.has_value());

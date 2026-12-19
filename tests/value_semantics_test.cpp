@@ -96,7 +96,7 @@ TEST(ValueSemantics, TheSameObjectFromTwoListingsIsOneValue) {
   ASSERT_TRUE(current.has_value()) << current.error().diagnostic;
   const auto checked_target = created->checked_target();
   ASSERT_TRUE(checked_target.has_value()) << checked_target.error().diagnostic;
-  EXPECT_EQ(*checked_target, created->target());
+  EXPECT_EQ(*checked_target, created->session_id().str() + ":" + created->id().str());
 
   // Equality is identity, not observation: a window that has been renamed is
   // still the window it was.

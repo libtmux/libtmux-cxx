@@ -1,13 +1,10 @@
 #pragma once
 
-// Wait for a pane to say something.
+// Wait for a pane to produce text.
 //
-// This is the first thing a supervising program needs and the easiest to get
-// wrong, which is why it belongs here rather than in each consumer. The hard
-// parts are not the loop: they are telling output apart from a command still
-// sitting on the prompt (`output_confirms` in `capture.hpp`), preferring the
-// control stream's `%output` over re-reading the screen, and falling back to
-// capture when no connection can be opened.
+// Tells output apart from a command still sitting on the prompt
+// (`output_confirms` in `capture.hpp`), prefers the control stream's `%output`
+// over polling, and falls back to capture when no control connection opens.
 
 #include "libtmux/abi.hpp"
 #include <chrono>
@@ -15,94 +12,110 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 LIBTMUX_NAMESPACE_BEGIN
 
-/// Which path answered the wait. A caller that reports on how it learned
-/// something needs this; a caller that does not can ignore it.
+/// How a wait ended. Mutually exclusive outcomes replace separate booleans so
+/// contradictory states are unrepresentable.
+enum class WaitOutcome : std::uint8_t {
+  /// `text` contains `wanted` as output the pane produced.
+  matched,
+  /// The deadline expired before `wanted` appeared as confirmed output.
+  timed_out,
+  /// The deadline expired while `wanted` was on screen, but every occurrence
+  /// was unconfirmed (for example, echoed caller input).
+  timed_out_unconfirmed,
+  /// The pane or its server disappeared while the wait ran.
+  pane_died,
+};
+
+[[nodiscard]] constexpr std::string_view to_string(WaitOutcome outcome) noexcept {
+  switch (outcome) {
+  case WaitOutcome::matched:
+    return "matched";
+  case WaitOutcome::timed_out:
+    return "timed_out";
+  case WaitOutcome::timed_out_unconfirmed:
+    return "timed_out_unconfirmed";
+  case WaitOutcome::pane_died:
+    return "pane_died";
+  }
+  return "unknown";
+}
+
+/// Which path answered the wait.
 enum class WaitPath : std::uint8_t {
-  /// The target never resolved to a pane, so nothing was ever waited on. Only
-  /// the `Server` overload can answer this: a `Pane` is already resolved.
+  /// The target never resolved to a pane. Only the `Server` overload reports
+  /// this; a `Pane` is already resolved.
   pane_lookup,
   /// Already on screen when the wait began, and credited to the pane.
   capture_at_entry,
-  /// Found by the capture taken right after the control connection opened,
-  /// which closes the window between the entry capture and the first
-  /// notification.
+  /// Found by the capture taken right after the control connection opened.
   capture_after_control_connect,
-  /// The budget expired before a connection could be opened.
+  /// The budget expired before a control connection could be opened.
   capture_before_control,
-  /// A `%output` notification for this pane prompted the capture that matched.
+  /// A `%output` notification for this pane prompted the matching capture.
   control_output,
-  /// No connection could be opened, or the one that was open stopped delivering
-  /// while the pane lived, so the screen was re-read on a timer. A wait that
-  /// lost its stream keeps waiting here rather than ending.
+  /// Re-read on a timer because no control connection stayed open.
   capture_polling,
 };
 
 struct WaitResult {
-  /// `text` contains `wanted` as something the pane produced.
-  bool matched{};
-  /// `wanted` was already on screen before the wait began. True whether or not
-  /// the wait went on to credit it to the pane, so a caller can tell a fresh
-  /// line apart from one that was always there.
+  WaitOutcome outcome{WaitOutcome::timed_out};
+  /// Whether `wanted` was already on screen before the wait began, regardless
+  /// of whether it was credited to the pane.
   bool matched_at_entry{};
-  bool timed_out{};
-  /// `wanted` is on screen, but every occurrence of it is text the caller
-  /// itself sent — so the pane has not produced it, and this is not a match.
-  /// Distinct from a silent timeout, where `wanted` never appeared at all.
-  bool present_unconfirmed{};
   std::chrono::milliseconds elapsed{};
   WaitPath path{};
-  /// The pane that was waited on. Empty only when the target never resolved,
-  /// which the schema of a caller reporting this must allow for.
-  std::string pane_id{};
-  /// The pane, or the server it lived on, went away while the wait ran. The
-  /// wait failed, and `text` is the last capture taken before that. Reported
-  /// the same way on every path and for a killed server as for a killed pane:
-  /// a wait whose pane is gone has nothing to start again on.
-  bool pane_died{};
-  /// Why the pane could not be read, in tmux's own words. Empty unless
-  /// `pane_died`.
-  std::string reason{};
+  /// The pane waited on; absent only when `Server::wait_for_text` timed out
+  /// before resolving its target.
+  std::optional<std::string> pane_id{};
+  /// Why the pane could not be read, in tmux's own words. Present when
+  /// `outcome == WaitOutcome::pane_died`.
+  std::optional<std::string> reason{};
   /// The last capture taken, matched or not.
   std::string text{};
+
+  [[nodiscard]] bool matched() const noexcept {
+    return outcome == WaitOutcome::matched;
+  }
+  [[nodiscard]] bool timed_out() const noexcept {
+    return outcome == WaitOutcome::timed_out ||
+           outcome == WaitOutcome::timed_out_unconfirmed;
+  }
+  [[nodiscard]] bool pane_died() const noexcept {
+    return outcome == WaitOutcome::pane_died;
+  }
+};
+
+/// Optional callbacks used by supervising callers such as the MCP server.
+struct WaitHooks {
+  /// Whole input echoes to discount, queried before every match attempt.
+  std::function<std::vector<std::string>(std::string_view pane_id)> sent{};
+  /// Read after `sent`. Absent means `!sent.empty()`.
+  std::function<bool(std::string_view pane_id)> input_pending{};
+  /// Polled alongside `poll_interval`; returning true ends the wait with
+  /// `FailureKind::cancelled`.
+  std::function<bool()> cancelled{};
+  /// Called at most once per second while the wait runs.
+  std::function<void(std::chrono::milliseconds elapsed, WaitPath path)> on_progress{};
+  /// Called with the control client's PID when the wait opens one; the wait
+  /// holds the returned guard until it closes that connection.
+  std::function<std::shared_ptr<void>(std::int64_t pid)> observe_control_client{};
 };
 
 struct WaitOptions {
   std::chrono::milliseconds timeout{std::chrono::seconds{10}};
-  /// Whole input echoes to discount, queried before every match attempt.
-  /// The caller retains submitted echoes for this wait's lifetime and drops
-  /// pending text when an unmodelled edit invalidates it.
-  std::function<std::vector<std::string>(std::string_view pane_id)> sent{};
-  /// Read after `sent`. A submitted line may still be discounted without
-  /// excluding real output on the cursor row. Absent means `!sent.empty()`.
-  std::function<bool(std::string_view pane_id)> input_pending{};
-  /// How much text this wait will search before giving up. A pane that prints
-  /// faster than the search can read it would otherwise spin until the
-  /// deadline; this reports instead. Counted across every capture, not per
-  /// capture.
+  /// Maximum total bytes searched across every capture before failing.
   std::size_t match_budget{8U * 1024U * 1024U};
-  /// How long the fallback waits between captures, and the longest the event
-  /// path blocks before checking the deadline and cancellation.
+  /// Delay between polling captures and maximum wait between cancellation
+  /// checks on the event path.
   std::chrono::milliseconds poll_interval{50};
-  /// Whether the caller has given up. Polled rather than a `std::stop_token`
-  /// because the loop already wakes on `poll_interval` and most callers have a
-  /// flag rather than a token; a token adapts in one line —
-  /// `[stop] { return stop.stop_requested(); }` — while the reverse would cost
-  /// the caller a thread. A cancelled wait answers `FailureKind::cancelled`.
-  std::function<bool()> cancelled{};
-  /// Called at most once per second while the wait runs, with how long it has
-  /// been waiting and how it is currently waiting. For a caller forwarding
-  /// progress to somebody else; the wait does not need it.
-  std::function<void(std::chrono::milliseconds elapsed, WaitPath path)> on_progress{};
-  /// Called with the control client's process id when the wait opens one, and
-  /// expected to answer a guard that the wait holds until it closes that
-  /// connection. A caller that reports on attached clients needs this, or its
-  /// own observation reads as somebody else being attached.
-  std::function<std::shared_ptr<void>(std::int64_t pid)> observe_control_client{};
+  WaitHooks hooks{};
 };
 
 LIBTMUX_NAMESPACE_END

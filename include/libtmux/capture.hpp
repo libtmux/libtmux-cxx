@@ -13,6 +13,8 @@
 
 #include "libtmux/abi.hpp"
 #include <concepts>
+#include <initializer_list>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -133,7 +135,7 @@ namespace detail {
 ///
 [[nodiscard]] inline bool output_confirms(std::string_view captured,
                                           std::string_view wanted,
-                                          const std::vector<std::string>& sent = {}) {
+                                          std::span<const std::string_view> sent = {}) {
   if (wanted.empty()) {
     return false;
   }
@@ -155,10 +157,27 @@ namespace detail {
   }
 
   std::string masked{captured};
-  for (const std::string& entry : sent) {
+  for (const std::string_view entry : sent) {
     masked = detail::mask_whole_occurrences(masked, entry);
   }
   return masked.find(wanted) != std::string::npos;
+}
+
+[[nodiscard]] inline bool
+output_confirms(std::string_view captured, std::string_view wanted,
+                std::initializer_list<std::string_view> sent) {
+  return output_confirms(captured, wanted, std::span<const std::string_view>{sent});
+}
+
+[[nodiscard]] inline bool output_confirms(std::string_view captured,
+                                          std::string_view wanted,
+                                          std::span<const std::string> sent) {
+  std::vector<std::string_view> views;
+  views.reserve(sent.size());
+  for (const std::string& entry : sent) {
+    views.emplace_back(entry);
+  }
+  return output_confirms(captured, wanted, std::span<const std::string_view>{views});
 }
 
 LIBTMUX_NAMESPACE_END
