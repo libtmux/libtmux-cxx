@@ -554,18 +554,18 @@ commands_in(const CommandRequest& request) {
 class ControlExecutor final : public CommandExecutor {
 public:
   ControlExecutor(std::vector<std::shared_ptr<Connection>> connections,
-                  Server launching)
+                  std::shared_ptr<const detail::Backend> launching)
       : connections_{std::move(connections)}, launching_{std::move(launching)} {}
 
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override {
-    const auto budget =
-        detail::Deadline::within(timeout.value_or(std::chrono::seconds{30}));
+    const auto budget = detail::Deadline::within(timeout);
     const auto commands = commands_in(command);
-    if (!std::ranges::all_of(
-            commands, [](const auto& each) { return answered_in_block(each); })) {
-      return launching_.run(command, budget.remaining(), output_limit);
+    if (connections_.empty() || !std::ranges::all_of(commands, [](const auto& each) {
+          return answered_in_block(each);
+        })) {
+      return launching_->run(command, budget.remaining(), output_limit);
     }
     ControlRequest request;
     for (const auto& each : commands) {
@@ -585,7 +585,7 @@ public:
         if (budget.expired()) {
           return unexpected(detail::Deadline::exhausted("the control writer"));
         }
-        return launching_.run(command, budget.remaining(), output_limit);
+        return launching_->run(command, budget.remaining(), output_limit);
       }
       return unexpected(CommandFailure{
           .kind = std::chrono::steady_clock::now() >= deadline ? FailureKind::timeout
@@ -637,11 +637,24 @@ private:
   }
 
   std::vector<std::shared_ptr<Connection>> connections_;
-  Server launching_;
+  std::shared_ptr<const detail::Backend> launching_;
   mutable std::atomic<std::size_t> next_{0U};
 };
 
 } // namespace
+
+#if defined(LIBTMUX_FAULT_INJECTION)
+namespace detail {
+
+std::shared_ptr<const CommandExecutor>
+make_control_executor_for_test(std::vector<std::shared_ptr<Connection>> connections,
+                               std::shared_ptr<const Backend> launching) {
+  return std::make_shared<const ControlExecutor>(std::move(connections),
+                                                 std::move(launching));
+}
+
+} // namespace detail
+#endif
 
 // A variable that is unset, empty or only whitespace names nothing. Anything
 // else is used as given, so a value with padding is a socket with padding.
@@ -928,8 +941,14 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
   }
   // Without this Server's observer: the control-backed Server reports every
   // command, launched or not, and a launch reported again would count twice.
+  auto arguments = socket_path_arguments(socket_path());
+  if (!arguments.has_value()) {
+    return unexpected(ProtocolError{
+        .message = rejected_selector(socket_path(), arguments.error()).diagnostic,
+        .delivery = DeliveryStatus::not_started});
+  }
   auto launching =
-      Server::at_socket_path(std::string{socket_path()}, {}, backend_->policy());
+      detail::SubprocessBackend::open(*std::move(arguments), {}, backend_->policy());
   if (!launching.has_value()) {
     return unexpected(ProtocolError{.message = launching.error().diagnostic,
                                     .delivery = DeliveryStatus::not_started});

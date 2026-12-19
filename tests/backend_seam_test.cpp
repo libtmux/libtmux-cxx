@@ -1462,6 +1462,30 @@ TEST(BackendSeam, SelectionMutationPromotesNotStartedFollowUpFailure) {
       false);
 }
 
+#if defined(LIBTMUX_FAULT_INJECTION)
+TEST(BackendSeam, ControlExecutorPreservesAbsentTimeoutOnFallback) {
+  auto scripted = std::make_shared<ScriptedBackend>(
+      std::vector<std::string>{std::string{}, std::string{}},
+      libtmux::Version{.major = 3, .minor = 7, .revision = 2},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{150}});
+  const auto executor = libtmux::detail::make_control_executor_for_test({}, scripted);
+
+  const auto unbounded =
+      executor->run({"wait-for", "--", "channel"}, std::nullopt, std::nullopt);
+  ASSERT_TRUE(unbounded.has_value()) << unbounded.error().diagnostic;
+  ASSERT_EQ(scripted->command_timeouts.size(), 1U);
+  EXPECT_FALSE(scripted->command_timeouts.back().has_value());
+
+  const auto bounded = executor->run({"wait-for", "--", "channel"},
+                                     std::chrono::milliseconds{250}, std::nullopt);
+  ASSERT_TRUE(bounded.has_value()) << bounded.error().diagnostic;
+  ASSERT_EQ(scripted->command_timeouts.size(), 2U);
+  ASSERT_TRUE(scripted->command_timeouts.back().has_value());
+  EXPECT_GT(*scripted->command_timeouts.back(), std::chrono::milliseconds{0});
+  EXPECT_LE(*scripted->command_timeouts.back(), std::chrono::milliseconds{250});
+}
+#endif
+
 TEST(BackendSeam, InvalidEnvironmentNamesFailBeforeDispatch) {
   for (const std::string& name : {std::string{}, std::string{"BAD=NAME"}}) {
     libtmux::CommandRequest command{"new-session"};
