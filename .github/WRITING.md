@@ -97,6 +97,13 @@ Lead with the identifier and a concrete verb (`add`, `fix`, `remove`,
 `deprecate`, `require`, `now`, `no longer`), state changed defaults with the
 way back, and omit unobservable refactors.
 
+A final release entry explains the complete net user-facing delta since the
+previous final release, excluding prereleases (`alpha`, `beta`, `rc`). Fold
+intervening prerelease changes under the final release heading, remove
+superseded prerelease headings, drop prerelease-only churn, and never write a
+promotion stub. See
+[`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md#changelog-and-release-notes).
+
 ## Release notes
 
 Put the compatibility class near the top so a reader can judge the upgrade at
