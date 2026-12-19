@@ -35,11 +35,17 @@ int run(const std::filesystem::path& socket) {
 
   // The terminal echoes the typed line, so wait for the answer, which the
   // typed line never contains.
-  (void)pane->send_line("echo \"6 x 7 = $((6 * 7))\"");
   const auto answered =
-      pane->wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
-  if (!answered.has_value() || !answered->matched()) {
-    std::cerr << "the pane never printed the answer\n";
+      pane->send_line("echo \"6 x 7 = $((6 * 7))\"").and_then([&pane] {
+        return pane->wait_for_text("6 x 7 = 42", {.timeout = std::chrono::seconds{5}});
+      });
+  if (!answered.has_value()) {
+    std::cerr << std::format("{}\n", answered.error());
+    return 1;
+  }
+  if (!answered->matched()) {
+    std::cerr << std::format("wait ended without a match: {}\n",
+                             answered->reason.value_or("timed out"));
     return 1;
   }
   std::cout << "the pane answered 6 x 7 = 42\n";
