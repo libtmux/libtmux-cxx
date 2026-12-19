@@ -97,6 +97,29 @@ was recorded as it landed.
 
   After: `if (!options.name.has_value() || options.name->empty()) reject();`
 
+- Move `std::formatter` specializations for `CommandFailure`, `EntityId`,
+  `Session`, `Window`, `Pane`, and `Client` from `libtmux/command.hpp` and
+  `libtmux/entities.hpp` into opt-in `libtmux/formatters.hpp` (included by
+  `libtmux/libtmux.hpp`). Source-breaking for callers that format those types
+  without including `libtmux/libtmux.hpp`. (#258)
+
+  Before: `#include "libtmux/entities.hpp"`
+
+  After: `#include "libtmux/formatters.hpp"`
+
+- Give small public enums across `libtmux/` and `libtmux::test` (including
+  per-entity `Field` enums, `FailureKind`, `ServerImplementation`,
+  `BackendKind`, `ServerFeature`, `CardinalityError`, `VersionError`,
+  `SocketMode`, `KeyError`, `LoweredNode::Kind`, `TargetError`,
+  `CommandResult::Disposition`, `Quantifier`, `StringOp`, `NumberOp`, `Combine`,
+  `LookupParseError`, `SocketError`, `SocketSource`, and `FormatArgument`) an
+  explicit `std::uint8_t` underlying type under ABI `v4`. ABI-breaking; rebuild
+  consumers. (#258)
+
+  Before: `enum class FailureKind { ... };` (default `int`)
+
+  After: `enum class FailureKind : std::uint8_t { ... };`
+
 - Remove superseded `Window::target()`. Source-breaking. Use
   `window.checked_target()` or typed `WindowId` / `Window` methods instead.
   (#253)
@@ -179,6 +202,12 @@ was recorded as it landed.
   execution during construction lets them propagate. (#255)
 
 ### Queries and identifiers
+
+- `FilterExpr::Node` boxes `RelationTest` behind `std::unique_ptr` (shrinking
+  `FilterExpr<Pane>` from 128 bytes to 64 bytes on libc++), and `operator&&` /
+  `operator||` flatten same-mode `Group` operands while preserving mixed
+  nesting. Source- and ABI-breaking for code inspecting `FilterExpr::Node`
+  directly. (#258)
 
 - Accept `std::span<const std::string_view>` (plus
   `std::initializer_list<std::string_view>` and `std::span<const std::string>`

@@ -35,6 +35,7 @@ is the prose there. Run it with `--check` to prove this page is current.
 - [`libtmux/target.hpp`](#libtmux-target-hpp)
 - [`libtmux/socket.hpp`](#libtmux-socket-hpp)
 - [`libtmux/format.hpp`](#libtmux-format-hpp)
+- [`libtmux/formatters.hpp`](#libtmux-formatters-hpp)
 - [`libtmux/version.hpp`](#libtmux-version-hpp)
 - [`libtmux/lowering.hpp`](#libtmux-lowering-hpp)
 - [`libtmux/lowered_node.hpp`](#libtmux-lowered-node-hpp)
@@ -1915,7 +1916,7 @@ What this Server can promise without probing tmux.  These describe the local bac
 Which server answered: tmux, a compatible reimplementation, or not yet determined.
 
 ```cpp
-enum class ServerImplementation;
+enum class ServerImplementation : std::uint8_t;
 ```
 
 <a id="libtmux-capabilities-hpp-serverimplementation-unknown"></a>
@@ -1933,7 +1934,7 @@ enum class ServerImplementation;
 How commands reach the server: by spawning a process, or through a backend the caller supplied.
 
 ```cpp
-enum class BackendKind;
+enum class BackendKind : std::uint8_t;
 ```
 
 <a id="libtmux-capabilities-hpp-backendkind-custom"></a>
@@ -1953,7 +1954,7 @@ Held-open control clients, with a launch for what they cannot answer completely.
 Coarse-grained promises callers choose around. Raw commands remain unchecked; the psmux preview promises only exact inspection and namespace cleanup.
 
 ```cpp
-enum class ServerFeature;
+enum class ServerFeature : std::uint8_t;
 ```
 
 <a id="libtmux-capabilities-hpp-serverfeature-exact-inspection"></a>
@@ -2455,16 +2456,6 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`std::hash<libtmux::Pane>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-pane-operator)
 - [`std::hash<libtmux::Client>`](#libtmux-entities-hpp-std-hash-libtmux-client)
   - [`std::hash<libtmux::Client>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-client-operator)
-- [`std::formatter<libtmux::EntityId<Kind>>`](#libtmux-entities-hpp-std-formatter-libtmux-entityid-kind)
-  - [`std::formatter<libtmux::EntityId<Kind>>::format`](#libtmux-entities-hpp-std-formatter-libtmux-entityid-kind-format)
-- [`std::formatter<libtmux::Session>`](#libtmux-entities-hpp-std-formatter-libtmux-session)
-  - [`std::formatter<libtmux::Session>::format`](#libtmux-entities-hpp-std-formatter-libtmux-session-format)
-- [`std::formatter<libtmux::Window>`](#libtmux-entities-hpp-std-formatter-libtmux-window)
-  - [`std::formatter<libtmux::Window>::format`](#libtmux-entities-hpp-std-formatter-libtmux-window-format)
-- [`std::formatter<libtmux::Pane>`](#libtmux-entities-hpp-std-formatter-libtmux-pane)
-  - [`std::formatter<libtmux::Pane>::format`](#libtmux-entities-hpp-std-formatter-libtmux-pane-format)
-- [`std::formatter<libtmux::Client>`](#libtmux-entities-hpp-std-formatter-libtmux-client)
-  - [`std::formatter<libtmux::Client>::format`](#libtmux-entities-hpp-std-formatter-libtmux-client-format)
 - [`Free symbols`](#libtmux-entities-hpp-free-symbols)
   - [`SessionId`](#libtmux-entities-hpp-free-symbols-sessionid)
   - [`WindowId`](#libtmux-entities-hpp-free-symbols-windowid)
@@ -3305,7 +3296,7 @@ Put a message on the status line of every client attached here, and send it to a
 ### `Session::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-session-field-id"></a>
@@ -3722,7 +3713,7 @@ Window options. tmux looks a named option up in the table it belongs to, so the 
 ### `Window::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-window-field-id"></a>
@@ -4284,7 +4275,7 @@ Pane options, the narrowest scope tmux has, and the end of an inheritance chain 
 ### `Pane::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-pane-field-id"></a>
@@ -4462,7 +4453,7 @@ std::string_view usage() const&& = LIBTMUX_DELETED("keep the Command alive while
 ### `Command::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-command-field-name-2"></a>
@@ -4598,7 +4589,7 @@ The whole contents. tmux prints them with no trailing newline, so what comes bac
 ### `Buffer::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-buffer-field-name-2"></a>
@@ -4845,7 +4836,7 @@ Redraw, and tell tmux the size this client is now, which matters for a control-m
 ### `Client::Field`
 
 ```cpp
-enum class Field : std::size_t;
+enum class Field : std::uint8_t;
 ```
 
 <a id="libtmux-entities-hpp-client-field-name-2"></a>
@@ -4973,78 +4964,6 @@ template <> struct std::hash<libtmux::Client>;
 [[nodiscard]] std::size_t operator()(const libtmux::Client& value) const noexcept;
 ```
 
-<a id="libtmux-entities-hpp-std-formatter-libtmux-entityid-kind"></a>
-### `std::formatter<libtmux::EntityId<Kind>>`
-
-An entity formats as it prints.  Inheriting the string formatter keeps fill, alignment and width working, so `{:>24}` pads a pane exactly as it pads its text. `__cpp_lib_format` is deliberately not tested: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these from the clang lane and keep them on the GCC one.
-
-```cpp
-template <typename Kind> struct std::formatter<libtmux::EntityId<Kind>>;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-entityid-kind-format"></a>
-#### `std::formatter<libtmux::EntityId<Kind>>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::EntityId<Kind>& value, Context& context) const;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-session"></a>
-### `std::formatter<libtmux::Session>`
-
-```cpp
-template <> struct std::formatter<libtmux::Session>;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-session-format"></a>
-#### `std::formatter<libtmux::Session>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::Session& value, Context& context) const;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-window"></a>
-### `std::formatter<libtmux::Window>`
-
-```cpp
-template <> struct std::formatter<libtmux::Window>;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-window-format"></a>
-#### `std::formatter<libtmux::Window>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::Window& value, Context& context) const;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-pane"></a>
-### `std::formatter<libtmux::Pane>`
-
-```cpp
-template <> struct std::formatter<libtmux::Pane>;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-pane-format"></a>
-#### `std::formatter<libtmux::Pane>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::Pane& value, Context& context) const;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-client"></a>
-### `std::formatter<libtmux::Client>`
-
-```cpp
-template <> struct std::formatter<libtmux::Client>;
-```
-
-<a id="libtmux-entities-hpp-std-formatter-libtmux-client-format"></a>
-#### `std::formatter<libtmux::Client>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::Client& value, Context& context) const;
-```
-
 <a id="libtmux-entities-hpp-free-symbols"></a>
 ### `Free symbols`
 
@@ -5112,7 +5031,7 @@ std::ostream& operator<<(std::ostream& stream, const Client& client);
 ```cpp
 [[nodiscard]] std::string to_string(const Session& session);
 ```
-The same text as a value, for a caller building a message rather than writing to a stream. `std::format` reaches these through the formatters at the end of this header.
+The same text as a value, for a caller building a message rather than writing to a stream. `std::format` reaches these through `libtmux/formatters.hpp` (included by `libtmux/libtmux.hpp`).
 
 <a id="libtmux-entities-hpp-free-symbols-to-string-2"></a>
 #### `to_string`
@@ -5754,6 +5673,7 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
   - [`FilterExpr::~FilterExpr`](#libtmux-filter-expr-hpp-filterexpr-filterexpr-4)
   - [`FilterExpr::operator()`](#libtmux-filter-expr-hpp-filterexpr-operator-3)
   - [`FilterExpr::node`](#libtmux-filter-expr-hpp-filterexpr-node-2)
+  - [`FilterExpr::combine`](#libtmux-filter-expr-hpp-filterexpr-combine)
 - [`FilterExpr::StringTest`](#libtmux-filter-expr-hpp-filterexpr-stringtest)
   - [`FilterExpr::StringTest::field`](#libtmux-filter-expr-hpp-filterexpr-stringtest-field)
   - [`FilterExpr::StringTest::op`](#libtmux-filter-expr-hpp-filterexpr-stringtest-op)
@@ -5839,7 +5759,7 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
 How a text field is compared. `iequals` folds case; the rest do not.
 
 ```cpp
-enum class StringOp;
+enum class StringOp : std::uint8_t;
 ```
 
 <a id="libtmux-filter-expr-hpp-stringop-equals"></a>
@@ -5863,7 +5783,7 @@ enum class StringOp;
 tmux renders a count, a size and an index as text. Comparing them as text puts "9" after "10", so a numeric field is its own kind with its own operations rather than a string field a caller must remember to convert. How a numeric field is compared, on the value rather than on its text.
 
 ```cpp
-enum class NumberOp;
+enum class NumberOp : std::uint8_t;
 ```
 
 <a id="libtmux-filter-expr-hpp-numberop-equals"></a>
@@ -5890,7 +5810,7 @@ enum class NumberOp;
 Whether a group's operands must all hold or any one of them.
 
 ```cpp
-enum class Combine;
+enum class Combine : std::uint8_t;
 ```
 
 <a id="libtmux-filter-expr-hpp-combine-conjunction"></a>
@@ -5981,7 +5901,7 @@ template <typename Entity> class FilterExpr;
 #### `FilterExpr::Node`
 
 ```cpp
-using Node = std::variant<StringTest, BoolTest, NumberTest, Group, Negation, RelationTest>;
+using Node = std::variant<StringTest, BoolTest, NumberTest, Group, Negation, std::unique_ptr<RelationTest>>;
 ```
 
 <a id="libtmux-filter-expr-hpp-filterexpr-filterexpr"></a>
@@ -6038,6 +5958,13 @@ FilterExpr& operator=(FilterExpr&&) noexcept = default;
 
 ```cpp
 [[nodiscard]] const Node& node() const noexcept;
+```
+
+<a id="libtmux-filter-expr-hpp-filterexpr-combine"></a>
+#### `FilterExpr::combine`
+
+```cpp
+[[nodiscard]] static FilterExpr combine(Combine mode, FilterExpr left, FilterExpr right);
 ```
 
 <a id="libtmux-filter-expr-hpp-filterexpr-stringtest"></a>
@@ -6645,7 +6572,7 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
 How a filter applies across a relation.  `all_of` and `none_of` hold for an empty relation, which is set theory rather than an oversight; `any_of` is usually what a caller means.
 
 ```cpp
-enum class Quantifier;
+enum class Quantifier : std::uint8_t;
 ```
 
 <a id="libtmux-relations-hpp-quantifier-any-of"></a>
@@ -6814,7 +6741,7 @@ Exception-free cardinality over snapshot views.  Callers ask for one entity far 
 Why a lookup that required exactly one match did not get one.  The two want opposite fixes, which is why they are distinct: one needs wider criteria and the other needs narrower.
 
 ```cpp
-enum class CardinalityError;
+enum class CardinalityError : std::uint8_t;
 ```
 
 <a id="libtmux-cardinality-hpp-cardinalityerror-none-matched"></a>
@@ -7114,8 +7041,6 @@ Why a tmux command produced no answer.  `refused` means tmux ran and said no; `m
   - [`CommandExecutor::operator=`](#libtmux-command-hpp-commandexecutor-operator-2)
   - [`CommandExecutor::~CommandExecutor`](#libtmux-command-hpp-commandexecutor-commandexecutor-4)
   - [`CommandExecutor::run`](#libtmux-command-hpp-commandexecutor-run)
-- [`std::formatter<libtmux::CommandFailure>`](#libtmux-command-hpp-std-formatter-libtmux-commandfailure)
-  - [`std::formatter<libtmux::CommandFailure>::format`](#libtmux-command-hpp-std-formatter-libtmux-commandfailure-format)
 - [`Free symbols`](#libtmux-command-hpp-free-symbols)
   - [`to_string`](#libtmux-command-hpp-free-symbols-to-string)
   - [`to_string`](#libtmux-command-hpp-free-symbols-to-string-2)
@@ -7126,7 +7051,7 @@ Why a tmux command produced no answer.  `refused` means tmux ran and said no; `m
 Why a command did not produce an answer, in the order a caller would diagnose them: bad before it left, then how it left, then what came back.
 
 ```cpp
-enum class FailureKind;
+enum class FailureKind : std::uint8_t;
 ```
 
 <a id="libtmux-command-hpp-failurekind-validation"></a>
@@ -7601,22 +7526,6 @@ virtual ~CommandExecutor() = default;
 [[nodiscard]] virtual expected<std::string, CommandFailure> run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout, std::optional<std::size_t> output_limit) const = 0;
 ```
 Absent timeout means the caller named none; absent limit means the same. An implementation that cannot bound itself should refuse rather than wait forever, the way every transport here already does.
-
-<a id="libtmux-command-hpp-std-formatter-libtmux-commandfailure"></a>
-### `std::formatter<libtmux::CommandFailure>`
-
-Formatting a failure is how it reaches a log line, so the type every call can return knows how to write itself.  Inheriting the string formatter keeps fill, alignment and width working, so `{:>40}` pads a failure exactly as it pads its text. `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop this from the clang lane and keep it on the GCC one.
-
-```cpp
-template <> struct std::formatter<libtmux::CommandFailure>;
-```
-
-<a id="libtmux-command-hpp-std-formatter-libtmux-commandfailure-format"></a>
-#### `std::formatter<libtmux::CommandFailure>::format`
-
-```cpp
-template <typename Context> auto format(const libtmux::CommandFailure& failure, Context& context) const;
-```
 
 <a id="libtmux-command-hpp-free-symbols"></a>
 ### `Free symbols`
@@ -9022,7 +8931,7 @@ Build `send-keys` arguments.  tmux does not report an unknown key name: `send-ke
 Why a key name could not be resolved to something tmux accepts.
 
 ```cpp
-enum class KeyError;
+enum class KeyError : std::uint8_t;
 ```
 
 <a id="libtmux-keys-hpp-keyerror-empty"></a>
@@ -9469,7 +9378,7 @@ Build tmux target specifiers.  tmux addresses objects either by id (`$0`, `@0`, 
 Why a target could not be built from a name.
 
 ```cpp
-enum class TargetError;
+enum class TargetError : std::uint8_t;
 ```
 
 <a id="libtmux-target-hpp-targeterror-empty-name"></a>
@@ -9579,7 +9488,7 @@ Build the connection arguments that select a tmux-compatible server.  tmux selec
 Why a socket name or path was rejected before any server was contacted.  Length is the one that surprises: a unix socket path is bounded by the platform, not by tmux.
 
 ```cpp
-enum class SocketError;
+enum class SocketError : std::uint8_t;
 ```
 
 <a id="libtmux-socket-hpp-socketerror-empty"></a>
@@ -9600,7 +9509,7 @@ enum class SocketError;
 What chose a socket when the caller named none.
 
 ```cpp
-enum class SocketSource;
+enum class SocketSource : std::uint8_t;
 ```
 
 <a id="libtmux-socket-hpp-socketsource-none"></a>
@@ -9766,6 +9675,110 @@ Escape literal text for inclusion in a format string.
 ```
 Wrap a variable name as a substitution. The name is not escaped: a name is chosen by the caller from tmux's format vocabulary, not built from data.
 
+<a id="libtmux-formatters-hpp"></a>
+## `libtmux/formatters.hpp`
+
+Opt-in `std::formatter` specializations for core value types.  Kept out of `command.hpp` and `entities.hpp` so callers that do not use `std::format` do not parse `<format>`. Included automatically by the umbrella header `libtmux/libtmux.hpp`.  `__cpp_lib_format` is deliberately not tested here: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these specializations on Clang while keeping them on GCC.
+
+**Symbols:**
+
+- [`std::formatter<libtmux::CommandFailure>`](#libtmux-formatters-hpp-std-formatter-libtmux-commandfailure)
+  - [`std::formatter<libtmux::CommandFailure>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-commandfailure-format)
+- [`std::formatter<libtmux::EntityId<Kind>>`](#libtmux-formatters-hpp-std-formatter-libtmux-entityid-kind)
+  - [`std::formatter<libtmux::EntityId<Kind>>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-entityid-kind-format)
+- [`std::formatter<libtmux::Session>`](#libtmux-formatters-hpp-std-formatter-libtmux-session)
+  - [`std::formatter<libtmux::Session>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-session-format)
+- [`std::formatter<libtmux::Window>`](#libtmux-formatters-hpp-std-formatter-libtmux-window)
+  - [`std::formatter<libtmux::Window>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-window-format)
+- [`std::formatter<libtmux::Pane>`](#libtmux-formatters-hpp-std-formatter-libtmux-pane)
+  - [`std::formatter<libtmux::Pane>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-pane-format)
+- [`std::formatter<libtmux::Client>`](#libtmux-formatters-hpp-std-formatter-libtmux-client)
+  - [`std::formatter<libtmux::Client>::format`](#libtmux-formatters-hpp-std-formatter-libtmux-client-format)
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-commandfailure"></a>
+### `std::formatter<libtmux::CommandFailure>`
+
+```cpp
+template <> struct std::formatter<libtmux::CommandFailure>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-commandfailure-format"></a>
+#### `std::formatter<libtmux::CommandFailure>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::CommandFailure& failure, Context& context) const;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-entityid-kind"></a>
+### `std::formatter<libtmux::EntityId<Kind>>`
+
+```cpp
+template <typename Kind> struct std::formatter<libtmux::EntityId<Kind>>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-entityid-kind-format"></a>
+#### `std::formatter<libtmux::EntityId<Kind>>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::EntityId<Kind>& value, Context& context) const;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-session"></a>
+### `std::formatter<libtmux::Session>`
+
+```cpp
+template <> struct std::formatter<libtmux::Session>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-session-format"></a>
+#### `std::formatter<libtmux::Session>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::Session& value, Context& context) const;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-window"></a>
+### `std::formatter<libtmux::Window>`
+
+```cpp
+template <> struct std::formatter<libtmux::Window>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-window-format"></a>
+#### `std::formatter<libtmux::Window>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::Window& value, Context& context) const;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-pane"></a>
+### `std::formatter<libtmux::Pane>`
+
+```cpp
+template <> struct std::formatter<libtmux::Pane>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-pane-format"></a>
+#### `std::formatter<libtmux::Pane>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::Pane& value, Context& context) const;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-client"></a>
+### `std::formatter<libtmux::Client>`
+
+```cpp
+template <> struct std::formatter<libtmux::Client>;
+```
+
+<a id="libtmux-formatters-hpp-std-formatter-libtmux-client-format"></a>
+#### `std::formatter<libtmux::Client>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::Client& value, Context& context) const;
+```
+
 <a id="libtmux-version-hpp"></a>
 ## `libtmux/version.hpp`
 
@@ -9803,7 +9816,7 @@ Parse and order tmux version strings.  Suffixes follow bare releases; `next-` pr
 Why a tmux version string could not be read.
 
 ```cpp
-enum class VersionError;
+enum class VersionError : std::uint8_t;
 ```
 
 <a id="libtmux-version-hpp-versionerror-missing-prefix"></a>
@@ -10117,7 +10130,7 @@ int quantifier{};
 ### `LoweredNode::Kind`
 
 ```cpp
-enum class Kind;
+enum class Kind : std::uint8_t;
 ```
 
 <a id="libtmux-lowered-node-hpp-lowerednode-kind-string-test"></a>
@@ -10265,7 +10278,7 @@ Edge parser for the Python `field__lookup=value` spelling.  This exists so a cal
 Why a legacy lookup string could not be read.
 
 ```cpp
-enum class LookupParseError;
+enum class LookupParseError : std::uint8_t;
 ```
 
 <a id="libtmux-legacy-lookup-hpp-lookupparseerror-missing-value"></a>
