@@ -182,7 +182,8 @@ TEST(SnapshotFraming, DecodingInvertsTheEscapingItWasBuiltFor) {
         kEscape + kEscape + kSeparator + kSeparator,
         std::string{"a"} + kEscape + "b"}) {
     std::string buffer = encoded(value);
-    const std::size_t size = libtmux::decode_value(buffer.data(), buffer.size());
+    const std::size_t size =
+        libtmux::detail::decode_value(buffer.data(), buffer.size());
     EXPECT_EQ(std::string_view(buffer.data(), size), value)
         << "escaped form was: " << encoded(value);
   }
@@ -192,7 +193,7 @@ TEST(SnapshotFraming, DecodingInvertsTheEscapingItWasBuiltFor) {
 // request rather than applied afterwards to something already ambiguous.
 TEST(SnapshotFraming, TheRequestAsksTmuxToEscapeRatherThanRepairingLater) {
   const std::array<std::string_view, 1> fields{std::string_view{"window_name"}};
-  const std::string request = libtmux::format_request(fields);
+  const std::string request = libtmux::detail::format_request(fields);
   EXPECT_NE(request.find("#{s/"), std::string::npos);
   EXPECT_NE(request.find("window_name"), std::string::npos);
   EXPECT_TRUE(request.ends_with(kSeparator));

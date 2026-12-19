@@ -1088,7 +1088,7 @@ expected<void, CommandFailure> Server::kill() const {
   bool found_any = false;
   std::optional<std::string> empty_signature;
   for (;;) {
-    auto output = backend_->run({"list-sessions", "-F", format_request(fields)},
+    auto output = backend_->run({"list-sessions", "-F", detail::format_request(fields)},
                                 budget(), policy.output_limit);
     if (!output.has_value()) {
       return unexpected(output.error());
@@ -1679,7 +1679,7 @@ expected<Session, CommandFailure> Server::new_session(NewSessionOptions options)
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   auto created = detail::one_entity<Session>(backend_, std::move(command),
-                                             FormatArgument::flag, session_name);
+                                             detail::FormatArgument::flag, session_name);
   return created;
 }
 

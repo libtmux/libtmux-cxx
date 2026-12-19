@@ -30,6 +30,7 @@ namespace detail {
 /// Which tmux server to talk to, and how to run a command against it. Opaque
 /// here on purpose: no transport type appears in an installed header.
 class Backend;
+class Row;
 class SnapshotFactory;
 } // namespace detail
 
@@ -53,6 +54,8 @@ inline constexpr std::string_view kFormatSeparator = "␞";
 /// `␛S` is a separator that was in the value and `␛E` is an escape marker that
 /// was, and neither has a second reading.
 inline constexpr std::string_view kFormatEscape = "␛";
+
+namespace detail {
 
 /// Build the format argument for one entity's fields, terminating every field so
 /// a trailing empty value is still a value rather than a missing column.
@@ -146,31 +149,11 @@ format_request(std::span<const std::string_view> fields) {
 /// passing `-F` to it addresses a different thing entirely.
 enum class FormatArgument { flag, message };
 
+} // namespace detail
+
 /// Owning row storage, shared by every entity taken from it.
 class Snapshot {
 public:
-  /// Run `request` with this entity's fields appended and parse what came back.
-  /// Rows are parsed once, here: entities hold views into them, so a second
-  /// parse would invalidate every entity already handed out.
-  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
-  take(std::shared_ptr<const detail::Backend> backend,
-       std::span<const std::string_view> fields, CommandRequest request,
-       FormatArgument placement = FormatArgument::flag);
-
-  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
-  take_in_session(std::shared_ptr<const detail::Backend> backend,
-                  std::span<const std::string_view> fields, CommandRequest request,
-                  FormatArgument placement, std::string_view session_id,
-                  std::string_view session_name);
-
-  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
-  take_in_session(std::shared_ptr<const detail::Backend> backend,
-                  std::span<const std::string_view> fields, CommandRequest request,
-                  FormatArgument placement, std::string_view session_id,
-                  std::string_view session_name,
-                  std::optional<std::chrono::milliseconds> timeout,
-                  std::optional<std::size_t> output_limit);
-
   /// Output that did not come from a live server: a recording, a fixture, a
   /// test. Entities read and filter exactly as they would from a listing, and
   /// anything that would run a command reports that there is no connection.
@@ -192,13 +175,36 @@ public:
     return rows_;
   }
 
+private:
+  friend class detail::Row;
+  friend class detail::SnapshotFactory;
+
+  /// Run `request` with this entity's fields appended and parse what came back.
+  /// Rows are parsed once, here: entities hold views into them, so a second
+  /// parse would invalidate every entity already handed out.
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take(std::shared_ptr<const detail::Backend> backend,
+       std::span<const std::string_view> fields, CommandRequest request,
+       detail::FormatArgument placement = detail::FormatArgument::flag);
+
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take_in_session(std::shared_ptr<const detail::Backend> backend,
+                  std::span<const std::string_view> fields, CommandRequest request,
+                  detail::FormatArgument placement, std::string_view session_id,
+                  std::string_view session_name);
+
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take_in_session(std::shared_ptr<const detail::Backend> backend,
+                  std::span<const std::string_view> fields, CommandRequest request,
+                  detail::FormatArgument placement, std::string_view session_id,
+                  std::string_view session_name,
+                  std::optional<std::chrono::milliseconds> timeout,
+                  std::optional<std::size_t> output_limit);
+
   /// The connection this came from, so an entity can act on what it describes.
   [[nodiscard]] const std::shared_ptr<const detail::Backend>& backend() const noexcept {
     return backend_;
   }
-
-private:
-  friend class detail::SnapshotFactory;
 
   Snapshot(std::shared_ptr<const detail::Backend> backend,
            std::vector<std::string> fields, std::string output);

@@ -34,6 +34,6 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
   }
 
-  (void)libtmux::unquote(text);
+  (void)libtmux::detail::unquote(text);
   return 0;
 }

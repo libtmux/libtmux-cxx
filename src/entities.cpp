@@ -385,7 +385,8 @@ expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) c
     command.emplace_back("--");
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
-  return detail::one_entity<Window>(backend(), std::move(command), FormatArgument::flag,
+  return detail::one_entity<Window>(backend(), std::move(command),
+                                    detail::FormatArgument::flag,
                                     window_name, {}, session_route(*this));
 }
 
@@ -661,7 +662,7 @@ expected<Pane, CommandFailure> Window::split(SplitOptions options) const {
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Pane>(
-      backend(), std::move(command), FormatArgument::flag,
+      backend(), std::move(command), detail::FormatArgument::flag,
       detail::EntityFieldAccess::read(*this, Window::Field::id), {},
       session_route(*this));
 }
@@ -1219,7 +1220,7 @@ expected<Pane, CommandFailure> Pane::split(SplitOptions options) const {
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Pane>(
-      backend(), std::move(command), FormatArgument::flag,
+      backend(), std::move(command), detail::FormatArgument::flag,
       detail::EntityFieldAccess::read(*this, Pane::Field::id), {},
       session_route(*this));
 }
@@ -1346,9 +1347,10 @@ namespace {
   // letting tmux choose an unrelated destination session. Raw tmux 3.7 also
   // needs -n for a multi-pane break; both decisions stay server-side.
   const std::string native = "break-pane -d -s " + target + " -t " + owner +
-                             ": -P -F '" + format_request(Window::kFields) + "'";
+                             ": -P -F '" + detail::format_request(Window::kFields) +
+                                 "'";
   const std::string current = "display-message -p -t " + owner + ":" + home + " '" +
-                              format_request(Window::kFields) + "'";
+                              detail::format_request(Window::kFields) + "'";
   const std::string guarded =
       "if-shell -F -t " + target + " '" +
       on_release_of(support::capabilities::WorkaroundId::break_pane_misnames_windows,
@@ -1430,7 +1432,7 @@ break_out_named(const Pane& pane, std::string_view name,
     return unexpected(rename_name.error());
   }
 
-  const std::string fields = format_request(kNamedBreakFields);
+  const std::string fields = detail::format_request(kNamedBreakFields);
   const std::string source_window = owner + ":" + home;
   const std::string report_command =
       "display-message -p -t " + source_window + " '" + fields + "'";
@@ -1469,7 +1471,8 @@ break_out_named(const Pane& pane, std::string_view name,
   static_cast<void>(
       repair.add({"rename-window", "-t", repair_target, "--", escape_literal(name)}));
   std::vector<std::string> final_report{"display-message", "-p", "-t", repair_target};
-  detail::append_display_message_text(final_report, format_request(kNamedBreakFields));
+  detail::append_display_message_text(final_report,
+                                      detail::format_request(kNamedBreakFields));
   static_cast<void>(repair.add(std::move(final_report)));
 
   const auto repair_policy = remaining_execution_policy(policy, started);
@@ -1756,7 +1759,7 @@ expected<Session, CommandFailure> Client::session() const {
   // the one a format query in its context reports.
   return detail::one_entity<Session>(
       backend(), {"display-message", "-p", "-c", std::string{name()}},
-      FormatArgument::message, name());
+      detail::FormatArgument::message, name());
 }
 
 expected<void, CommandFailure> Client::switch_to(const Session& session) const {

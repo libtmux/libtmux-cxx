@@ -5,6 +5,7 @@
 
 #include <libtmux/libtmux.hpp>
 
+#include "acquire.hpp"
 #include "backend.hpp"
 #include "environment.hpp"
 #include "process.hpp"
@@ -911,9 +912,9 @@ private:
 
 [[nodiscard]] bool rejects_rebound_session_snapshot() {
   auto backend = std::make_shared<ReboundSessionBackend>();
-  auto snapshot = libtmux::Snapshot::take_in_session(
+  auto snapshot = libtmux::detail::SnapshotFactory::take_in_session(
       std::move(backend), libtmux::Window::kFields, {"list-windows"},
-      libtmux::FormatArgument::flag, "$1", "captured");
+      libtmux::detail::FormatArgument::flag, "$1", "captured");
   return !snapshot && snapshot.error().kind == libtmux::FailureKind::missing &&
          snapshot.error().delivery == libtmux::DeliveryStatus::replied;
 }

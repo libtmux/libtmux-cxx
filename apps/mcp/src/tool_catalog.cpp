@@ -811,12 +811,14 @@ preflight_pane_input(const Server& server, std::string_view source_pane_id,
     return libtmux::unexpected(endpoint.error());
   }
   const auto panes =
-      server.run({"list-panes", "-a", "-F", format_request(kPaneInputFields)});
+      server.run(
+          {"list-panes", "-a", "-F", ::libtmux::detail::format_request(kPaneInputFields)});
   if (!panes.has_value()) {
     return libtmux::unexpected(tmux_error(panes.error()));
   }
   const auto clients =
-      server.run({"list-clients", "-F", format_request(kPaneInputClientFields)});
+      server.run({"list-clients", "-F",
+                  ::libtmux::detail::format_request(kPaneInputClientFields)});
   if (!clients.has_value()) {
     return libtmux::unexpected(tmux_error(clients.error()));
   }
@@ -1145,7 +1147,8 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
       }
       constexpr std::array<std::string_view, 4> fields{"pane_id", "pid", "start_time",
                                                        "pane_dead"};
-      const auto panes = server.run({"list-panes", "-a", "-F", format_request(fields)},
+      const auto panes =
+          server.run({"list-panes", "-a", "-F", ::libtmux::detail::format_request(fields)},
                                     kPaneInputSettlementProofTimeout);
       return panes.has_value() && same_endpoint() &&
              pane_identity_settled(*panes, pane_id, server_pid, server_start_time);
