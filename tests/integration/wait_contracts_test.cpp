@@ -26,6 +26,7 @@
 
 #include "libtmux/entities.hpp"
 #include "libtmux/server.hpp"
+#include "libtmux/testing/capabilities.hpp"
 #include "libtmux/testing/scoped_server.hpp"
 #include "libtmux/version.hpp"
 #include "libtmux/wait.hpp"
@@ -294,6 +295,26 @@ TEST(WaitContracts, WaitOptionsCancelStopsWaitingPromptly) {
   ASSERT_FALSE(waited.has_value());
   EXPECT_EQ(waited.error().kind, libtmux::FailureKind::cancelled);
   EXPECT_LT(elapsed, 5s);
+}
+
+TEST(WaitContracts, WaitForTextStreamsOverDottedSessionName) {
+  LIBTMUX_REQUIRES_TMUX(3, 7, "wait_for_text control output");
+  Lane lane = start_lane();
+  const auto created = lane.server.new_session({.name = "dot.session"});
+  ASSERT_TRUE(created.has_value()) << created.error().diagnostic;
+  const auto panes = created->panes();
+  ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
+  ASSERT_FALSE(panes->empty());
+  const libtmux::Pane& pane = panes->front();
+  std::thread writer{[&] {
+    std::this_thread::sleep_for(250ms);
+    EXPECT_TRUE(pane.send_line("printf '%s-%s\\n' dot stream-ok").has_value());
+  }};
+  const auto waited = pane.wait_for_text("dot-stream-ok", {.timeout = 10s});
+  writer.join();
+  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+  EXPECT_TRUE(waited->matched());
+  EXPECT_EQ(waited->path, WaitPath::control_output);
 }
 
 } // namespace
