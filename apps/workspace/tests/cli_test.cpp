@@ -4097,7 +4097,7 @@ TEST(WorkspaceCliTmux, FreezeReachesTheServerThatTheFlagThenTheVariablesThenTmux
     // A blank path leaves the name in force. The name resolves under
     // TMUX_TMPDIR, so the variable names the directory too.
     auto named = libtmux::test::ScopedTmuxServer::start(
-        {.mode = libtmux::test::SocketMode::Name,
+        {.mode = libtmux::test::SocketMode::name,
          .session_name = "var-name",
          .socket_namespace = libtmux::test::SocketNamespace::consumer("ws-sock-n")});
     ASSERT_TRUE(named.has_value()) << named.error();
@@ -4124,7 +4124,7 @@ TEST(WorkspaceCliTmux, ALoadStartsTheServerWhereAVariableOrTmuxNamesOne) {
   const NoSocketSelection none;
   Files files;
   auto owner = libtmux::test::ScopedTmuxServer::start(
-      {.mode = libtmux::test::SocketMode::Name,
+      {.mode = libtmux::test::SocketMode::name,
        .socket_namespace = libtmux::test::SocketNamespace::consumer("ws-sock-l")});
   ASSERT_TRUE(owner.has_value()) << owner.error();
   const libtmux::test::EnvironmentGuard tmpdir{"TMUX_TMPDIR",

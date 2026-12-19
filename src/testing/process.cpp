@@ -29,7 +29,8 @@
 
 extern char** environ;
 
-namespace libtmux::test::detail {
+LIBTMUX_TEST_NAMESPACE_BEGIN
+namespace detail {
 
 struct ReapTicket {
   int pidfd{-1};
@@ -739,4 +740,5 @@ void set_environment(std::vector<std::string>& environment, std::string_view nam
   environment.push_back(std::string{name} + "=" + std::string{value});
 }
 
-} // namespace libtmux::test::detail
+} // namespace detail
+LIBTMUX_TEST_NAMESPACE_END

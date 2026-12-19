@@ -8734,6 +8734,7 @@ Binary identity.  The C++20 and C++23 builds are not ABI-compatible: every type 
   - [`LIBTMUX_ABI_NAMESPACE`](#libtmux-abi-hpp-free-symbols-libtmux-abi-namespace)
   - [`LIBTMUX_ABI_NAMESPACE`](#libtmux-abi-hpp-free-symbols-libtmux-abi-namespace-2)
   - [`LIBTMUX_NAMESPACE_BEGIN`](#libtmux-abi-hpp-free-symbols-libtmux-namespace-begin)
+  - [`LIBTMUX_TEST_NAMESPACE_BEGIN`](#libtmux-abi-hpp-free-symbols-libtmux-test-namespace-begin)
 
 <a id="libtmux-abi-hpp-free-symbols"></a>
 ### `Free symbols`
@@ -8760,5 +8761,14 @@ Available when `!(defined(LIBTMUX_USE_TL_EXPECTED))`.
 ```cpp
 #define LIBTMUX_NAMESPACE_BEGIN                                                        \
 namespace libtmux {                                                                  \
+inline namespace LIBTMUX_ABI_NAMESPACE {
+```
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-test-namespace-begin"></a>
+#### `LIBTMUX_TEST_NAMESPACE_BEGIN`
+
+```cpp
+#define LIBTMUX_TEST_NAMESPACE_BEGIN                                                   \
+namespace libtmux::test {                                                            \
 inline namespace LIBTMUX_ABI_NAMESPACE {
 ```

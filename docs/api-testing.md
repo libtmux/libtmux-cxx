@@ -23,8 +23,8 @@ A private tmux server, torn down with the scope that started it.  Exported as `l
 **Symbols:**
 
 - [`SocketMode`](#libtmux-testing-scoped-server-hpp-socketmode)
-  - [`SocketMode::Name`](#libtmux-testing-scoped-server-hpp-socketmode-name)
-  - [`SocketMode::Path`](#libtmux-testing-scoped-server-hpp-socketmode-path)
+  - [`SocketMode::name`](#libtmux-testing-scoped-server-hpp-socketmode-name)
+  - [`SocketMode::path`](#libtmux-testing-scoped-server-hpp-socketmode-path)
 - [`TeardownReport`](#libtmux-testing-scoped-server-hpp-teardownreport)
   - [`TeardownReport::messages`](#libtmux-testing-scoped-server-hpp-teardownreport-messages)
 - [`SocketNamespace`](#libtmux-testing-scoped-server-hpp-socketnamespace)
@@ -72,10 +72,10 @@ enum class SocketMode;
 ```
 
 <a id="libtmux-testing-scoped-server-hpp-socketmode-name"></a>
-#### `SocketMode::Name` — `Name,`
+#### `SocketMode::name` — `name,`
 
 <a id="libtmux-testing-scoped-server-hpp-socketmode-path"></a>
-#### `SocketMode::Path` — `Path,`
+#### `SocketMode::path` — `path,`
 
 <a id="libtmux-testing-scoped-server-hpp-teardownreport"></a>
 ### `TeardownReport`
@@ -144,7 +144,7 @@ std::filesystem::path tmux_binary{"tmux"};
 #### `ScopedTmuxServerOptions::mode`
 
 ```cpp
-SocketMode mode{SocketMode::Path};
+SocketMode mode{SocketMode::path};
 ```
 
 <a id="libtmux-testing-scoped-server-hpp-scopedtmuxserveroptions-startup-timeout"></a>

@@ -674,7 +674,15 @@ def read_header(
                 consumed_through = _macro(lines, index).end_line
             elif direct_public and (
                 code
-                and not code.startswith(("#", "}", "namespace ", "LIBTMUX_NAMESPACE"))
+                and not code.startswith(
+                    (
+                        "#",
+                        "}",
+                        "namespace ",
+                        "LIBTMUX_NAMESPACE",
+                        "LIBTMUX_TEST_NAMESPACE",
+                    )
+                )
             ):
                 candidate = _collect_candidate(lines, index)
                 if candidate is not None:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
 
 #include <chrono>
@@ -13,7 +14,8 @@
 
 #include <sys/types.h>
 
-namespace libtmux::test::detail {
+LIBTMUX_TEST_NAMESPACE_BEGIN
+namespace detail {
 
 using ProcessClock = std::chrono::steady_clock;
 
@@ -76,4 +78,5 @@ void erase_environment(std::vector<std::string>& environment, std::string_view n
 void set_environment(std::vector<std::string>& environment, std::string_view name,
                      std::string_view value);
 
-} // namespace libtmux::test::detail
+} // namespace detail
+LIBTMUX_TEST_NAMESPACE_END

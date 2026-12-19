@@ -776,7 +776,7 @@ TEST_F(McpProtocol, EnforcesTheInitializationLifecycle) {
 
 TEST(McpProtocolCli, StartsAnAbsentPinnedSocketOnlyForCreateSession) {
   auto sentinel = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "startable-sentinel",
       .socket_namespace = SocketNamespace::consumer("mcp-new")});
   ASSERT_TRUE(sentinel.has_value()) << sentinel.error();
@@ -3432,7 +3432,7 @@ TEST(McpProtocolCli, AcceptsLegacyToolMetadataAndRetainsArguments) {
 
 TEST(McpProtocolTmux, SelectsAnIsolatedServerBySocketName) {
   auto started = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "mcp-name",
       .socket_namespace = SocketNamespace::consumer("mcp-name")});
   ASSERT_TRUE(started.has_value()) << started.error();
@@ -3488,7 +3488,7 @@ TEST(McpProtocolCli, PublishesCharacterCountLimits) {
 
 TEST(McpProtocolCli, ADefaultLaunchLeavesTheServerToTmuxAndCreatesNone) {
   auto fixture = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "default-holder",
       .socket_namespace = SocketNamespace::consumer("mcp-dft")});
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -3521,7 +3521,7 @@ TEST(McpProtocolCli, ADefaultLaunchLeavesTheServerToTmuxAndCreatesNone) {
 
 TEST(McpProtocolCli, ADefaultLaunchReportsTheServerOnTheDefaultSocketAsExisting) {
   auto fixture = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "default-owner",
       .socket_namespace = SocketNamespace::consumer("mcp-dex")});
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -3653,7 +3653,7 @@ std::vector<std::string> relative_path_environment(std::string_view path) {
 
 TEST(McpProtocolCli, ARelativeSocketPathVariableReachesWhatTmuxDashSReaches) {
   auto fixture = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "relative-holder",
       .socket_namespace = SocketNamespace::consumer("mcp-rel")});
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -3670,7 +3670,7 @@ TEST(McpProtocolCli, ARelativeSocketPathVariableReachesWhatTmuxDashSReaches) {
 
 TEST(McpProtocolCli, ARelativeSocketPathIsKeptWhenItsAbsoluteFormWouldNotFit) {
   auto fixture = ScopedTmuxServer::start(ScopedTmuxServerOptions{
-      .mode = SocketMode::Name,
+      .mode = SocketMode::name,
       .session_name = "deep-holder",
       .socket_namespace = SocketNamespace::consumer("mcp-deep")});
   ASSERT_TRUE(fixture.has_value()) << fixture.error();

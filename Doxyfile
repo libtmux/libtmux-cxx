@@ -58,6 +58,8 @@ MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = YES
 PREDEFINED             = LIBTMUX_NAMESPACE_BEGIN="namespace libtmux {" \
                          LIBTMUX_NAMESPACE_END="}" \
+                         LIBTMUX_TEST_NAMESPACE_BEGIN="namespace libtmux::test {" \
+                         LIBTMUX_TEST_NAMESPACE_END="}" \
                          LIBTMUX_EXPORT= \
                          __cplusplus=202302L
 

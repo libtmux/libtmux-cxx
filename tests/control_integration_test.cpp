@@ -162,7 +162,7 @@ std::string unique_name(std::string_view prefix) {
 libtmux::expected<ScopedTmuxServer, std::string>
 start_server(std::string session_name) {
   return ScopedTmuxServer::start({.tmux_binary = LIBTMUX_CONTROL_TMUX_PATH,
-                                  .mode = SocketMode::Path,
+                                  .mode = SocketMode::path,
                                   .startup_timeout = 2s,
                                   .teardown_timeout = 2s,
                                   .session_name = std::move(session_name),

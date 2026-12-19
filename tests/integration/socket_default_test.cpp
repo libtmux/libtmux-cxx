@@ -394,7 +394,7 @@ bool same_file(const fs::path& left, const fs::path& right) {
 
 TEST(SocketReach, LibtmuxSocketPathNamesTheServer) {
   const NoSelection clean;
-  const auto owner = start_owner(libtmux::test::SocketMode::Path, "reach-path");
+  const auto owner = start_owner(libtmux::test::SocketMode::path, "reach-path");
   const EnvironmentGuard path{"LIBTMUX_SOCKET_PATH", owner.socket_path().string()};
   const auto handle = Server::at_default();
   ASSERT_TRUE(handle.has_value()) << handle.error().diagnostic;
@@ -405,7 +405,7 @@ TEST(SocketReach, LibtmuxSocketPathNamesTheServer) {
 
 TEST(SocketReach, LibtmuxSocketNamesTheServerUnderTmuxTmpdir) {
   const NoSelection clean;
-  const auto owner = start_owner(libtmux::test::SocketMode::Name, "reach-name");
+  const auto owner = start_owner(libtmux::test::SocketMode::name, "reach-name");
   ASSERT_TRUE(owner.socket_name().has_value());
   const EnvironmentGuard tmpdir{"TMUX_TMPDIR", owner.tmux_tmpdir().string()};
   const EnvironmentGuard name{"LIBTMUX_SOCKET", *owner.socket_name()};
@@ -418,7 +418,7 @@ TEST(SocketReach, LibtmuxSocketNamesTheServerUnderTmuxTmpdir) {
 
 TEST(SocketReach, WhenBothAreSetThePathWins) {
   const NoSelection clean;
-  const auto owner = start_owner(libtmux::test::SocketMode::Path, "reach-both");
+  const auto owner = start_owner(libtmux::test::SocketMode::path, "reach-both");
   const EnvironmentGuard tmpdir{"TMUX_TMPDIR", owner.tmux_tmpdir().string()};
   const EnvironmentGuard path{"LIBTMUX_SOCKET_PATH", owner.socket_path().string()};
   const EnvironmentGuard name{"LIBTMUX_SOCKET", "a-name-nothing-listens-on"};
@@ -430,7 +430,7 @@ TEST(SocketReach, WhenBothAreSetThePathWins) {
 
 TEST(SocketReach, ABlankPathLeavesTheNameInForce) {
   const NoSelection clean;
-  const auto owner = start_owner(libtmux::test::SocketMode::Name, "reach-blank");
+  const auto owner = start_owner(libtmux::test::SocketMode::name, "reach-blank");
   ASSERT_TRUE(owner.socket_name().has_value());
   const EnvironmentGuard tmpdir{"TMUX_TMPDIR", owner.tmux_tmpdir().string()};
   const EnvironmentGuard path{"LIBTMUX_SOCKET_PATH", "  "};
@@ -442,8 +442,8 @@ TEST(SocketReach, ABlankPathLeavesTheNameInForce) {
 
 TEST(SocketReach, ANamedSocketBeatsBothVariables) {
   const NoSelection clean;
-  const auto selected = start_owner(libtmux::test::SocketMode::Path, "by-variable");
-  const auto named = start_owner(libtmux::test::SocketMode::Path, "by-argument");
+  const auto selected = start_owner(libtmux::test::SocketMode::path, "by-variable");
+  const auto named = start_owner(libtmux::test::SocketMode::path, "by-argument");
   const EnvironmentGuard path{"LIBTMUX_SOCKET_PATH", selected.socket_path().string()};
   const auto handle = Server::at_socket_path(named.socket_path().string());
   ASSERT_TRUE(handle.has_value()) << handle.error().diagnostic;
@@ -454,7 +454,7 @@ TEST(SocketReach, ANamedSocketBeatsBothVariables) {
 
 TEST(SocketReach, WithNothingSetTheDefaultSocketUnderTmuxTmpdirIsReached) {
   const NoSelection clean;
-  const auto owner = start_owner(libtmux::test::SocketMode::Name, "reach-owner");
+  const auto owner = start_owner(libtmux::test::SocketMode::name, "reach-owner");
   const EnvironmentGuard tmpdir{"TMUX_TMPDIR", owner.tmux_tmpdir().string()};
   const fs::path expected =
       owner.tmux_tmpdir() / ("tmux-" + std::to_string(::getuid())) / "default";
@@ -475,8 +475,8 @@ TEST(SocketReach, WithNothingSetTheDefaultSocketUnderTmuxTmpdirIsReached) {
 
 TEST(SocketReach, AVariableBeatsTmux) {
   const NoSelection clean;
-  const auto inside = start_owner(libtmux::test::SocketMode::Path, "in-pane");
-  const auto chosen = start_owner(libtmux::test::SocketMode::Path, "by-variable");
+  const auto inside = start_owner(libtmux::test::SocketMode::path, "in-pane");
+  const auto chosen = start_owner(libtmux::test::SocketMode::path, "by-variable");
   const EnvironmentGuard pane{"TMUX", inside.socket_path().string() + "," +
                                           std::to_string(inside.server_pid()) + ",0"};
   const EnvironmentGuard path{"LIBTMUX_SOCKET_PATH", chosen.socket_path().string()};
