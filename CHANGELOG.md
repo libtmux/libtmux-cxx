@@ -65,7 +65,60 @@ was recorded as it landed.
 
   After: `constexpr std::array<StringFieldHandle<Window>, 2> kFields{window::id.as_string_field(), window::name};`
 
+- Replace `WaitResult`'s four outcome booleans (`matched`, `timed_out`,
+  `present_unconfirmed`, `pane_died`) with `WaitOutcome`, change `pane_id` and
+  `reason` to `std::optional<std::string>`, and group `WaitOptions` callbacks
+  into `WaitHooks`. Source- and ABI-breaking. Branch on `result.outcome` (or
+  call `matched()`, `timed_out()`, `pane_died()`), check optional presence on
+  `pane_id` / `reason`, and assign callbacks under `options.hooks`. (#253)
+
+  Before: `if (waited->present_unconfirmed) report(waited->reason);`
+
+  After: `if (waited->outcome == WaitOutcome::timed_out_unconfirmed) report(waited->reason.value_or(""));`
+
+- Replace bare `bool` parameters with typed option structs: remove
+  `Pane::respawn(bool)` in favour of `Pane::respawn(RespawnOptions = {})`, add
+  `PasteOptions` (`consume`, `bracketed` / `-p`), `BindKeyOptions`, and
+  `RunShellOptions`. Source- and ABI-breaking. Pass designated initialisers
+  instead of positional booleans. (#253)
+
+  Before: `pane.respawn(true); server.run_shell("echo hi", true);`
+
+  After: `pane.respawn({.replace_running = true}); server.run_shell("echo hi", {.background = true});`
+
+- Change optional string fields on `SplitOptions`, `NewWindowOptions`,
+  `NewSessionOptions`, and `RespawnOptions` to `std::optional<std::string>`,
+  and change `SplitOptions::percentage`, `NewSessionOptions::width`,
+  `NewSessionOptions::height`, `CaptureOptions::start_line`, and
+  `CaptureOptions::end_line` to `std::optional<long long>`. Source- and
+  ABI-breaking. Test `.has_value()` rather than `.empty()`. (#253)
+
+  Before: `if (options.name.empty()) reject();`
+
+  After: `if (!options.name.has_value() || options.name->empty()) reject();`
+
+- Remove superseded `Window::target()`. Source-breaking. Use
+  `window.checked_target()` or typed `WindowId` / `Window` methods instead.
+  (#253)
+
+  Before: `const std::string target = window.target();`
+
+  After: `const auto target = window.checked_target();`
+
 ### Queries and identifiers
+
+- Accept `std::span<const std::string_view>` (plus
+  `std::initializer_list<std::string_view>` and `std::span<const std::string>`
+  overloads) in `Server::bind_key` and `output_confirms`, and accept any
+  `std::ranges::borrowed_range` in `children_of` and `parent_of` while keeping
+  non-borrowed rvalues deleted. (#253)
+
+- Validate non-empty, non-whitespace, control-byte-free targets on
+  `Chain::send_text`, `Chain::send_key`, `Chain::send_line`, and
+  `Chain::split_window`; add `Chain::send_line`, option-struct overloads for
+  `new_session`, `new_window`, and `split_window` (preserving literal escaping
+  and sensitive argument marking), and typed `SessionId`, `WindowId`, and
+  `PaneId` overloads. (#253)
 
 - Accept typed `SessionId`, `WindowId`, and `PaneId` directly in
   `Server::session`, `Server::window`, `Server::pane`, `Server::control`,
