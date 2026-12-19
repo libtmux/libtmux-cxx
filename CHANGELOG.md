@@ -203,22 +203,22 @@ was recorded as it landed.
 
 - Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
   (matching `Pane::wait_for_text`) and reuse `detail::is_typed_id` in the
-  `PaneId` overload.
+  `PaneId` overload. (#265)
 
 - Route `redacted_argv` through `redacted_text` so marked secrets that are
-  substrings of `[REDACTED]` cannot appear in `CommandReport::argv`.
+  substrings of `[REDACTED]` cannot appear in `CommandReport::argv`. (#265)
 
 - Add `[[nodiscard]]` to `Parser::{feed,finish}` and
-  `Connection::{execute,set_pane_output,shutdown}`.
+  `Connection::{execute,set_pane_output,shutdown}`. (#265)
 
 - Release `CancellationCallback`'s `CancellationState` reference before inline
   execution on an already-stopped token, and replace `submitting_thread_` /
   `submitting_` in `execution.hpp` with a single
-  `std::atomic<std::thread::id>`.
+  `std::atomic<std::thread::id>`. (#265)
 
 - Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
   doc comments, replace `<code>\%output</code>` with backticks, and check
-  `ControlBlock::terminal` in `examples/06-streaming.cpp`.
+  `ControlBlock::terminal` in `examples/06-streaming.cpp`. (#265)
 
 - Add `Snapshot::format_request(std::span<const std::string_view>)` as the
   single public tmux `-F` format encoder alongside `Snapshot::from_recording`
