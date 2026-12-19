@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "libtmux/abi.hpp"
+#include "libtmux/cancellation.hpp"
 #include "libtmux/expected.hpp"
 
 LIBTMUX_NAMESPACE_BEGIN
@@ -95,13 +96,14 @@ struct ToolOutput {
 using ToolResult = libtmux::expected<ToolOutput, ToolError>;
 
 struct CallContext {
+  libtmux::CancellationToken cancel{};
   std::function<bool()> is_cancelled{};
   std::function<void(double, std::optional<double>, std::string)> progress{};
   std::function<ToolResult(std::string_view, const Arguments&)> call_tool{};
   std::function<bool(std::string_view)> can_call_read_tool{};
 
   [[nodiscard]] bool cancelled() const noexcept {
-    return is_cancelled && is_cancelled();
+    return cancel.stop_requested() || (is_cancelled && is_cancelled());
   }
 
   void report(double completed, std::optional<double> total,

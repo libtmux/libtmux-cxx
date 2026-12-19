@@ -61,10 +61,30 @@ ToolOutput output(StructuredValue::Object structured,
 }
 
 ToolError tmux_error(const CommandFailure& error) {
-  return ToolError{error.kind == FailureKind::validation, error.diagnostic};
+  return ToolError{error.kind == FailureKind::validation, libtmux::to_string(error)};
 }
 
 namespace {
+
+[[nodiscard]] std::string
+escaped_format_request(std::span<const std::string_view> fields) {
+  std::string request;
+  for (const std::string_view field : fields) {
+    request += "#{s/";
+    request += libtmux::kFormatSeparator;
+    request += '/';
+    request += libtmux::kFormatEscape;
+    request += "S/:#{s/";
+    request += libtmux::kFormatEscape;
+    request += '/';
+    request += libtmux::kFormatEscape;
+    request += "E/:";
+    request += field;
+    request += "}}";
+    request += libtmux::kFormatSeparator;
+  }
+  return request;
+}
 
 [[nodiscard]] std::string shell_quote(std::string_view value) {
   std::string quoted{"'"};
@@ -810,14 +830,13 @@ preflight_pane_input(const Server& server, std::string_view source_pane_id,
   if (!endpoint.has_value()) {
     return libtmux::unexpected(endpoint.error());
   }
-  const auto panes = server.run(
-      {"list-panes", "-a", "-F", ::libtmux::detail::format_request(kPaneInputFields)});
+  const auto panes =
+      server.run({"list-panes", "-a", "-F", escaped_format_request(kPaneInputFields)});
   if (!panes.has_value()) {
     return libtmux::unexpected(tmux_error(panes.error()));
   }
   const auto clients =
-      server.run({"list-clients", "-F",
-                  ::libtmux::detail::format_request(kPaneInputClientFields)});
+      server.run({"list-clients", "-F", escaped_format_request(kPaneInputClientFields)});
   if (!clients.has_value()) {
     return libtmux::unexpected(tmux_error(clients.error()));
   }
@@ -1146,8 +1165,7 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
       }
       constexpr std::array<std::string_view, 4> fields{"pane_id", "pid", "start_time",
                                                        "pane_dead"};
-      const auto panes = server.run(
-          {"list-panes", "-a", "-F", ::libtmux::detail::format_request(fields)},
+      const auto panes = server.run({"list-panes", "-a", "-F", escaped_format_request(fields)},
           kPaneInputSettlementProofTimeout);
       return panes.has_value() && same_endpoint() &&
              pane_identity_settled(*panes, pane_id, server_pid, server_start_time);
