@@ -74,7 +74,8 @@ private:
 }
 
 [[nodiscard]] bool gave_up(const WaitOptions& options) {
-  return options.hooks.cancelled && options.hooks.cancelled();
+  return options.cancel.stop_requested() ||
+         (options.hooks.cancelled && options.hooks.cancelled());
 }
 
 // The whole wait in one place, so that the several paths below cannot drift

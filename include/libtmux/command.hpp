@@ -11,16 +11,19 @@
 #include "libtmux/abi.hpp"
 #include "libtmux/delivery.hpp"
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -255,7 +258,60 @@ struct CommandReport {
 };
 
 /// Every member expires on return; a caller keeping any of it copies it.
-using CommandObserver = std::function<void(const CommandReport&)>;
+///
+/// Accepts both copyable and move-only callables while remaining O(1) copyable
+/// across `Server::over_control()` and `CommandRuntime`. Null function pointers
+/// and empty `std::function` objects produce an empty observer.
+class CommandObserver final {
+  class Target {
+  public:
+    virtual ~Target() = default;
+    virtual void invoke(const CommandReport& report) = 0;
+  };
+
+  template <typename Callable> class Model final : public Target {
+  public:
+    explicit Model(Callable callable) : callable_{std::move(callable)} {}
+
+    void invoke(const CommandReport& report) override { callable_(report); }
+
+  private:
+    Callable callable_;
+  };
+
+public:
+  CommandObserver() noexcept = default;
+  CommandObserver(std::nullptr_t) noexcept {}
+
+  template <typename Callable>
+    requires(!std::same_as<std::remove_cvref_t<Callable>, CommandObserver> &&
+             !std::same_as<std::remove_cvref_t<Callable>, std::nullptr_t> &&
+             std::is_constructible_v<std::decay_t<Callable>, Callable &&> &&
+             std::invocable<std::decay_t<Callable>&, const CommandReport&>)
+  CommandObserver(Callable&& callable) {
+    using Decayed = std::decay_t<Callable>;
+    if constexpr (std::is_pointer_v<Decayed> ||
+                  std::is_same_v<Decayed, std::function<void(const CommandReport&)>>) {
+      if (!callable) {
+        return;
+      }
+    }
+    target_ = std::make_shared<Model<Decayed>>(std::forward<Callable>(callable));
+  }
+
+  [[nodiscard]] explicit operator bool() const noexcept {
+    return static_cast<bool>(target_);
+  }
+
+  void operator()(const CommandReport& report) const {
+    if (target_) {
+      target_->invoke(report);
+    }
+  }
+
+private:
+  std::shared_ptr<Target> target_{};
+};
 
 /// What a call waits and holds when the caller did not say.
 ///

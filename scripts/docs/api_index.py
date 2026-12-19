@@ -26,6 +26,7 @@ HEADER_ORDER = [
     "server.hpp",
     "layout.hpp",
     "async.hpp",
+    "cancellation.hpp",
     "execution.hpp",
     "capabilities.hpp",
     "entities.hpp",

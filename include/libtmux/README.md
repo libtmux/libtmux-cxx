@@ -88,6 +88,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | Header | Holds |
 |---|---|
 | [`async.hpp`](async.hpp) | `CommandRuntime` — explicit bounded thread ownership, admission, results, observers, and shutdown |
+| [`cancellation.hpp`](cancellation.hpp) | `CancellationSource`, `CancellationToken`, and `CancellationCallback` — portable cooperative cancellation across libc++ and libstdc++ |
 | [`batch.hpp`](batch.hpp) | One tmux invocation, one fail-fast group |
 | [`chain.hpp`](chain.hpp) | Validated as it is built; a bad target never reaches tmux |
 | [`control.hpp`](control.hpp) | `Connection` — one held-open POSIX stream of guarded blocks and outside-block events |

@@ -5,6 +5,7 @@
 
 #include "libtmux/abi.hpp"
 
+#include "libtmux/cancellation.hpp"
 #include "libtmux/command.hpp"
 #include "libtmux/expected.hpp"
 #include <chrono>
@@ -165,6 +166,24 @@ public:
   wait_until(std::chrono::steady_clock::time_point deadline) const;
   [[nodiscard]] expected<bool, CommandFailure>
   wait_for(std::chrono::milliseconds timeout) const;
+
+  /// Portable cancellation overloads available on both libc++ and libstdc++.
+  [[nodiscard]] expected<std::string, CommandFailure>
+  wait(CancellationToken cancel) && {
+    const CancellationCallback cancellation{std::move(cancel), cancellation_callback()};
+    return std::move(*this).wait();
+  }
+  [[nodiscard]] expected<bool, CommandFailure>
+  wait_until(std::chrono::steady_clock::time_point deadline,
+             CancellationToken cancel) const {
+    const CancellationCallback cancellation{std::move(cancel), cancellation_callback()};
+    return wait_until(deadline);
+  }
+  [[nodiscard]] expected<bool, CommandFailure>
+  wait_for(std::chrono::milliseconds timeout, CancellationToken cancel) const {
+    const CancellationCallback cancellation{std::move(cancel), cancellation_callback()};
+    return wait_for(timeout);
+  }
 
 #if defined(__cpp_lib_jthread) && __cpp_lib_jthread >= 201911L
   /// These three overloads exist only where the standard library provides
