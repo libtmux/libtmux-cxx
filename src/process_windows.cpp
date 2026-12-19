@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -43,9 +44,10 @@ constexpr auto wait_quantum = std::chrono::milliseconds{10};
 constexpr auto post_exit_drain = std::chrono::milliseconds{100};
 constexpr auto terminate_wait = std::chrono::milliseconds{500};
 
+static_assert(sizeof(HANDLE) == sizeof(std::intptr_t));
+
 [[nodiscard]] bool valid_handle(HANDLE handle) noexcept {
-  return handle != nullptr &&
-         handle != INVALID_HANDLE_VALUE; // NOLINT(performance-no-int-to-ptr)
+  return handle != nullptr && std::bit_cast<std::intptr_t>(handle) != std::intptr_t{-1};
 }
 
 class OwnedHandle final {
