@@ -101,7 +101,7 @@ was recorded as it landed.
   `Session`, `Window`, `Pane`, and `Client` from `libtmux/command.hpp` and
   `libtmux/entities.hpp` into opt-in `libtmux/formatters.hpp` (included by
   `libtmux/libtmux.hpp`). Source-breaking for callers that format those types
-  without including `libtmux/libtmux.hpp`. (#258)
+  without including `libtmux/libtmux.hpp`. (#259)
 
   Before: `#include "libtmux/entities.hpp"`
 
@@ -114,7 +114,7 @@ was recorded as it landed.
   `CommandResult::Disposition`, `Quantifier`, `StringOp`, `NumberOp`, `Combine`,
   `LookupParseError`, `SocketError`, `SocketSource`, and `FormatArgument`) an
   explicit `std::uint8_t` underlying type under ABI `v4`. ABI-breaking; rebuild
-  consumers. (#258)
+  consumers. (#259)
 
   Before: `enum class FailureKind { ... };` (default `int`)
 
@@ -207,7 +207,7 @@ was recorded as it landed.
   `FilterExpr<Pane>` from 128 bytes to 64 bytes on libc++), and `operator&&` /
   `operator||` flatten same-mode `Group` operands while preserving mixed
   nesting. Source- and ABI-breaking for code inspecting `FilterExpr::Node`
-  directly. (#258)
+  directly. (#259)
 
 - Accept `std::span<const std::string_view>` (plus
   `std::initializer_list<std::string_view>` and `std::span<const std::string>`
