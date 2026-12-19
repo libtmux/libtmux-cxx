@@ -47,7 +47,7 @@ TEST(Expand, EachPaneAnswersAboutItselfRatherThanTheActiveOne) {
   for (const libtmux::Pane& pane : *panes) {
     const auto answered = pane.expand("#{pane_id}");
     ASSERT_TRUE(answered.has_value()) << answered.error().diagnostic;
-    EXPECT_EQ(*answered, pane.id().value());
+    EXPECT_EQ(*answered, pane.id().str());
   }
 }
 
@@ -71,7 +71,7 @@ TEST(Expand, APaneThatHasGoneIsReportedRatherThanBlank) {
   const auto gone = doomed->expand("#{pane_current_command}");
   ASSERT_FALSE(gone.has_value());
   EXPECT_EQ(gone.error().kind, libtmux::FailureKind::missing);
-  EXPECT_NE(gone.error().diagnostic.find(doomed->id().value()), std::string::npos);
+  EXPECT_NE(gone.error().diagnostic.find(doomed->id().str()), std::string::npos);
 }
 
 TEST(Expand, TheAnswerKeepsTheNewlinesTheFormatAsksFor) {
@@ -198,7 +198,7 @@ TEST(ShowMessage, TheTargetIsTheContextTheTextExpandsIn) {
   ASSERT_TRUE(quiet.has_value()) << quiet.error().diagnostic;
   const auto active = session->active_window();
   ASSERT_TRUE(active.has_value()) << active.error().diagnostic;
-  ASSERT_NE(active->id().value(), quiet->id().value());
+  ASSERT_NE(active->id().str(), quiet->id().str());
 
   auto watching = server.control(fixture->session_name());
   ASSERT_TRUE(watching.has_value()) << watching.error().message;
@@ -241,8 +241,8 @@ TEST(ShowMessage, APaneNamesItselfRatherThanTheActiveOne) {
   const auto active = session->active_pane();
   ASSERT_TRUE(active.has_value()) << active.error().diagnostic;
   const auto quiet =
-      active->id().value() == second->id().value() ? window->panes()->front() : *second;
-  ASSERT_NE(quiet.id().value(), active->id().value());
+      active->id().str() == second->id().str() ? window->panes()->front() : *second;
+  ASSERT_NE(quiet.id().str(), active->id().str());
 
   auto watching = server.control(fixture->session_name());
   ASSERT_TRUE(watching.has_value()) << watching.error().message;
@@ -264,7 +264,7 @@ TEST(ShowMessage, APaneNamesItselfRatherThanTheActiveOne) {
       std::this_thread::sleep_for(5ms);
     }
   }
-  EXPECT_NE(seen.find("sent by " + std::string{quiet.id().value()}), std::string::npos)
+  EXPECT_NE(seen.find("sent by " + std::string{quiet.id().str()}), std::string::npos)
       << seen;
 }
 

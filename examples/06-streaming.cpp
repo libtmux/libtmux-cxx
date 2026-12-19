@@ -33,7 +33,7 @@ int main() {
     std::fprintf(stderr, "%s\n", panes.error().diagnostic.c_str());
     return 1;
   }
-  const std::string pane{panes->at(0).id().value()};
+  const std::string pane = panes->at(0).id().str();
 
   // `pane_output` is decided here and cannot be changed later, because tmux
   // decides it here: a control client that starts without output cannot be
@@ -148,7 +148,7 @@ int main() {
       // The parsed window ID borrows from this notification.
       const auto event = libtmux::parse(notification);
       if (event.kind == libtmux::NotificationKind::window_add &&
-          event.window == polled_window->id().value()) {
+          event.window == polled_window->id().str()) {
         std::printf("polled a window into view: %s\n",
                     std::string{event.window}.c_str());
         saw_polled_window = true;

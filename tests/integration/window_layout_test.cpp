@@ -41,7 +41,7 @@ TEST(WindowLayout, SelectMakesOneWindowTheActiveOne) {
   // value in hand still says what was true before the selection moved.
   const auto active = session->active_window();
   ASSERT_TRUE(active.has_value()) << active.error().diagnostic;
-  EXPECT_EQ(active->id().value(), windows->front().id().value());
+  EXPECT_EQ(active->id().str(), windows->front().id().str());
   EXPECT_FALSE(windows->back().refresh().value().active());
 }
 
@@ -145,7 +145,7 @@ TEST(WindowLayout, JsonSavedLayoutsPreserveFloatingPanesAndRetainedSessions) {
   const auto before_keeper = keeper_window->panes();
   ASSERT_TRUE(before_keeper.has_value());
   ASSERT_TRUE(
-      server.run({"new-pane", "-t", window->id().value(), "-x", "20", "-y", "8"}));
+      server.run({"new-pane", "-t", window->id().str(), "-x", "20", "-y", "8"}));
   const auto saved = window->refresh();
   ASSERT_TRUE(saved.has_value());
   ASSERT_TRUE(saved->layout().starts_with('{'));
@@ -272,7 +272,7 @@ TEST(WindowLayout, RotateMovesThePanesAndLeavesTheCells) {
   const auto after = window->panes();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   ASSERT_EQ(after->size(), before.size());
-  EXPECT_NE(after->front().id().value(), before.front().id().value())
+  EXPECT_NE(after->front().id().str(), before.front().id().str())
       << "rotating should put another pane in the first cell";
 }
 
@@ -294,7 +294,7 @@ TEST(WindowLayout, LastPaneReturnsToThePreviouslySelectedOne) {
 
   const auto back = window->select_last_pane();
   ASSERT_TRUE(back.has_value()) << back.error().diagnostic;
-  EXPECT_EQ(back->id().value(), panes.front().id().value());
+  EXPECT_EQ(back->id().str(), panes.front().id().str());
 }
 
 TEST(WindowLayout, LastPaneRefusesWhenThereIsOnlyOne) {

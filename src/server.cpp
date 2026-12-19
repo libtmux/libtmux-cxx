@@ -109,7 +109,7 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
   exact.reserve(candidates->size());
   for (const Session& candidate : *candidates) {
     auto call_policy = remaining_policy(policy, started);
-    auto belongs = backend->session_belongs(candidate.id().value(), candidate.name(),
+    auto belongs = backend->session_belongs(candidate.id().str(), candidate.name(),
                                             call_policy.timeout);
     if (!belongs.has_value()) {
       if (unavailable_candidate(belongs.error())) {
@@ -121,9 +121,10 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
       continue;
     }
 
+    const std::string_view candidate_id =
+        detail::EntityFieldAccess::read(candidate, Session::Field::id);
     auto refreshed = detail::describe<Session>(
-        backend, ":", candidate.id().value(),
-        {.id = candidate.id().value(), .name = candidate.name()},
+        backend, ":", candidate_id, {.id = candidate_id, .name = candidate.name()},
         remaining_policy(policy, started));
     if (!refreshed.has_value()) {
       if (unavailable_candidate(refreshed.error())) {
@@ -132,7 +133,7 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
       return unexpected(refreshed.error());
     }
     if (std::ranges::any_of(exact, [&](const Session& retained) {
-          return retained.id().value() == refreshed->id().value();
+          return retained.id() == refreshed->id();
         })) {
       return unexpected(
           CommandFailure{.kind = FailureKind::refused,
@@ -847,7 +848,7 @@ expected<bool, CommandFailure> Server::available(ServerFeature feature) const {
   return false;
 }
 
-std::string_view Server::socket_path() const noexcept {
+std::string_view Server::socket_path() const& noexcept {
   return backend_ == nullptr ? std::string_view{} : backend_->selected_socket_path();
 }
 
@@ -885,8 +886,38 @@ expected<std::string, CommandFailure> Server::run_chain(const Chain& chain) cons
   return run_batch(chain.batch());
 }
 
+namespace {
+
+[[nodiscard]] bool is_typed_id(std::string_view value, char prefix) noexcept {
+  return value.size() > 1U && value.front() == prefix &&
+         value.find_first_not_of("0123456789", 1U) == std::string_view::npos;
+}
+
+[[nodiscard]] ProtocolError invalid_session_id_protocol(std::string_view value) {
+  return ProtocolError{.message = "invalid SessionId: " + std::string{value},
+                       .delivery = DeliveryStatus::not_started};
+}
+
+[[nodiscard]] CommandFailure invalid_typed_id(std::string_view kind,
+                                              std::string_view value) {
+  return CommandFailure{.kind = FailureKind::validation,
+                        .delivery = DeliveryStatus::not_started,
+                        .exit_code = 0,
+                        .diagnostic =
+                            "invalid " + std::string{kind} + ": " + std::string{value}};
+}
+
+} // namespace
+
 expected<Connection, ProtocolError> Server::control(std::string_view session) const {
   return control_with_options(session, {});
+}
+
+expected<Connection, ProtocolError> Server::control(const SessionId& session) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
+  return control_with_options(session.value(), {});
 }
 
 expected<Connection, ProtocolError>
@@ -916,7 +947,7 @@ Server::control_with_options(std::string_view session,
     if (const auto owned = sessions(); owned.has_value()) {
       for (const Session& candidate : *owned) {
         if (candidate.name() == session) {
-          target = std::string{candidate.id().value()};
+          target = candidate.id().str();
           break;
         }
       }
@@ -925,6 +956,15 @@ Server::control_with_options(std::string_view session,
   return Connection::connect(
       routed_control_options(std::move(options), std::string{socket_path},
                              std::move(target), backend_->policy().tmux_binary));
+}
+
+expected<Connection, ProtocolError>
+Server::control_with_options(const SessionId& session,
+                             ConnectionOptions options) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
+  return control_with_options(session.value(), std::move(options));
 }
 
 expected<Server, ProtocolError> Server::over_control(std::string_view session,
@@ -970,6 +1010,14 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
                                                      : std::nullopt},
       backend_->command_observer().value_or(CommandObserver{}), backend_->policy(),
       BackendKind::control));
+}
+
+expected<Server, ProtocolError> Server::over_control(const SessionId& session,
+                                                     std::size_t connections) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
+  return over_control(session.value(), connections);
 }
 
 expected<Version, CommandFailure> Server::tmux_version() const {
@@ -1130,7 +1178,8 @@ expected<std::vector<Window>, CommandFailure> Server::windows() const {
   for (const Session& session : *owned) {
     auto listed = detail::list_entities<Window>(
         backend_, {"list-windows", "-t", ":"},
-        {.id = session.id().value(), .name = session.name()},
+        {.id = detail::EntityFieldAccess::read(session, Session::Field::id),
+         .name = session.name()},
         remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
@@ -1157,7 +1206,8 @@ expected<std::vector<Pane>, CommandFailure> Server::panes() const {
   for (const Session& session : *owned) {
     auto listed = detail::list_entities<Pane>(
         backend_, {"list-panes", "-s", "-t", ":"},
-        {.id = session.id().value(), .name = session.name()},
+        {.id = detail::EntityFieldAccess::read(session, Session::Field::id),
+         .name = session.name()},
         remaining_policy(policy, started));
     if (!listed.has_value()) {
       return unexpected(listed.error());
@@ -1493,8 +1543,7 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
       exact.find_first_not_of("0123456789", 1U) == std::string_view::npos;
   std::optional<Session> found;
   for (const Session& candidate : *owned) {
-    if ((by_id && candidate.id().value() == exact) ||
-        (!by_id && candidate.name() == exact)) {
+    if ((by_id && candidate.id() == exact) || (!by_id && candidate.name() == exact)) {
       if (found.has_value()) {
         return unexpected(CommandFailure{
             .kind = FailureKind::validation,
@@ -1518,6 +1567,13 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
 #endif
 }
 
+expected<Session, CommandFailure> Server::session(const SessionId& id) const {
+  if (!is_typed_id(id.value(), '$')) {
+    return unexpected(invalid_typed_id("SessionId", id.value()));
+  }
+  return session(id.value());
+}
+
 expected<Window, CommandFailure> Server::window(std::string_view target) const {
   if (refuses(ServerFeature::server_entity_lookup)) {
     return unexpected(
@@ -1530,6 +1586,13 @@ expected<Window, CommandFailure> Server::window(std::string_view target) const {
   return detail::describe<Window>(backend_, target);
 }
 
+expected<Window, CommandFailure> Server::window(const WindowId& id) const {
+  if (!is_typed_id(id.value(), '@')) {
+    return unexpected(invalid_typed_id("WindowId", id.value()));
+  }
+  return window(id.value());
+}
+
 expected<Pane, CommandFailure> Server::pane(std::string_view target) const {
   if (refuses(ServerFeature::server_entity_lookup)) {
     return unexpected(
@@ -1540,6 +1603,13 @@ expected<Pane, CommandFailure> Server::pane(std::string_view target) const {
                                      std::string{target}});
   }
   return detail::describe<Pane>(backend_, target);
+}
+
+expected<Pane, CommandFailure> Server::pane(const PaneId& id) const {
+  if (!is_typed_id(id.value(), '%')) {
+    return unexpected(invalid_typed_id("PaneId", id.value()));
+  }
+  return pane(id.value());
 }
 
 expected<Session, CommandFailure> Server::new_session(std::string_view name) const {

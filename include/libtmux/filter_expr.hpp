@@ -26,6 +26,8 @@
 
 LIBTMUX_NAMESPACE_BEGIN
 
+template <typename Kind> class EntityId;
+
 /// How a text field is compared. `iequals` folds case; the rest do not.
 enum class StringOp { equals, iequals, contains, starts_with, ends_with };
 /// tmux renders a count, a size and an index as text. Comparing them as text
@@ -270,9 +272,69 @@ concept NumberOperand =
 template <typename Entity> struct StringFieldHandle {
   StringField<Entity> field;
 
-  [[nodiscard]] std::string_view operator()(const Entity& row) const {
+  [[nodiscard]] std::string_view
+  operator()(const Entity& row LIBTMUX_LIFETIMEBOUND) const {
     return field.read(row);
   }
+  std::string_view operator()(const Entity&&) const =
+      LIBTMUX_DELETED("keep the entity alive while reading a string field");
+
+  [[nodiscard]] FilterExpr<Entity> operator==(std::string_view operand) const {
+    return make(StringOp::equals, operand);
+  }
+  [[nodiscard]] FilterExpr<Entity> operator!=(std::string_view operand) const {
+    return !(*this == operand);
+  }
+  [[nodiscard]] FilterExpr<Entity> iequals(std::string_view operand) const {
+    return make(StringOp::iequals, operand);
+  }
+  [[nodiscard]] FilterExpr<Entity> contains(std::string_view operand) const {
+    return make(StringOp::contains, operand);
+  }
+  [[nodiscard]] FilterExpr<Entity> starts_with(std::string_view operand) const {
+    return make(StringOp::starts_with, operand);
+  }
+  [[nodiscard]] FilterExpr<Entity> ends_with(std::string_view operand) const {
+    return make(StringOp::ends_with, operand);
+  }
+
+private:
+  [[nodiscard]] FilterExpr<Entity> make(StringOp op, std::string_view operand) const {
+    return FilterExpr<Entity>{
+        typename FilterExpr<Entity>::StringTest{field, op, std::string{operand}}};
+  }
+};
+
+/// A typed entity-id field handle. Keeps the id kind intact across filter
+/// comparisons and relation joins while still accepting plain text literals.
+template <typename Entity, typename Kind> struct IdFieldHandle {
+  StringField<Entity> field;
+
+  [[nodiscard]] std::string_view
+  operator()(const Entity& row LIBTMUX_LIFETIMEBOUND) const {
+    return field.read(row);
+  }
+  std::string_view operator()(const Entity&&) const =
+      LIBTMUX_DELETED("keep the entity alive while reading an id field");
+
+  [[nodiscard]] constexpr StringFieldHandle<Entity> as_string_field() const noexcept {
+    return {field};
+  }
+
+  [[nodiscard]] FilterExpr<Entity> operator==(const EntityId<Kind>& operand) const {
+    return make(StringOp::equals, operand.value());
+  }
+  [[nodiscard]] FilterExpr<Entity> operator!=(const EntityId<Kind>& operand) const {
+    return !(*this == operand);
+  }
+  template <typename OtherKind>
+    requires(!std::same_as<OtherKind, Kind>)
+  FilterExpr<Entity> operator==(const EntityId<OtherKind>&) const =
+      LIBTMUX_DELETED("compare an id field only with its own EntityId kind");
+  template <typename OtherKind>
+    requires(!std::same_as<OtherKind, Kind>)
+  FilterExpr<Entity> operator!=(const EntityId<OtherKind>&) const =
+      LIBTMUX_DELETED("compare an id field only with its own EntityId kind");
 
   [[nodiscard]] FilterExpr<Entity> operator==(std::string_view operand) const {
     return make(StringOp::equals, operand);

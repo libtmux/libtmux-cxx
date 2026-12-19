@@ -19,6 +19,70 @@ was recorded as it landed.
 
 ## Unreleased
 
+### Breaking
+
+- Bump the inline ABI namespace from `v3_cxx20` / `v3_cxx23` to `v4_cxx20` /
+  `v4_cxx23` across `libtmux` and `libtmux::test` (the `libtmux::testing`
+  CMake target). ABI-breaking. Rebuild all consumers; objects compiled against
+  `v3` fail to link against `v4`. (#251)
+
+  Before: `libtmux::v3_cxx23::Server`
+
+  After: `libtmux::v4_cxx23::Server`
+
+- `EntityId<Kind>` now owns its `std::string` storage instead of borrowing
+  snapshot memory, adds `str() const&` / `str() &&`, `std::hash`, and
+  `std::formatter`, and deletes `value() const&&`. Source- and ABI-breaking.
+  Keep an `EntityId` alive while calling `value()`, or call `str()` for an
+  owned `std::string`. (#251)
+
+  Before: `std::string id{pane.id().value()};`
+
+  After: `std::string id{pane.id().str()};`
+
+- Ref-qualify (`const& noexcept LIBTMUX_LIFETIMEBOUND`) and delete `const&&`
+  overloads on all `string_view`- and view-returning accessors across
+  `Session`, `Window`, `Pane`, `Client`, `Buffer`, `Command`, `AttachCommand`,
+  `detail::Row` (including `value()` and `backend()`), and
+  `Server::socket_path()`. Source-breaking. Bind the owner to a variable before
+  reading a borrowed view, and use lambdas or field handles instead of taking
+  member-function pointers to those accessors. Note that `expected::operator->()`
+  still yields an lvalue reference, so callers must keep the `expected` alive
+  while using a borrowed view obtained through `->`. (#251)
+
+  Before: `auto name = server.sessions()->front().name();`
+
+  After: `auto sessions = server.sessions(); auto name = sessions->front().name();`
+
+- Replace the eight entity-id `StringFieldHandle` constants (`session::id`,
+  `window::id`, `window::session_id`, `pane::id`, `pane::window_id`,
+  `pane::session_id`, `client::active_pane_id`, `client::window_id`) with
+  `IdFieldHandle<Entity, Kind>`, which rejects cross-kind comparisons and
+  joins at compile time. Source-breaking. Call `.as_string_field()` when a
+  `StringFieldHandle` table is required (such as `parse_lookup`). (#251)
+
+  Before: `constexpr std::array kFields{window::id, window::name};`
+
+  After: `constexpr std::array<StringFieldHandle<Window>, 2> kFields{window::id.as_string_field(), window::name};`
+
+### Queries and identifiers
+
+- Accept typed `SessionId`, `WindowId`, and `PaneId` directly in
+  `Server::session`, `Server::window`, `Server::pane`, `Server::control`,
+  `Server::control_with_options`, `Server::over_control`, and
+  `Server::wait_for_text`, plus typed `IdFieldHandle` comparisons and
+  `children_of` / `parent_of` joins. (#251)
+
+- Replace positional field indices across `Session`, `Window`, `Pane`,
+  `Command`, `Buffer`, and `Client` with per-entity `Field` enums and
+  `field_name()`. (#251)
+
+### Documentation
+
+- Ignore `LIBTMUX_DELETED` in `scripts/docs/api_index.py` so deleted
+  rvalue-overload entries render under their method names in `docs/api.md`, and
+  update `README.md` and `examples/` to pass typed ids directly. (#251)
+
 ## 0.1.2 (2026-12-18)
 
 Rebuild consumers of `libtmux::testing` for the inline ABI namespace

@@ -252,12 +252,12 @@ TEST(McpProtocolSchemaTmux, PreservesCompleteEntityEncodingAndEscaping) {
   ASSERT_FALSE(panes->empty());
   for (const auto& session : *sessions) {
     const auto answer = tools.call(server, "get_session_info",
-                                   {{"session", std::string{session.id().value()}}});
+                                   {{"session", std::string{session.id().str()}}});
     ASSERT_TRUE(answer.has_value()) << answer.error().message;
     EXPECT_EQ(published_output(*answer).at("session"),
               json({{"attached", false},
                     {"client_count", 0},
-                    {"id", session.id().value()},
+                    {"id", session.id().str()},
                     {"name", session.name()},
                     {"path", session.path()},
                     {"window_count", session.window_count()}}));
@@ -266,39 +266,39 @@ TEST(McpProtocolSchemaTmux, PreservesCompleteEntityEncodingAndEscaping) {
     EXPECT_NE(window.name().find('"'), std::string_view::npos);
     EXPECT_NE(window.name().find('\\'), std::string_view::npos);
     const auto answer = tools.call(server, "get_window_info",
-                                   {{"windowId", std::string{window.id().value()}}});
+                                   {{"windowId", std::string{window.id().str()}}});
     ASSERT_TRUE(answer.has_value()) << answer.error().message;
     const json actual = published_output(*answer).at("window");
     EXPECT_EQ(actual, json({{"active", window.active()},
                             {"height", window.height()},
-                            {"id", window.id().value()},
+                            {"id", window.id().str()},
                             {"index", window.index()},
                             {"layout", window.layout()},
                             {"name", window.name()},
                             {"pane_count", window.pane_count()},
-                            {"session_id", window.session_id().value()},
+                            {"session_id", window.session_id().str()},
                             {"width", window.width()}}));
     EXPECT_EQ(json::parse(actual.dump()), actual);
   }
   for (const auto& pane : *panes) {
     EXPECT_NE(pane.title().find('"'), std::string_view::npos);
     EXPECT_NE(pane.title().find('\\'), std::string_view::npos);
-    const auto answer = tools.call(server, "get_pane_info",
-                                   {{"paneId", std::string{pane.id().value()}}});
+    const auto answer =
+        tools.call(server, "get_pane_info", {{"paneId", std::string{pane.id().str()}}});
     ASSERT_TRUE(answer.has_value()) << answer.error().message;
     const json actual = published_output(*answer).at("pane");
     EXPECT_EQ(actual, json({{"active", pane.active()},
                             {"command", pane.command()},
                             {"dead", pane.dead()},
                             {"height", pane.height()},
-                            {"id", pane.id().value()},
+                            {"id", pane.id().str()},
                             {"index", pane.index()},
                             {"path", pane.path()},
                             {"pid", pane.pid()},
-                            {"session_id", pane.session_id().value()},
+                            {"session_id", pane.session_id().str()},
                             {"title", pane.title()},
                             {"width", pane.width()},
-                            {"window_id", pane.window_id().value()}}));
+                            {"window_id", pane.window_id().str()}}));
     EXPECT_EQ(json::parse(actual.dump()), actual);
   }
 }
@@ -539,71 +539,70 @@ TEST(McpProtocolSchemaTmux, EmitsEveryToolAnswerBesideItsPublishedSchema) {
                std::initializer_list<std::pair<std::string_view, std::string_view>>
                    arguments) { calls.emplace(std::move(name), Arguments{arguments}); };
   add("list_sessions", {});
-  add("list_windows", {{"session", root->id().value()}});
+  add("list_windows", {{"session", root->id().str()}});
   add("list_panes", {});
   add("get_server_info", {});
-  add("get_session_info", {{"session", root->id().value()}});
-  add("get_window_info", {{"windowId", main_window.id().value()}});
-  add("get_pane_info", {{"paneId", primary.id().value()}});
-  add("capture_pane", {{"paneId", primary.id().value()}});
-  add("capture_since", {{"paneId", primary.id().value()}, {"cursor", "0"}});
-  add("snapshot_pane", {{"paneId", primary.id().value()}});
+  add("get_session_info", {{"session", root->id().str()}});
+  add("get_window_info", {{"windowId", main_window.id().str()}});
+  add("get_pane_info", {{"paneId", primary.id().str()}});
+  add("capture_pane", {{"paneId", primary.id().str()}});
+  add("capture_since", {{"paneId", primary.id().str()}, {"cursor", "0"}});
+  add("snapshot_pane", {{"paneId", primary.id().str()}});
   add("search_panes", {{"pattern", "schema"}});
   add("find_pane_by_position",
-      {{"row", "0"}, {"column", "0"}, {"windowId", main_window.id().value()}});
-  add("wait_for_text", {{"target", primary.id().value()},
-                        {"text", "never appears"},
-                        {"timeout_ms", "1"}});
-  Arguments variables{{"paneId", primary.id().value()}};
+      {{"row", "0"}, {"column", "0"}, {"windowId", main_window.id().str()}});
+  add("wait_for_text",
+      {{"target", primary.id().str()}, {"text", "never appears"}, {"timeout_ms", "1"}});
+  Arguments variables{{"paneId", primary.id().str()}};
   variables.string_arrays["names"] = {"pane_id"};
   calls.emplace("get_tmux_variables", std::move(variables));
-  add("show_option", {{"name", "history-limit"}, {"target", root->id().value()}});
+  add("show_option", {{"name", "history-limit"}, {"target", root->id().str()}});
   add("show_environment", {});
   add("show_hooks", {});
   calls.emplace("call_read_tools_batch", std::move(batch));
-  add("rename_session", {{"session", root->id().value()}, {"name", "schema-#{pid}"}});
+  add("rename_session", {{"session", root->id().str()}, {"name", "schema-#{pid}"}});
   add("rename_window",
-      {{"windowId", main_window.id().value()}, {"name", "schema-#{pid}"}});
-  add("select_window", {{"windowId", main_window.id().value()}});
-  add("select_pane", {{"paneId", primary.id().value()}});
-  add("select_layout", {{"windowId", main_window.id().value()}, {"layout", "tiled"}});
+      {{"windowId", main_window.id().str()}, {"name", "schema-#{pid}"}});
+  add("select_window", {{"windowId", main_window.id().str()}});
+  add("select_pane", {{"paneId", primary.id().str()}});
+  add("select_layout", {{"windowId", main_window.id().str()}, {"layout", "tiled"}});
   add("resize_window",
-      {{"windowId", main_window.id().value()}, {"width", "100"}, {"height", "40"}});
-  add("resize_pane", {{"paneId", primary.id().value()}, {"width", "30"}});
-  add("move_window", {{"windowId", main_window.id().value()}, {"index", "9"}});
-  add("swap_pane", {{"sourcePaneId", primary.id().value()},
-                    {"targetPaneId", secondary->id().value()}});
-  add("set_pane_title", {{"paneId", primary.id().value()}, {"title", "schema-#{pid}"}});
+      {{"windowId", main_window.id().str()}, {"width", "100"}, {"height", "40"}});
+  add("resize_pane", {{"paneId", primary.id().str()}, {"width", "30"}});
+  add("move_window", {{"windowId", main_window.id().str()}, {"index", "9"}});
+  add("swap_pane",
+      {{"sourcePaneId", primary.id().str()}, {"targetPaneId", secondary->id().str()}});
+  add("set_pane_title", {{"paneId", primary.id().str()}, {"title", "schema-#{pid}"}});
   add("wait_for_channel", {{"channel", "schema-wait"}, {"timeoutMs", "1000"}});
   add("signal_channel", {{"channel", "schema-signal"}});
   add("set_mouse_enabled", {{"enabled", "false"}});
-  add("set_history_limit", {{"session", root->id().value()}, {"limit", "2000"}});
+  add("set_history_limit", {{"session", root->id().str()}, {"limit", "2000"}});
   add("create_session", {{"name", "schema-created-#{pid}"},
                          {"windowName", "schema-first-#{pid}"},
                          {"startDirectory", literal_directory.string()}});
-  add("create_window", {{"session", root->id().value()},
+  add("create_window", {{"session", root->id().str()},
                         {"name", "schema-created-window-#{pid}"},
                         {"startDirectory", literal_directory.string()}});
-  add("split_window", {{"paneId", primary.id().value()},
-                       {"startDirectory", literal_directory.string()}});
-  add("respawn_pane", {{"paneId", respawn_pane.id().value()},
+  add("split_window",
+      {{"paneId", primary.id().str()}, {"startDirectory", literal_directory.string()}});
+  add("respawn_pane", {{"paneId", respawn_pane.id().str()},
                        {"force", "true"},
                        {"startDirectory", literal_directory.string()}});
-  add("run_shell_command", {{"paneId", primary.id().value()},
+  add("run_shell_command", {{"paneId", primary.id().str()},
                             {"command", "printf schema-conformance"},
                             {"timeoutMs", "5000"}});
-  add("send_keys", {{"paneId", primary.id().value()}, {"keys", "Escape"}});
+  add("send_keys", {{"paneId", primary.id().str()}, {"keys", "Escape"}});
   Arguments key_batch;
-  key_batch.send_key_operations.push_back(libtmux::mcp::FlatArguments{
-      {"paneId", primary.id().value()}, {"keys", "Escape"}});
+  key_batch.send_key_operations.push_back(
+      libtmux::mcp::FlatArguments{{"paneId", primary.id().str()}, {"keys", "Escape"}});
   calls.emplace("send_keys_batch", std::move(key_batch));
-  add("paste_text", {{"paneId", primary.id().value()}, {"text", "schema-conformance"}});
+  add("paste_text", {{"paneId", primary.id().str()}, {"text", "schema-conformance"}});
   add("set_synchronize_panes",
-      {{"windowId", main_window.id().value()}, {"enabled", "false"}});
-  add("clear_pane_scrollback", {{"paneId", primary.id().value()}});
-  add("kill_pane", {{"paneId", doomed_pane->id().value()}});
-  add("kill_window", {{"windowId", doomed_window->id().value()}});
-  add("kill_session", {{"session", doomed_session->id().value()}});
+      {{"windowId", main_window.id().str()}, {"enabled", "false"}});
+  add("clear_pane_scrollback", {{"paneId", primary.id().str()}});
+  add("kill_pane", {{"paneId", doomed_pane->id().str()}});
+  add("kill_window", {{"windowId", doomed_window->id().str()}});
+  add("kill_session", {{"session", doomed_session->id().str()}});
   const json schemas = published_schemas();
 
   std::ofstream out{destination, std::ios::trunc};
@@ -633,15 +632,15 @@ TEST(McpProtocolSchemaTmux, EmitsEveryToolAnswerBesideItsPublishedSchema) {
     }
     ASSERT_TRUE(result.has_value()) << tool.name << ": " << result.error().message;
     if (tool.name == "rename_session") {
-      const auto renamed = server.session(root->id().value());
+      const auto renamed = server.session(root->id().str());
       ASSERT_TRUE(renamed.has_value()) << renamed.error().diagnostic;
       EXPECT_EQ(renamed->name(), "schema-#{pid}");
     } else if (tool.name == "rename_window") {
-      const auto renamed = server.window(main_window.id().value());
+      const auto renamed = server.window(main_window.id().str());
       ASSERT_TRUE(renamed.has_value()) << renamed.error().diagnostic;
       EXPECT_EQ(renamed->name(), "schema-#{pid}");
     } else if (tool.name == "set_pane_title") {
-      const auto titled = server.pane(primary.id().value());
+      const auto titled = server.pane(primary.id().str());
       ASSERT_TRUE(titled.has_value()) << titled.error().diagnostic;
       EXPECT_EQ(titled->title(), "schema-#{pid}");
     } else if (tool.name == "create_session") {

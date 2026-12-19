@@ -124,7 +124,7 @@ TEST(ValueSemantics, EntitiesKeyTheOrdinaryContainers) {
   const auto again = server.windows();
   ASSERT_TRUE(again.has_value()) << again.error().diagnostic;
   for (const Window& window : *again) {
-    EXPECT_TRUE(unique.contains(window)) << window.id().value() << " hashed elsewhere";
+    EXPECT_TRUE(unique.contains(window)) << window.id().str() << " hashed elsewhere";
   }
 
   std::unordered_map<Window, std::string> named;
@@ -496,6 +496,39 @@ TEST(ValueSemantics, CapabilitiesReportWhetherControlCanBeOpened) {
                                               libtmux::ServerImplementation::psmux,
                                           .backend = libtmux::BackendKind::subprocess};
   EXPECT_FALSE(psmux.supports(libtmux::ServerFeature::control_mode));
+}
+
+TEST(ValueSemantics, EntityIdOwnsItsStorageAndSupportsHashAndFormat) {
+  libtmux::PaneId pane_id;
+  libtmux::SessionId session_id;
+  {
+    auto snapshot = libtmux::Snapshot::from_recording(
+        libtmux::Pane::kFields,
+        "%42␞vim␞1␞@7␞$3␞0␞title␞123␞/dev/pts/0␞/tmp␞80␞24␞0␞0␞1␞1␞1␞1␞0␞0␞0␞␞\n");
+    ASSERT_NE(snapshot, nullptr);
+    const libtmux::Pane pane{snapshot, 0U};
+    pane_id = pane.id();
+    session_id = pane.session_id();
+  }
+  // Both ids remain valid after the snapshot and entity are destroyed.
+  EXPECT_EQ(pane_id.value(), "%42");
+  EXPECT_EQ(session_id.value(), "$3");
+  EXPECT_EQ(pane_id, "%42");
+
+  std::unordered_set<libtmux::PaneId> pane_ids;
+  pane_ids.insert(pane_id);
+  EXPECT_TRUE(pane_ids.contains(libtmux::PaneId{"%42"}));
+  std::unordered_map<libtmux::SessionId, int> session_counts;
+  session_counts.emplace(session_id, 7);
+  EXPECT_EQ(session_counts.at(libtmux::SessionId{"$3"}), 7);
+
+  EXPECT_EQ(std::format("{}", pane_id), "%42");
+  EXPECT_EQ(std::format("{:>6}", pane_id), "   %42");
+  EXPECT_EQ(std::format("{}", libtmux::PaneId{"%9"}), "%9");
+
+  const libtmux::PaneId const_id{"%77"};
+  static_assert(std::is_same_v<decltype(std::move(const_id).str()), std::string>);
+  EXPECT_EQ(std::move(const_id).str(), "%77");
 }
 
 } // namespace

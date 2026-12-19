@@ -535,8 +535,7 @@ TEST(ExecutorSeam, ListingsOverAControlConnectionMatchTheLaunchingPath) {
 
   ASSERT_EQ(actual_windows->size(), expected_windows->size());
   for (std::size_t row = 0; row < actual_windows->size(); ++row) {
-    EXPECT_EQ(actual_windows->at(row).id().value(),
-              expected_windows->at(row).id().value());
+    EXPECT_EQ(actual_windows->at(row).id().str(), expected_windows->at(row).id().str());
     EXPECT_EQ(actual_windows->at(row).name(), expected_windows->at(row).name());
     EXPECT_EQ(actual_windows->at(row).index(), expected_windows->at(row).index());
   }
@@ -632,7 +631,7 @@ TEST(ControlBackedServer, BuildsAWindowWithoutLaunchingTmux) {
   for (int split = 0; split < 5; ++split) {
     const auto pane = window->split();
     ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
-    EXPECT_TRUE(pane->id().value().starts_with('%'))
+    EXPECT_TRUE(pane->id().str().starts_with('%'))
         << "the -P answer parsed as a pane id";
     ASSERT_TRUE(window->select_layout("tiled").has_value());
   }
@@ -646,9 +645,9 @@ TEST(ControlBackedServer, BuildsAWindowWithoutLaunchingTmux) {
   ASSERT_EQ(panes->size(), launched->size());
   EXPECT_EQ(panes->size(), 7U);
   for (std::size_t index = 0; index < panes->size(); ++index) {
-    EXPECT_EQ((*panes)[index].id().value(), (*launched)[index].id().value());
+    EXPECT_EQ((*panes)[index].id().str(), (*launched)[index].id().str());
   }
-  const auto renamed = controlled->window(window->id().value());
+  const auto renamed = controlled->window(window->id().str());
   ASSERT_TRUE(renamed.has_value()) << renamed.error().diagnostic;
   EXPECT_EQ(renamed->name(), "built");
 }

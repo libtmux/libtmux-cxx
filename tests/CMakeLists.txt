@@ -1077,6 +1077,31 @@ foreach(
   relation_join_refuses_a_temporary
   parent_join_refuses_a_temporary
   entity_ids_do_not_mix
+  entity_id_value_refuses_a_temporary
+  session_name_refuses_a_temporary
+  window_layout_refuses_a_temporary
+  window_session_name_refuses_a_temporary
+  pane_command_refuses_a_temporary
+  pane_session_name_refuses_a_temporary
+  row_connection_identity_refuses_a_temporary
+  client_tty_refuses_a_temporary
+  buffer_name_refuses_a_temporary
+  command_name_refuses_a_temporary
+  server_socket_path_refuses_a_temporary
+  attach_argv_refuses_a_temporary
+  server_session_rejects_pane_id
+  server_session_rejects_window_id
+  server_window_rejects_pane_id
+  server_pane_rejects_session_id
+  server_control_rejects_window_id
+  server_control_with_options_rejects_window_id
+  server_over_control_rejects_window_id
+  server_wait_for_text_rejects_window_id
+  filter_session_id_rejects_window_id
+  filter_pane_id_rejects_window_id
+  filter_window_session_id_rejects_pane_id
+  children_join_rejects_wrong_id_kind
+  parent_join_rejects_wrong_id_kind
   no_implicit_submit)
   set(probe_source "${probe}")
   set(probe_definition "")
@@ -1086,6 +1111,74 @@ foreach(
   elseif(probe STREQUAL "parent_join_refuses_a_temporary")
     set(probe_source relation_join_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_PARENT_JOIN)
+  elseif(probe STREQUAL "session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+  elseif(probe STREQUAL "window_layout_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_WINDOW_LAYOUT)
+  elseif(probe STREQUAL "window_session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_WINDOW_SESSION_NAME)
+  elseif(probe STREQUAL "pane_command_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PANE_COMMAND)
+  elseif(probe STREQUAL "pane_session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PANE_SESSION_NAME)
+  elseif(probe STREQUAL "row_connection_identity_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_ROW_CONNECTION_IDENTITY)
+  elseif(probe STREQUAL "client_tty_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_CLIENT_TTY)
+  elseif(probe STREQUAL "buffer_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_BUFFER_NAME)
+  elseif(probe STREQUAL "command_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_COMMAND_NAME)
+  elseif(probe STREQUAL "server_socket_path_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_SERVER_SOCKET_PATH)
+  elseif(probe STREQUAL "attach_argv_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_ATTACH_ARGV)
+  elseif(probe STREQUAL "server_session_rejects_pane_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+  elseif(probe STREQUAL "server_session_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_SESSION)
+  elseif(probe STREQUAL "server_window_rejects_pane_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_PANE_ID_IN_WINDOW)
+  elseif(probe STREQUAL "server_pane_rejects_session_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_SESSION_ID_IN_PANE)
+  elseif(probe STREQUAL "server_control_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_CONTROL)
+  elseif(probe STREQUAL "server_control_with_options_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_CONTROL_WITH_OPTIONS)
+  elseif(probe STREQUAL "server_over_control_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_OVER_CONTROL)
+  elseif(probe STREQUAL "server_wait_for_text_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_WAIT_FOR_TEXT)
+  elseif(probe STREQUAL "filter_session_id_rejects_window_id")
+    set(probe_source filter_rejects_wrong_id_kind)
+  elseif(probe STREQUAL "filter_pane_id_rejects_window_id")
+    set(probe_source filter_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_PANE_ID_EQ_WINDOW_ID)
+  elseif(probe STREQUAL "filter_window_session_id_rejects_pane_id")
+    set(probe_source filter_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_SESSION_ID_NE_PANE_ID)
+  elseif(probe STREQUAL "children_join_rejects_wrong_id_kind")
+    set(probe_source relation_join_rejects_wrong_id_kind)
+  elseif(probe STREQUAL "parent_join_rejects_wrong_id_kind")
+    set(probe_source relation_join_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_PARENT_WRONG_ID_KIND)
   endif()
   add_library(libtmux_compile_${probe} OBJECT EXCLUDE_FROM_ALL
               compile/${probe_source}.cpp)
@@ -1122,6 +1215,23 @@ set_tests_properties(
   libtmux.link.rejects_v2_client
   PROPERTIES
     PASS_REGULAR_EXPRESSION "libtmux::v2_cxx${LIBTMUX_CXX_STANDARD}::library_version\\("
+    LABELS "libtmux;package"
+    RESOURCE_LOCK build_tree
+    TIMEOUT 120)
+
+# The 0.1.x declaration must compile, then fail at the link to this library.
+add_executable(libtmux_abi_v3_client EXCLUDE_FROM_ALL compile/abi_v3_client.cpp)
+target_link_libraries(
+  libtmux_abi_v3_client PRIVATE libtmux_build_options libtmux::libtmux)
+add_test(
+  NAME libtmux.link.rejects_v3_client
+  COMMAND
+    "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+    libtmux_abi_v3_client --config $<CONFIG>)
+set_tests_properties(
+  libtmux.link.rejects_v3_client
+  PROPERTIES
+    PASS_REGULAR_EXPRESSION "libtmux::v3_cxx${LIBTMUX_CXX_STANDARD}::library_version\\("
     LABELS "libtmux;package"
     RESOURCE_LOCK build_tree
     TIMEOUT 120)

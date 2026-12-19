@@ -300,9 +300,9 @@ TEST(ScopedTmuxServer, StartsByExactPath) {
 
 TEST(ScopedTmuxServer, UsesExpectedAbiInlineNamespace) {
 #if defined(LIBTMUX_USE_TL_EXPECTED)
-  constexpr auto mode = libtmux::test::v3_cxx20::SocketMode::path;
+  constexpr auto mode = libtmux::test::v4_cxx20::SocketMode::path;
 #else
-  constexpr auto mode = libtmux::test::v3_cxx23::SocketMode::path;
+  constexpr auto mode = libtmux::test::v4_cxx23::SocketMode::path;
 #endif
   EXPECT_EQ(mode, libtmux::test::SocketMode::path);
 }

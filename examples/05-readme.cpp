@@ -152,7 +152,7 @@ int main() {
       std::cerr << std::format("{}\n", sent.error());
       return 1;
     }
-    std::cout << std::format("sent Escape to {}\n", pane->id().value());
+    std::cout << std::format("sent Escape to {}\n", pane->id());
   }
   // #endregion intro
 
@@ -172,7 +172,7 @@ int main() {
     std::cerr << "no active pane matched\n";
     return 1;
   }
-  std::cout << std::format("kept pane {}\n", selected->id().value());
+  std::cout << std::format("kept pane {}\n", selected->id());
   // #endregion owned
 
   // #region query
@@ -190,8 +190,8 @@ int main() {
         !libtmux::pane::dead;
 
     for (const libtmux::Pane& shell : *panes | libtmux::matching(interesting)) {
-      std::cout << std::format("{} is a live shell, {} columns wide\n",
-                               shell.id().value(), shell.width());
+      std::cout << std::format("{} is a live shell, {} columns wide\n", shell.id(),
+                               shell.width());
     }
 
     // An expression owns what it compares against, so this one still works
@@ -242,8 +242,7 @@ int main() {
     std::cerr << "no panes to read\n";
     return 1;
   }
-  auto addressed =
-      *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id().value());
+  auto addressed = *panes | libtmux::matching(libtmux::pane::id == panes->at(0).id());
 
   if (const auto one = libtmux::exactly_one(addressed); one.has_value()) {
     std::cout << std::format("exactly one: {}\n", one->get());
@@ -384,7 +383,7 @@ int main() {
     // #region watch
     // Given: const libtmux::Server& server; const libtmux::Session& session
     // Hold one control connection open, then let tmux say what changed.
-    auto connected = server.control(session.id().value());
+    auto connected = server.control(session.id());
     if (!connected.has_value()) {
       std::cerr << std::format("{}\n", connected.error().message);
       return 1;
@@ -402,7 +401,7 @@ int main() {
     const auto deadline = std::chrono::steady_clock::now() + wait;
     for (const auto& event : connection.events(deadline)) {
       if (event.kind == libtmux::NotificationKind::window_add &&
-          event.window == watched->id().value()) {
+          watched->id() == event.window) {
         added = std::string{event.window};
         break;
       }
@@ -418,7 +417,7 @@ int main() {
     // Given: const libtmux::Server& server; const libtmux::Session& session
     // The same Server calls, sent over held-open control clients instead of
     // starting a tmux process for each one.
-    const auto controlled = server.over_control(session.id().value());
+    const auto controlled = server.over_control(session.id());
     if (!controlled.has_value()) {
       std::cerr << std::format("{}\n", controlled.error().message);
       return 1;

@@ -44,16 +44,22 @@ template <typename Parent, typename Child>
   };
 }
 
-#if __cplusplus > 202302L && defined(__cpp_deleted_function)
 template <typename Parent, typename Child>
 auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>,
                  StringFieldHandle<Parent>) =
-    delete("keep the child listing alive while using the relation");
-#else
-template <typename Parent, typename Child>
-auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>,
-                 StringFieldHandle<Parent>) = delete;
-#endif
+    LIBTMUX_DELETED("keep the child listing alive while using the relation");
+
+template <typename Parent, typename Child, typename Kind>
+[[nodiscard]] auto children_of(const std::vector<Child>& rows,
+                               IdFieldHandle<Child, Kind> foreign_key,
+                               IdFieldHandle<Parent, Kind> key) {
+  return children_of(rows, foreign_key.as_string_field(), key.as_string_field());
+}
+
+template <typename Parent, typename Child, typename Kind>
+auto children_of(const std::vector<Child>&&, IdFieldHandle<Child, Kind>,
+                 IdFieldHandle<Parent, Kind>) =
+    LIBTMUX_DELETED("keep the child listing alive while using the relation");
 
 /// The same join read the other way: the one row a child points at, or none.
 /// Keep `rows` alive while using the lookup or a row it returns.
@@ -143,15 +149,23 @@ template <typename Entity>
       collector.take()}};
 }
 
-#if __cplusplus > 202302L && defined(__cpp_deleted_function)
+template <typename Child, typename Parent, typename Kind>
+[[nodiscard]] auto parent_of(const std::vector<Parent>& rows,
+                             IdFieldHandle<Child, Kind> foreign_key,
+                             IdFieldHandle<Parent, Kind> key) {
+  return parent_of(rows, foreign_key.as_string_field(), key.as_string_field());
+}
+
+template <typename Child, typename Parent, typename Kind>
+auto parent_of(const std::vector<Parent>&&, IdFieldHandle<Child, Kind>,
+               IdFieldHandle<Parent, Kind>) =
+    LIBTMUX_DELETED(
+        "keep the parent listing alive while using the lookup or its result");
+
 template <typename Child, typename Parent>
 auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>,
                StringFieldHandle<Parent>) =
-    delete("keep the parent listing alive while using the lookup or its result");
-#else
-template <typename Child, typename Parent>
-auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>,
-               StringFieldHandle<Parent>) = delete;
-#endif
+    LIBTMUX_DELETED(
+        "keep the parent listing alive while using the lookup or its result");
 
 LIBTMUX_NAMESPACE_END

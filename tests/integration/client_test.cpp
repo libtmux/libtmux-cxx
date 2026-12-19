@@ -205,7 +205,7 @@ TEST(Client, AttachingIsACommandLineRatherThanACall) {
       << "a handoff must not start a server in place of the one it was prepared for";
   EXPECT_EQ(command[command.size() - 3], "attach-session");
   EXPECT_EQ(command[command.size() - 2], "-t");
-  EXPECT_EQ(command.back(), sessions->front().id().value());
+  EXPECT_EQ(command.back(), sessions->front().id().str());
 
   // Running it through the library is exactly what does not work, and it says
   // so rather than hanging.

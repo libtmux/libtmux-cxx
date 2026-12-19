@@ -1186,10 +1186,10 @@ int main() {
     report_command("could not acquire session beta", second_session.error());
     return EXIT_FAILURE;
   }
-  if (!require(
-          first_session->id().value() == "$" + std::to_string(alpha_identity->id) &&
-              second_session->id().value() == "$" + std::to_string(beta_identity->id),
-          "typed psmux sessions did not retain their durable registry IDs")) {
+  if (!require(first_session->id().str() == "$" + std::to_string(alpha_identity->id) &&
+                   second_session->id().str() ==
+                       "$" + std::to_string(beta_identity->id),
+               "typed psmux sessions did not retain their durable registry IDs")) {
     return EXIT_FAILURE;
   }
   // "=name:" is the spelling apps/workspace uses to reach a name tmux would
@@ -1239,7 +1239,7 @@ int main() {
   }
   {
     std::ofstream duplicate{duplicate_sid};
-    duplicate << std::string_view{first_session->id().value()}.substr(1U) << '\n';
+    duplicate << first_session->id().str().substr(1U) << '\n';
     if (!duplicate) {
       std::cerr << "FAIL: could not create a duplicate psmux session id\n";
       return EXIT_FAILURE;
@@ -1503,10 +1503,9 @@ int main() {
                "psmux-ignored split-window options must fail before dispatch")) {
     return EXIT_FAILURE;
   }
-  if (!require(first_window->id().value() == second_window->id().value(),
+  if (!require(first_window->id().str() == second_window->id().str(),
                "psmux should expose its repeated per-session window ID") ||
-      !require(first_window->session_id().value() !=
-                   second_window->session_id().value(),
+      !require(first_window->session_id().str() != second_window->session_id().str(),
                "repeated window IDs must retain distinct session IDs") ||
       !require(*first_window != *second_window,
                "window identity must disambiguate repeated IDs by session")) {
@@ -1547,7 +1546,7 @@ int main() {
                    refreshed_window.error());
     return EXIT_FAILURE;
   }
-  if (!require(refreshed_window->id().value() == first_window->id().value() &&
+  if (!require(refreshed_window->id().str() == first_window->id().str() &&
                    refreshed_window->name() == first_window->name(),
                "rejecting rename-window must leave the window intact")) {
     return EXIT_FAILURE;
@@ -1582,7 +1581,7 @@ int main() {
                "server-wide windows must exclude nested namespaces")) {
     return EXIT_FAILURE;
   }
-  const auto ambiguous_window = server.window(first_window->id().value());
+  const auto ambiguous_window = server.window(first_window->id().str());
   if (!require(!ambiguous_window, "global psmux window lookup must fail closed") ||
       !require(ambiguous_window.error().kind == libtmux::FailureKind::unsupported,
                "global psmux window lookup must report unsupported")) {
@@ -1605,13 +1604,12 @@ int main() {
   const auto session_of_first_pane = first_pane->session();
   if (!require(panes_in_first_window && panes_in_first_window->size() == 1U &&
                    active_in_first_window &&
-                   active_in_first_window->id().value() == first_pane->id().value() &&
+                   active_in_first_window->id().str() == first_pane->id().str() &&
                    owner_of_first_pane &&
-                   owner_of_first_pane->id().value() == first_window->id().value() &&
+                   owner_of_first_pane->id().str() == first_window->id().str() &&
                    session_of_first_window && session_of_first_pane &&
-                   session_of_first_window->id().value() ==
-                       first_session->id().value() &&
-                   session_of_first_pane->id().value() == first_session->id().value(),
+                   session_of_first_window->id().str() == first_session->id().str() &&
+                   session_of_first_pane->id().str() == first_session->id().str(),
                "psmux child relations must filter through the stable session")) {
     return EXIT_FAILURE;
   }
@@ -1622,9 +1620,9 @@ int main() {
   }
   if (!require(second_pane->width() == 117 && second_pane->height() == 31,
                "the native psmux fixture must preserve initial dimensions") ||
-      !require(first_pane->id().value() == second_pane->id().value(),
+      !require(first_pane->id().str() == second_pane->id().str(),
                "psmux should expose its repeated per-session pane ID") ||
-      !require(first_pane->session_id().value() != second_pane->session_id().value(),
+      !require(first_pane->session_id().str() != second_pane->session_id().str(),
                "repeated pane IDs must retain distinct session IDs") ||
       !require(*first_pane != *second_pane,
                "pane identity must disambiguate repeated IDs by session")) {
@@ -1706,7 +1704,7 @@ int main() {
                "server-wide panes must exclude nested namespaces")) {
     return EXIT_FAILURE;
   }
-  const auto ambiguous_pane = server.pane(first_pane->id().value());
+  const auto ambiguous_pane = server.pane(first_pane->id().str());
   if (!require(!ambiguous_pane, "global psmux pane lookup must fail closed") ||
       !require(ambiguous_pane.error().kind == libtmux::FailureKind::unsupported,
                "global psmux pane lookup must report unsupported")) {
@@ -1801,8 +1799,7 @@ int main() {
     return EXIT_FAILURE;
   }
   const auto renamed_gamma = server.session("gamma");
-  if (!require(renamed_gamma &&
-                   renamed_gamma->id().value() == first_session->id().value(),
+  if (!require(renamed_gamma && renamed_gamma->id().str() == first_session->id().str(),
                "the exact renamed psmux session must retain its identity")) {
     return EXIT_FAILURE;
   }
@@ -1853,7 +1850,7 @@ int main() {
   if (!require(!missing_gamma &&
                    missing_gamma.error().kind == libtmux::FailureKind::missing &&
                    found_alpha &&
-                   found_alpha->id().value() == replacement_alpha->id().value(),
+                   found_alpha->id().str() == replacement_alpha->id().str(),
                "Server::session must use the exact filtered psmux listing")) {
     return EXIT_FAILURE;
   }

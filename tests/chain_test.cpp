@@ -77,11 +77,11 @@ TEST(Chain, SendsTheSameCommandAPaneWouldForTextStartingWithADash) {
   const auto& pane = panes->front();
 
   Chain chain;
-  chain.send_text(std::string{pane.id().value()}, "-n not a flag");
+  chain.send_text(std::string{pane.id().str()}, "-n not a flag");
   ASSERT_TRUE(chain.valid()) << chain.error();
   const auto argv = chain.batch().argv();
   EXPECT_EQ(argv,
-            (std::vector<std::string>{"send-keys", "-t", std::string{pane.id().value()},
+            (std::vector<std::string>{"send-keys", "-t", std::string{pane.id().str()},
                                       "-l", "--", "-n not a flag"}));
 
   // And tmux takes it, over both spellings, rather than reading `-n` as an

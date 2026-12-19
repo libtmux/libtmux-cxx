@@ -297,7 +297,9 @@ void a_channel_is_waited_on(const libtmux::Server& server) {
 // Opening a control stream with defaults or caller-selected policy, while the
 // Server remains the only owner of its socket route.
 void control_streams_are_opened(const libtmux::Server& server) {
-  const auto control_pointer = &libtmux::Server::control;
+  libtmux::expected<libtmux::Connection, libtmux::ProtocolError> (
+      libtmux::Server::*const control_pointer)(std::string_view) const =
+      &libtmux::Server::control;
   libtmux::ConnectionOptions options{.pane_output = true,
                                      .pause_after = std::chrono::seconds{2}};
   const libtmux::expected<libtmux::Connection, libtmux::ProtocolError> direct =
@@ -493,4 +495,40 @@ void navigation_answers_with_a_window(const libtmux::Session& session) {
   (void)next;
   (void)previous;
   (void)last;
+}
+
+// Owning EntityIds may be extracted from temporary entities and copied out as
+// std::string via str() without dangling.
+libtmux::Pane make_pane();
+
+void owning_ids_survive_temporary_entities(const libtmux::Pane& pane) {
+  const libtmux::PaneId saved = make_pane().id();
+  const std::string text = make_pane().id().str();
+  const std::string_view view = saved.value();
+  const std::string_view live = pane.command();
+  (void)text;
+  (void)view;
+  (void)live;
+}
+
+void typed_ids_flow_through_lookups_filters_and_relations(
+    const libtmux::Server& server, const libtmux::SessionId& session_id,
+    const libtmux::WindowId& window_id, const libtmux::PaneId& pane_id,
+    const std::vector<libtmux::Session>& sessions,
+    const std::vector<libtmux::Window>& windows) {
+  (void)server.session(session_id);
+  (void)server.window(window_id);
+  (void)server.pane(pane_id);
+  (void)server.control(session_id);
+  (void)server.control_with_options(session_id, {});
+  (void)server.over_control(session_id);
+  (void)server.wait_for_text(pane_id, "ready");
+  (void)(libtmux::session::id == session_id);
+  (void)(libtmux::window::id == window_id);
+  (void)(libtmux::pane::id == pane_id);
+  (void)(libtmux::window::session_id != session_id);
+  (void)(libtmux::pane::id == "%0");
+  (void)libtmux::children_of(windows, libtmux::window::session_id,
+                             libtmux::session::id);
+  (void)libtmux::parent_of(sessions, libtmux::window::session_id, libtmux::session::id);
 }
