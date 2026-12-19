@@ -1,5 +1,6 @@
 #include "libtmux/server.hpp"
 #include "libtmux/batch.hpp"
+#include "libtmux/error.hpp"
 #include "libtmux/format.hpp"
 
 #include <algorithm>
@@ -36,6 +37,32 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 namespace {
+
+[[nodiscard]] bool refuses_feature(const std::shared_ptr<const detail::Backend>& backend,
+                                   ServerFeature feature) noexcept {
+  return backend != nullptr && backend->capabilities().refuses(feature);
+}
+
+[[nodiscard]] expected<std::string, CommandFailure>
+run_with_policy(const std::shared_ptr<const detail::Backend>& backend,
+                const CommandRequest& command) {
+  const ExecutionPolicy& policy = backend->policy();
+  return backend->run(command, policy.timeout, policy.output_limit);
+}
+
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
+show_options_table(const std::shared_ptr<const detail::Backend>& backend,
+                   std::vector<std::string> request, std::string_view target) {
+  if (!target.empty()) {
+    request.emplace_back("-t");
+    request.emplace_back(target);
+  }
+  auto output = run_with_policy(backend, request);
+  if (!output.has_value()) {
+    return unexpected(output.error());
+  }
+  return parse_options(*output);
+}
 
 [[nodiscard]] ConnectionOptions
 routed_control_options(ConnectionOptions options, std::string socket_path,
@@ -967,19 +994,37 @@ Server::control_with_options(const SessionId& session,
   return control_with_options(session.value(), std::move(options));
 }
 
-expected<Server, ProtocolError> Server::over_control(std::string_view session,
+expected<Server, CommandFailure> Server::over_control(std::string_view session,
                                                      std::size_t connections) const {
   if (connections == 0U) {
     return unexpected(
-        ProtocolError{.message = "a control-backed Server needs a connection",
-                      .delivery = DeliveryStatus::not_started});
+        CommandFailure{.kind = FailureKind::validation,
+                       .delivery = DeliveryStatus::not_started,
+                       .exit_code = 0,
+                       .diagnostic = "a control-backed Server needs a connection"});
+  }
+  const ServerCapabilities available_caps = capabilities();
+  if (!available_caps.supports(ServerFeature::control_mode)) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::unsupported,
+        .delivery = DeliveryStatus::not_started,
+        .exit_code = 0,
+        .diagnostic = std::string{to_string(available_caps.implementation)} +
+                      " backend does not support persistent control mode"});
+  }
+  const auto supported = available(ServerFeature::control_mode);
+  if (!supported.has_value()) {
+    return unexpected(supported.error());
+  }
+  if (!*supported) {
+    return unexpected(support::commands::older_daemon("control mode", "3.7"));
   }
   std::vector<std::shared_ptr<Connection>> pool;
   pool.reserve(connections);
   for (std::size_t index = 0; index < connections; ++index) {
     auto connected = control(session);
     if (!connected.has_value()) {
-      return unexpected(std::move(connected.error()));
+      return unexpected(as_command_failure(std::move(connected.error())));
     }
     pool.push_back(std::make_shared<Connection>(*std::move(connected)));
   }
@@ -987,15 +1032,12 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
   // command, launched or not, and a launch reported again would count twice.
   auto arguments = socket_path_arguments(socket_path());
   if (!arguments.has_value()) {
-    return unexpected(ProtocolError{
-        .message = rejected_selector(socket_path(), arguments.error()).diagnostic,
-        .delivery = DeliveryStatus::not_started});
+    return unexpected(rejected_selector(socket_path(), arguments.error()));
   }
   auto launching =
       detail::SubprocessBackend::open(*std::move(arguments), {}, backend_->policy());
   if (!launching.has_value()) {
-    return unexpected(ProtocolError{.message = launching.error().diagnostic,
-                                    .delivery = DeliveryStatus::not_started});
+    return unexpected(std::move(launching.error()));
   }
   // Named here rather than asked through the executor: `-V` is not a command a
   // control client can answer, and this Server has usually asked already.
@@ -1012,10 +1054,10 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
       BackendKind::control));
 }
 
-expected<Server, ProtocolError> Server::over_control(const SessionId& session,
+expected<Server, CommandFailure> Server::over_control(const SessionId& session,
                                                      std::size_t connections) const {
   if (!is_typed_id(session.value(), '$')) {
-    return unexpected(invalid_session_id_protocol(session.value()));
+    return unexpected(invalid_typed_id("SessionId", session.value()));
   }
   return over_control(session.value(), connections);
 }
@@ -1281,37 +1323,38 @@ expected<std::vector<Command>, CommandFailure> Server::commands() const {
   return detail::list_entities<Command>(backend_, {"list-commands"});
 }
 
-expected<std::vector<Buffer>, CommandFailure> Server::buffers() const {
-  if (refuses(ServerFeature::server_state)) {
+expected<std::vector<Buffer>, CommandFailure> ServerBuffers::list() const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
   return detail::list_entities<Buffer>(backend_, {"list-buffers"});
 }
 
 expected<void, CommandFailure>
-Server::load_buffer(std::string_view name, const std::filesystem::path& from) const {
+ServerBuffers::load(std::string_view name, const std::filesystem::path& from) const {
   if (name.empty()) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,
                                      .diagnostic = "a buffer needs a name"});
   }
-  if (refuses(ServerFeature::server_state)) {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
-  return applied(run({"load-buffer", "-b", std::string{name}, "--",
-                      libtmux_path::command_string(from)}));
+  return applied(run_with_policy(
+      backend_, {"load-buffer", "-b", std::string{name}, "--",
+                 libtmux_path::command_string(from)}));
 }
 
 expected<void, CommandFailure>
-Server::save_buffer(std::string_view name, const std::filesystem::path& to) const {
+ServerBuffers::save(std::string_view name, const std::filesystem::path& to) const {
   if (name.empty()) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,
                                      .diagnostic = "a buffer needs a name"});
   }
-  if (refuses(ServerFeature::server_state)) {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
 #if defined(_WIN32)
@@ -1370,8 +1413,9 @@ Server::save_buffer(std::string_view name, const std::filesystem::path& to) cons
   if (!S_ISREG(metadata.st_mode)) {
     return refuse("the buffer destination is not a regular file");
   }
-  const auto saved = applied(run({"save-buffer", "-b", std::string{name}, "--",
-                                  escape_literal(destination.string())}));
+  const auto saved = applied(run_with_policy(
+      backend_, {"save-buffer", "-b", std::string{name}, "--",
+                 escape_literal(destination.string())}));
   if (!saved.has_value() && (saved.error().delivery == DeliveryStatus::not_started ||
                              saved.error().delivery == DeliveryStatus::replied)) {
     discard_created();
@@ -1408,7 +1452,7 @@ expected<void, CommandFailure> usable_table(std::string_view table) {
 } // namespace
 
 expected<void, CommandFailure>
-Server::bind_key(std::string_view table, std::string_view key,
+ServerKeys::bind(std::string_view table, std::string_view key,
                  std::span<const std::string_view> command,
                  BindKeyOptions options) const {
   if (const auto usable = usable_table(table); !usable.has_value()) {
@@ -1420,7 +1464,7 @@ Server::bind_key(std::string_view table, std::string_view key,
                                      .exit_code = 0,
                                      .diagnostic = "a binding needs a command to run"});
   }
-  if (refuses(ServerFeature::server_state)) {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("key bindings"));
   }
   std::vector<std::string> argv{"bind-key"};
@@ -1434,21 +1478,21 @@ Server::bind_key(std::string_view table, std::string_view key,
   for (const std::string_view part : command) {
     argv.emplace_back(part);
   }
-  return applied(run(argv));
+  return applied(run_with_policy(backend_, argv));
 }
 
-expected<void, CommandFailure> Server::unbind_key(std::string_view table,
+expected<void, CommandFailure> ServerKeys::unbind(std::string_view table,
                                                   std::string_view key) const {
   if (const auto usable = usable_table(table); !usable.has_value()) {
     return unexpected(usable.error());
   }
-  if (refuses(ServerFeature::server_state)) {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("key bindings"));
   }
   std::vector<std::string> argv{"unbind-key", "-T", std::string{table}};
   argv.emplace_back("--");
   argv.emplace_back(key);
-  return applied(run(argv));
+  return applied(run_with_policy(backend_, argv));
 }
 
 expected<void, CommandFailure> Server::run_shell(std::string_view command,
@@ -1472,16 +1516,17 @@ expected<void, CommandFailure> Server::run_shell(std::string_view command,
 }
 
 expected<void, CommandFailure>
-Server::source_file(const std::filesystem::path& file) const {
-  if (refuses(ServerFeature::server_state)) {
+ServerOptions::source_file(const std::filesystem::path& file) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("configuration state"));
   }
-  return applied(run({"source-file", "--", libtmux_path::command_string(file)}));
+  return applied(run_with_policy(
+      backend_, {"source-file", "--", libtmux_path::command_string(file)}));
 }
 
 expected<void, CommandFailure>
-Server::check_file(const std::filesystem::path& file) const {
-  if (refuses(ServerFeature::server_state)) {
+ServerOptions::check_file(const std::filesystem::path& file) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(CommandFailure{
         .kind = FailureKind::unsupported,
         .delivery = DeliveryStatus::not_started,
@@ -1489,7 +1534,8 @@ Server::check_file(const std::filesystem::path& file) const {
         .diagnostic =
             "psmux cannot check a source file without executing its commands"});
   }
-  return applied(run({"source-file", "-n", "--", libtmux_path::command_string(file)}));
+  return applied(run_with_policy(
+      backend_, {"source-file", "-n", "--", libtmux_path::command_string(file)}));
 }
 
 expected<std::string, CommandFailure> Server::expand(std::string_view format) const {
@@ -1514,9 +1560,9 @@ expected<void, CommandFailure> Server::show_message(std::string_view text) const
   return applied(run(command));
 }
 
-expected<void, CommandFailure> Server::set_buffer(std::string_view name,
+expected<void, CommandFailure> ServerBuffers::set(std::string_view name,
                                                   std::string_view data) const {
-  if (refuses(ServerFeature::server_state)) {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
   std::vector<std::string> command{"set-buffer"};
@@ -1527,7 +1573,7 @@ expected<void, CommandFailure> Server::set_buffer(std::string_view name,
   // `--` first: buffer text beginning with a dash is text, not a flag.
   command.emplace_back("--");
   command.emplace_back(data);
-  return applied(run(command));
+  return applied(run_with_policy(backend_, command));
 }
 
 expected<Session, CommandFailure> Server::session(std::string_view target) const {
@@ -1683,75 +1729,218 @@ expected<Session, CommandFailure> Server::new_session(NewSessionOptions options)
   return created;
 }
 
+expected<ServerSnapshot, CommandFailure> Server::snapshot() const {
+  auto listed_sessions = sessions();
+  if (!listed_sessions.has_value()) {
+    return unexpected(listed_sessions.error());
+  }
+  auto listed_windows = windows();
+  if (!listed_windows.has_value()) {
+    return unexpected(listed_windows.error());
+  }
+  auto listed_panes = panes();
+  if (!listed_panes.has_value()) {
+    return unexpected(listed_panes.error());
+  }
+  return ServerSnapshot{std::move(*listed_sessions), std::move(*listed_windows),
+                        std::move(*listed_panes)};
+}
+
+std::optional<Session> ServerSnapshot::session(const SessionId& id) const {
+  for (const Session& entry : sessions_) {
+    if (entry.id() == id) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Window> ServerSnapshot::window(const WindowId& id) const {
+  for (const Window& entry : windows_) {
+    if (entry.id() == id) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Pane> ServerSnapshot::pane(const PaneId& id) const {
+  for (const Pane& entry : panes_) {
+    if (entry.id() == id) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<Window> ServerSnapshot::windows_of(const Session& session) const {
+  return windows_of(session.id());
+}
+
+std::vector<Window> ServerSnapshot::windows_of(const SessionId& session_id) const {
+  std::vector<Window> result;
+  for (const Window& entry : windows_) {
+    if (entry.session_id() == session_id) {
+      result.push_back(entry);
+    }
+  }
+  return result;
+}
+
+std::vector<Pane> ServerSnapshot::panes_of(const Session& session) const {
+  return panes_of(session.id());
+}
+
+std::vector<Pane> ServerSnapshot::panes_of(const SessionId& session_id) const {
+  std::vector<Pane> result;
+  for (const Pane& entry : panes_) {
+    if (entry.session_id() == session_id) {
+      result.push_back(entry);
+    }
+  }
+  return result;
+}
+
+std::vector<Pane> ServerSnapshot::panes_of(const Window& window) const {
+  const SessionId owner = window.session_id();
+  const WindowId id = window.id();
+  std::vector<Pane> result;
+  for (const Pane& entry : panes_) {
+    if (entry.session_id() == owner && entry.window_id() == id) {
+      result.push_back(entry);
+    }
+  }
+  return result;
+}
+
+std::vector<Pane> ServerSnapshot::panes_of(const WindowId& window_id) const {
+  std::vector<Pane> result;
+  for (const Pane& entry : panes_) {
+    if (entry.window_id() == window_id) {
+      result.push_back(entry);
+    }
+  }
+  return result;
+}
+
+std::optional<Session> ServerSnapshot::session_of(const Window& window) const {
+  return session(window.session_id());
+}
+
+std::optional<Session> ServerSnapshot::session_of(const Pane& pane) const {
+  return session(pane.session_id());
+}
+
+std::optional<Window> ServerSnapshot::window_of(const Pane& pane) const {
+  const SessionId owner = pane.session_id();
+  const WindowId id = pane.window_id();
+  for (const Window& entry : windows_) {
+    if (entry.session_id() == owner && entry.id() == id) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Window> ServerSnapshot::active_window_of(const Session& session) const {
+  const SessionId owner = session.id();
+  for (const Window& entry : windows_) {
+    if (entry.session_id() == owner && entry.active()) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Pane> ServerSnapshot::active_pane_of(const Window& window) const {
+  const SessionId owner = window.session_id();
+  const WindowId id = window.id();
+  for (const Pane& entry : panes_) {
+    if (entry.session_id() == owner && entry.window_id() == id && entry.active()) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Pane> ServerSnapshot::active_pane_of(const Session& session) const {
+  const auto active_window = active_window_of(session);
+  if (!active_window.has_value()) {
+    return std::nullopt;
+  }
+  return active_pane_of(*active_window);
+}
+
 expected<std::vector<OptionEntry>, CommandFailure>
-Server::options(std::string_view target) const {
-  if (refuses(ServerFeature::server_state)) {
+ServerOptions::list(std::string_view target) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("session option context"));
   }
-  return show({"show-options", "-A"}, target);
+  return show_options_table(backend_, {"show-options", "-A"}, target);
 }
 
-expected<std::vector<OptionEntry>, CommandFailure> Server::server_options() const {
-  if (refuses(ServerFeature::server_state)) {
+expected<std::vector<OptionEntry>, CommandFailure> ServerOptions::server() const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("server options"));
   }
-  return show({"show-options", "-s"}, {});
+  return show_options_table(backend_, {"show-options", "-s"}, {});
 }
 
-expected<void, CommandFailure> Server::set_server_option(std::string_view name,
-                                                         std::string_view value) const {
-  if (refuses(ServerFeature::server_state)) {
+expected<void, CommandFailure>
+ServerOptions::set_server(std::string_view name, std::string_view value) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("server options"));
   }
   CommandRequest command{"set-option", "-s", "--", std::string{name}};
   command.push_back(CommandArgument::sensitive(std::string{value}));
-  return applied(run(command));
+  return applied(run_with_policy(backend_, command));
 }
 
-expected<std::vector<OptionEntry>, CommandFailure> Server::global_options() const {
-  if (refuses(ServerFeature::server_state)) {
+expected<std::vector<OptionEntry>, CommandFailure> ServerOptions::global() const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("global options"));
   }
-  return show({"show-options", "-g"}, {});
+  return show_options_table(backend_, {"show-options", "-g"}, {});
 }
 
-expected<void, CommandFailure> Server::set_global_option(std::string_view name,
-                                                         std::string_view value) const {
-  if (refuses(ServerFeature::server_state)) {
+expected<void, CommandFailure>
+ServerOptions::set_global(std::string_view name, std::string_view value) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("global options"));
   }
   CommandRequest command{"set-option", "-g", "--", std::string{name}};
   command.push_back(CommandArgument::sensitive(std::string{value}));
-  return applied(run(command));
+  return applied(run_with_policy(backend_, command));
 }
 
 expected<std::vector<OptionEntry>, CommandFailure>
-Server::hooks(std::string_view target) const {
-  if (refuses(ServerFeature::server_state)) {
+ServerOptions::hooks(std::string_view target) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("session hook context"));
   }
-  return show({"show-hooks"}, target);
+  return show_options_table(backend_, {"show-hooks"}, target);
 }
 
-expected<std::vector<OptionEntry>, CommandFailure> Server::global_hooks() const {
-  if (refuses(ServerFeature::server_state)) {
+expected<std::vector<OptionEntry>, CommandFailure> ServerOptions::global_hooks() const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("global hooks"));
   }
-  return show({"show-hooks", "-g"}, {});
+  return show_options_table(backend_, {"show-hooks", "-g"}, {});
 }
 
-expected<void, CommandFailure> Server::set_global_hook(std::string_view name,
-                                                       std::string_view command) const {
-  if (refuses(ServerFeature::server_state)) {
+expected<void, CommandFailure>
+ServerOptions::set_global_hook(std::string_view name, std::string_view command) const {
+  if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("global hooks"));
   }
   CommandRequest request{"set-hook", "-g", "--", std::string{name}};
   request.push_back(CommandArgument::sensitive(std::string{command}));
-  return applied(run(request));
+  return applied(run_with_policy(backend_, request));
 }
 
-expected<std::vector<EnvironmentEntry>, CommandFailure> Server::environment() const {
-  auto output = run({"show-environment", "-g"});
+expected<std::vector<EnvironmentEntry>, CommandFailure>
+ServerEnvironment::list() const {
+  auto output = run_with_policy(backend_, {"show-environment", "-g"});
   if (!output.has_value()) {
     return unexpected(output.error());
   }
@@ -1786,31 +1975,20 @@ expected<std::vector<EnvironmentEntry>, CommandFailure> Server::environment() co
   return entries;
 }
 
-expected<void, CommandFailure> Server::set_environment(std::string_view name,
-                                                       std::string_view value) const {
+expected<void, CommandFailure> ServerEnvironment::set(std::string_view name,
+                                                      std::string_view value) const {
+  return applied(run_with_policy(
+      backend_, {"set-environment", "-g", "--", std::string{name}, std::string{value}}));
+}
+
+expected<void, CommandFailure> ServerEnvironment::unset(std::string_view name) const {
   return applied(
-      run({"set-environment", "-g", "--", std::string{name}, std::string{value}}));
+      run_with_policy(backend_, {"set-environment", "-g", "-u", "--", std::string{name}}));
 }
 
-expected<void, CommandFailure> Server::unset_environment(std::string_view name) const {
-  return applied(run({"set-environment", "-g", "-u", "--", std::string{name}}));
-}
-
-expected<void, CommandFailure> Server::remove_environment(std::string_view name) const {
-  return applied(run({"set-environment", "-g", "-r", "--", std::string{name}}));
-}
-
-expected<std::vector<OptionEntry>, CommandFailure>
-Server::show(std::vector<std::string> request, std::string_view target) const {
-  if (!target.empty()) {
-    request.emplace_back("-t");
-    request.emplace_back(target);
-  }
-  auto output = run(request);
-  if (!output.has_value()) {
-    return unexpected(output.error());
-  }
-  return parse_options(*output);
+expected<void, CommandFailure> ServerEnvironment::remove(std::string_view name) const {
+  return applied(
+      run_with_policy(backend_, {"set-environment", "-g", "-r", "--", std::string{name}}));
 }
 
 LIBTMUX_NAMESPACE_END

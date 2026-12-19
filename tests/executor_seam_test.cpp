@@ -572,7 +572,7 @@ TEST(ControlBackedServer, AnExpiredWriterWaitCannotLaunchTheCommand) {
       Server::at_socket_path(fixture->socket_path(), {}, {.tmux_binary = tmux.proxy});
   ASSERT_TRUE(server.has_value());
   auto controlled = server->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
   const auto client = server->run({"list-clients", "-F", "#{client_pid}"});
   ASSERT_TRUE(client.has_value()) << client.error().diagnostic;
   const auto client_pid = std::stoll(*client);
@@ -622,7 +622,7 @@ TEST(ControlBackedServer, BuildsAWindowWithoutLaunchingTmux) {
                                           {.tmux_binary = tmux.proxy});
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
   EXPECT_EQ(controlled->capabilities().backend, libtmux::BackendKind::control);
 
   tmux.reset();
@@ -669,7 +669,7 @@ TEST(ControlBackedServer, LaunchesWhatTmuxMayLeaveRunning) {
   const auto version = launching->tmux_version();
   ASSERT_TRUE(version.has_value()) << version.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
 
   tmux.reset();
   const auto finished = controlled->run({"run-shell", "sleep 0.2; printf finished"});
@@ -701,7 +701,7 @@ TEST(ControlBackedServer, RefusesInTheShapeALaunchDoes) {
   auto launching = Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
 
   const CommandRequest missing{"split-window", "-t", "%999"};
   const auto wire = controlled->run(missing);
@@ -723,7 +723,7 @@ TEST(ControlBackedServer, DeliversALoneSeparatorAndATrailingOneAsText) {
   auto launching = Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
   ASSERT_EQ(controlled->capabilities().backend, libtmux::BackendKind::control);
 
   const auto session = controlled->session(fixture->session_name());
@@ -772,7 +772,7 @@ TEST(ControlBackedServer, SpreadsCommandsOverTheClientsItWasAskedFor) {
   auto launching = Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name(), 4U);
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
   const auto clients = controlled->clients();
   ASSERT_TRUE(clients.has_value()) << clients.error().diagnostic;
   EXPECT_EQ(clients->size(), 4U);
@@ -794,7 +794,7 @@ TEST(ControlBackedServer, RedactsASensitiveArgumentFromTheFailureAndTheReport) {
       Server::at_socket_path(fixture->socket_path().string(), record(observed));
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
 
   CommandRequest request{"select-window", "-t"};
   request.push_back(libtmux::CommandArgument::sensitive(std::string{secret}));
@@ -833,7 +833,7 @@ TEST(ControlBackedServer, PreservesUnlimitedWaitForOverControlMode) {
       libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{150}});
   ASSERT_TRUE(launching.has_value()) << launching.error().diagnostic;
   auto controlled = launching->over_control(fixture->session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
 
   auto signaller_server = Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(signaller_server.has_value()) << signaller_server.error().diagnostic;

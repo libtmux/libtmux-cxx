@@ -786,7 +786,7 @@ TEST(Entity, RawTmux37RepairsACoincidentNaturalWindowName) {
   if (*version != libtmux::Version{.major = 3, .minor = 7}) {
     GTEST_SKIP() << "raw tmux 3.7 compatibility path";
   }
-  ASSERT_TRUE(server.set_global_option("automatic-rename", "on").has_value());
+  ASSERT_TRUE(server.options().set_global("automatic-rename", "on").has_value());
   const Session source = only_session(server);
   const auto crowded = source.new_window("crowded");
   ASSERT_TRUE(crowded.has_value()) << crowded.error().diagnostic;
@@ -1148,10 +1148,10 @@ TEST(Entity, CommandsAndBuffersFilterLikeEveryOtherListing) {
   // `lsp` is its alias on every version in the supported range.
   EXPECT_EQ(listed->alias(), "lsp");
 
-  ASSERT_TRUE(server.set_buffer("greeting", "hello").has_value());
-  ASSERT_TRUE(server.set_buffer("other", "xy").has_value());
+  ASSERT_TRUE(server.buffers().set("greeting", "hello").has_value());
+  ASSERT_TRUE(server.buffers().set("other", "xy").has_value());
 
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   ASSERT_TRUE(buffers.has_value()) << buffers.error().diagnostic;
 
   auto named = *buffers | matching(libtmux::buffer::name == "greeting");
@@ -1224,14 +1224,14 @@ TEST(Entity, TheServerEnvironmentIsReadAndWrittenByName) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  ASSERT_TRUE(server.set_environment("LIBTMUX_PROBE", "seven").has_value());
+  ASSERT_TRUE(server.environment().set("LIBTMUX_PROBE", "seven").has_value());
   // Empty is a value, not an absence.
-  ASSERT_TRUE(server.set_environment("LIBTMUX_EMPTY", "").has_value());
+  ASSERT_TRUE(server.environment().set("LIBTMUX_EMPTY", "").has_value());
   // Remembered, as an instruction to keep it out of a child.
-  ASSERT_TRUE(server.remove_environment("LIBTMUX_GONE").has_value());
-  ASSERT_TRUE(server.set_environment("-r", "LIBTMUX_PROBE").has_value());
+  ASSERT_TRUE(server.environment().remove("LIBTMUX_GONE").has_value());
+  ASSERT_TRUE(server.environment().set("-r", "LIBTMUX_PROBE").has_value());
 
-  const auto environment = server.environment();
+  const auto environment = server.environment().list();
   ASSERT_TRUE(environment.has_value()) << environment.error().diagnostic;
 
   const auto find = [&](std::string_view name) {
@@ -1258,12 +1258,12 @@ TEST(Entity, TheServerEnvironmentIsReadAndWrittenByName) {
   ASSERT_NE(dashed, environment->end());
   ASSERT_TRUE(dashed->value.has_value());
   EXPECT_EQ(*dashed->value, "LIBTMUX_PROBE");
-  ASSERT_TRUE(server.unset_environment("-r").has_value());
-  ASSERT_TRUE(server.remove_environment("-u").has_value());
+  ASSERT_TRUE(server.environment().unset("-r").has_value());
+  ASSERT_TRUE(server.environment().remove("-u").has_value());
 
   // Forgetting takes the name out of the listing altogether.
-  ASSERT_TRUE(server.unset_environment("LIBTMUX_PROBE").has_value());
-  const auto after = server.environment();
+  ASSERT_TRUE(server.environment().unset("LIBTMUX_PROBE").has_value());
+  const auto after = server.environment().list();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   EXPECT_EQ(
       std::ranges::find(*after, "LIBTMUX_PROBE", &libtmux::EnvironmentEntry::name),

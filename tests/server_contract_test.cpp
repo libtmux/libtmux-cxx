@@ -1913,7 +1913,7 @@ TEST(ServerContract, AnObserverNeverSeesAnEnvironmentValue) {
   const auto session = server->new_session(std::move(options));
   ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
 
-  const auto set_option = server->set_global_option("@secret", secret);
+  const auto set_option = server->options().set_global("@secret", secret);
   ASSERT_TRUE(set_option.has_value()) << set_option.error().diagnostic;
 
   libtmux::CommandBatch batch;
@@ -1931,7 +1931,7 @@ TEST(ServerContract, AnObserverNeverSeesAnEnvironmentValue) {
   EXPECT_EQ(*shell_value, shell_secret + "\n");
 
   const std::string hook_command = "display-message '" + shell_secret + "'";
-  ASSERT_TRUE(server->set_global_hook("alert-bell", hook_command).has_value());
+  ASSERT_TRUE(server->options().set_global_hook("alert-bell", hook_command).has_value());
   const auto pane = session->active_pane();
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   ASSERT_TRUE(pane->pipe_to("cat >/dev/null # " + shell_secret).has_value());

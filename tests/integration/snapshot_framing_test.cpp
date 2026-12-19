@@ -96,8 +96,8 @@ TEST_P(SnapshotFramingTransport, PaneListingsPreserveNewlinesInADirectory) {
   const Server subprocess = connect(*fixture);
   auto selected = GetParam()
                       ? subprocess.over_control(fixture->session_name())
-                      : libtmux::expected<Server, libtmux::ProtocolError>{subprocess};
-  ASSERT_TRUE(selected.has_value()) << selected.error().message;
+                      : libtmux::expected<Server, libtmux::CommandFailure>{subprocess};
+  ASSERT_TRUE(selected.has_value()) << selected.error().diagnostic;
   const Server& server = *selected;
 
   const auto before = server.panes();

@@ -539,8 +539,8 @@ TEST(ServerIdentity, EveryCommandCombiningTwoValuesChecksTheirServers) {
   refuses(my_panes->front().swap_with(their_panes->front()), "pane swap_with");
   refuses(my_panes->front().join(their_windows->front()), "join");
 
-  ASSERT_TRUE(there.set_buffer("crossed", "content").has_value());
-  const auto their_buffers = there.buffers();
+  ASSERT_TRUE(there.buffers().set("crossed", "content").has_value());
+  const auto their_buffers = there.buffers().list();
   ASSERT_TRUE(their_buffers.has_value()) << their_buffers.error().diagnostic;
   ASSERT_FALSE(their_buffers->empty());
   refuses(my_panes->front().paste(their_buffers->front()), "paste");

@@ -1559,7 +1559,7 @@ TEST(BackendSeam, UnreadableKeyTablesFailBeforeDispatch) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{});
   const Server server = libtmux::detail::server_over(backend);
 
-  const auto bound = server.bind_key("bad table", "x", {"display-message"});
+  const auto bound = server.keys().bind("bad table", "x", {"display-message"});
 
   ASSERT_FALSE(bound.has_value());
   EXPECT_EQ(bound.error().delivery, libtmux::DeliveryStatus::not_started);
@@ -1570,7 +1570,7 @@ TEST(BackendSeam, BufferLoadingNamesTheDestination) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{""});
   const Server server = libtmux::detail::server_over(backend);
 
-  const auto loaded = server.load_buffer("named", "/tmp/libtmux-buffer");
+  const auto loaded = server.buffers().load("named", "/tmp/libtmux-buffer");
 
   ASSERT_TRUE(loaded.has_value()) << loaded.error().diagnostic;
   ASSERT_EQ(backend->issued.size(), 1U);

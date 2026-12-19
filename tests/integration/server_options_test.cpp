@@ -39,11 +39,11 @@ TEST(ServerOptions, SetsAndReadsBackAServerScopeOption) {
   const Server server = connect(*fixture);
 
   // A server option with a value tmux will not normalise away.
-  const auto set = server.set_server_option("buffer-limit", "37");
+  const auto set = server.options().set_server("buffer-limit", "37");
   ASSERT_TRUE(set.has_value()) << set.error().diagnostic;
-  EXPECT_FALSE(server.set_server_option("-u", "buffer-limit").has_value());
+  EXPECT_FALSE(server.options().set_server("-u", "buffer-limit").has_value());
 
-  const auto entries = server.server_options();
+  const auto entries = server.options().server();
   ASSERT_TRUE(entries.has_value()) << entries.error().diagnostic;
   const OptionEntry* entry = find(*entries, "buffer-limit");
   ASSERT_NE(entry, nullptr) << "buffer-limit absent from the server scope";
@@ -54,12 +54,12 @@ TEST(ServerOptions, GlobalScopeIsNotTheServerScope) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
-  ASSERT_TRUE(server.set_global_option("status-position", "top").has_value());
-  EXPECT_FALSE(server.set_global_option("-u", "status-position").has_value());
+  ASSERT_TRUE(server.options().set_global("status-position", "top").has_value());
+  EXPECT_FALSE(server.options().set_global("-u", "status-position").has_value());
 
-  const auto server_scope = server.server_options();
+  const auto server_scope = server.options().server();
   ASSERT_TRUE(server_scope.has_value()) << server_scope.error().diagnostic;
-  const auto global_scope = server.global_options();
+  const auto global_scope = server.options().global();
   ASSERT_TRUE(global_scope.has_value()) << global_scope.error().diagnostic;
 
   // `buffer-limit` is a server option and `status` a global session one, so
@@ -80,7 +80,7 @@ TEST(ServerOptions, ResolvesAnOptionForAParticularTarget) {
 
   // No target is the server's own resolution; a session target resolves up
   // through the scopes tmux stacks for it.
-  const auto resolved = server.options(std::string{fixture->session_name()});
+  const auto resolved = server.options().list(std::string{fixture->session_name()});
   ASSERT_TRUE(resolved.has_value()) << resolved.error().diagnostic;
   EXPECT_FALSE(resolved->empty());
   EXPECT_NE(find(*resolved, "status"), nullptr)
@@ -92,11 +92,11 @@ TEST(ServerHooks, SetsAGlobalHookAndReadsItBack) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto set = server.set_global_hook("alert-bell", "display-message 'hooked'");
+  const auto set = server.options().set_global_hook("alert-bell", "display-message 'hooked'");
   ASSERT_TRUE(set.has_value()) << set.error().diagnostic;
-  EXPECT_FALSE(server.set_global_hook("-u", "alert-bell").has_value());
+  EXPECT_FALSE(server.options().set_global_hook("-u", "alert-bell").has_value());
 
-  const auto hooks = server.global_hooks();
+  const auto hooks = server.options().global_hooks();
   ASSERT_TRUE(hooks.has_value()) << hooks.error().diagnostic;
   const OptionEntry* entry = find(*hooks, "alert-bell");
   ASSERT_NE(entry, nullptr) << "the hook just set is not in the global scope";
@@ -115,14 +115,14 @@ TEST(ServerHooks, ATargetSeesOnlyItsOwnHooksNotTheGlobalOnes) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto set = server.set_global_hook("alert-activity", "display-message 'a'");
+  const auto set = server.options().set_global_hook("alert-activity", "display-message 'a'");
   ASSERT_TRUE(set.has_value()) << set.error().diagnostic;
 
-  const auto global = server.global_hooks();
+  const auto global = server.options().global_hooks();
   ASSERT_TRUE(global.has_value()) << global.error().diagnostic;
   EXPECT_NE(find(*global, "alert-activity"), nullptr);
 
-  const auto scoped = server.hooks(std::string{fixture->session_name()});
+  const auto scoped = server.options().hooks(std::string{fixture->session_name()});
   ASSERT_TRUE(scoped.has_value()) << scoped.error().diagnostic;
   EXPECT_EQ(find(*scoped, "alert-activity"), nullptr)
       << "a global hook appeared at session scope; tmux stopped scoping hooks "
@@ -134,7 +134,7 @@ TEST(ServerOptions, RefusesAnOptionTmuxDoesNotKnow) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto refused = server.set_server_option("not-an-option", "1");
+  const auto refused = server.options().set_server("not-an-option", "1");
   ASSERT_FALSE(refused.has_value());
   // tmux ran and said no, which is not the same as the request being malformed.
   EXPECT_NE(refused.error().delivery, libtmux::DeliveryStatus::not_started);

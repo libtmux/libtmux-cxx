@@ -37,6 +37,7 @@ struct CommandUse {
 
 enum class CapabilityId {
   control_mode,
+  control_transport,
   buffer_delete_named,
   layout_mirrored_main,
   layout_json,

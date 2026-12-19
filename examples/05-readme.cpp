@@ -419,7 +419,7 @@ int main() {
     // starting a tmux process for each one.
     const auto controlled = server.over_control(session.id());
     if (!controlled.has_value()) {
-      std::cerr << std::format("{}\n", controlled.error().message);
+      std::cerr << std::format("{}\n", controlled.error());
       return 1;
     }
     const auto listed = controlled->sessions();

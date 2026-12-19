@@ -1328,7 +1328,7 @@ int main() {
     return EXIT_FAILURE;
   }
   const auto bound =
-      server.bind_key("prefix", "F12", {"display-message", "psmux-binding"});
+      server.keys().bind("prefix", "F12", {"display-message", "psmux-binding"});
   if (!require(!bound && bound.error().kind == libtmux::FailureKind::unsupported &&
                    not_started(bound.error()),
                "unscoped psmux key bindings must fail before dispatch")) {
@@ -1341,8 +1341,8 @@ int main() {
                "psmux command metadata must fail before dispatch")) {
     return EXIT_FAILURE;
   }
-  const auto scoped_options = server.options("alpha");
-  const auto scoped_hooks = server.hooks("alpha");
+  const auto scoped_options = server.options().list("alpha");
+  const auto scoped_hooks = server.options().hooks("alpha");
   if (!require(!scoped_options && !scoped_hooks &&
                    scoped_options.error().kind == libtmux::FailureKind::unsupported &&
                    scoped_hooks.error().kind == libtmux::FailureKind::unsupported &&
@@ -1351,14 +1351,14 @@ int main() {
                "psmux session-scoped server state must fail before dispatch")) {
     return EXIT_FAILURE;
   }
-  const auto checked = server.check_file(L"libtmux-psmux-must-not-run.conf");
+  const auto checked = server.options().check_file(L"libtmux-psmux-must-not-run.conf");
   if (!require(!checked, "psmux check_file must be rejected") ||
       !require(checked.error().kind == libtmux::FailureKind::unsupported &&
                    not_started(checked.error()),
                "check_file must be rejected before psmux can execute it")) {
     return EXIT_FAILURE;
   }
-  const auto leading_buffer = server.set_buffer("", "-unsafe");
+  const auto leading_buffer = server.buffers().set("", "-unsafe");
   if (!require(!leading_buffer, "psmux must reject unscoped buffer state") ||
       !require(leading_buffer.error().kind == libtmux::FailureKind::unsupported,
                "unscoped buffer state must fail before dispatch")) {

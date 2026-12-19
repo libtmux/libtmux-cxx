@@ -1715,7 +1715,7 @@ TEST(McpToolsTmux, PasteTextIsRefusedBefore34WithoutStagingABuffer) {
                                  {"text", "marker"}});
   ASSERT_FALSE(typed.has_value());
   EXPECT_NE(typed.error().message.find("3.4"), std::string::npos);
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   ASSERT_TRUE(buffers.has_value());
   EXPECT_TRUE(buffers->empty()) << "nothing may be staged when cleanup cannot be exact";
 }
