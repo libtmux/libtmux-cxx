@@ -112,7 +112,7 @@ was recorded as it landed.
   `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
   `parse_option`, and `parse_options` public. Source-breaking. Use
   `Snapshot::from_recording` for offline fixtures and `parse_option` /
-  `parse_options` for option output. (#254)
+  `parse_options` for option output. (#255)
 
   Before: `libtmux::format_request(fields);`
 
@@ -124,7 +124,7 @@ was recorded as it landed.
   `server.options()` (`list`, `server`, `set_server`, `global`, `set_global`,
   `hooks`, `global_hooks`, `set_global_hook`, `source_file`, `check_file`).
   Source- and ABI-breaking. Each sub-handle shares the connection and can
-  outlive its `Server`. (#254)
+  outlive its `Server`. (#255)
 
   Before: `server.set_global_option("status", "off"); server.bind_key("t", "x", {"display-message"});`
 
@@ -135,7 +135,7 @@ was recorded as it landed.
   `FailureKind::validation` from `FailureKind::unsupported` and preserving
   `DeliveryStatus`. Split `control-transport` (`CommandFailure`) from
   `control-mode` (`ProtocolError`) in `capabilities.json`. Source- and
-  ABI-breaking. Read `error().diagnostic` or chain with `.and_then(...)`. (#254)
+  ABI-breaking. Read `error().diagnostic` or chain with `.and_then(...)`. (#255)
 
   Before: `if (!controlled) std::cerr << controlled.error().message;`
 
@@ -145,7 +145,7 @@ was recorded as it landed.
   type-erased class storing `std::shared_ptr` so move-only callables work
   without breaking `Server::over_control` or `CommandRuntime`. Null function
   pointers and empty `std::function` values construct an empty observer.
-  ABI-breaking. (#254)
+  ABI-breaking. (#255)
 
   Before: `using CommandObserver = std::function<void(const CommandReport&)>;`
 
@@ -154,15 +154,15 @@ was recorded as it landed.
 ### Added
 
 - Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
-  `StopOnExit` in `examples/08-quickstart.cpp`. (#254)
+  `StopOnExit` in `examples/08-quickstart.cpp`. (#255)
 
 - Add `ServerSnapshot` (`Server::snapshot()`) to capture sessions, windows, and
-  panes once for local navigation without N+1 tmux commands. (#254)
+  panes once for local navigation without N+1 tmux commands. (#255)
 
 - Add portable `CancellationSource`, `CancellationToken`, and
   `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
   `CommandOperation::{wait,wait_until,wait_for}` and `WaitOptions::cancel` so
-  libc++ 18 and libstdc++ share identical cancellation semantics. (#254)
+  libc++ 18 and libstdc++ share identical cancellation semantics. (#255)
 
 ### Queries and identifiers
 
