@@ -628,4 +628,10 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
   return perform(wait);
 }
 
+expected<WaitResult, CommandFailure>
+Server::wait_for_text(const PaneId& id, std::string_view wanted,
+                      const WaitOptions& options) const {
+  return wait_for_text(id.value(), wanted, options);
+}
+
 LIBTMUX_NAMESPACE_END

@@ -384,12 +384,16 @@ public:
   /// own surface does not use would make the doorway disagree with the room.
   [[nodiscard]] expected<Connection, ProtocolError>
   control(std::string_view session) const;
+  [[nodiscard]] expected<Connection, ProtocolError>
+  control(const SessionId& session) const;
   /// The Server supplies the socket and `session` supplies the session name;
   /// every other connection option is kept, including pane output policy.
   /// `session` matches its exact tmux session name even when it holds a "."
   /// or ":", which would otherwise be split as a window or pane target.
   [[nodiscard]] expected<Connection, ProtocolError>
   control_with_options(std::string_view session, ConnectionOptions options) const;
+  [[nodiscard]] expected<Connection, ProtocolError>
+  control_with_options(const SessionId& session, ConnectionOptions options) const;
 
   /// A Server whose commands travel over held-open control clients attached to
   /// `session`, rather than one launched process each.
@@ -413,6 +417,8 @@ public:
   /// target; a caller passing raw commands through `run` should too.
   [[nodiscard]] expected<Server, ProtocolError>
   over_control(std::string_view session, std::size_t connections = 1) const;
+  [[nodiscard]] expected<Server, ProtocolError>
+  over_control(const SessionId& session, std::size_t connections = 1) const;
 
   /// The release behind this handle: the daemon's when one answers, and
   /// otherwise the executable that would start one, read with `tmux -V`. A
@@ -607,8 +613,11 @@ public:
   /// window that pane is in. A target tmux cannot resolve is reported missing.
   [[nodiscard]] expected<Session, CommandFailure>
   session(std::string_view target) const;
+  [[nodiscard]] expected<Session, CommandFailure> session(const SessionId& id) const;
   [[nodiscard]] expected<Window, CommandFailure> window(std::string_view target) const;
+  [[nodiscard]] expected<Window, CommandFailure> window(const WindowId& id) const;
   [[nodiscard]] expected<Pane, CommandFailure> pane(std::string_view target) const;
+  [[nodiscard]] expected<Pane, CommandFailure> pane(const PaneId& id) const;
 
   /// Wait until the pane `target` names produces `wanted`. For a caller holding
   /// a target rather than a `Pane` — `Pane::wait_for_text` is the same wait
@@ -617,6 +626,9 @@ public:
   /// `WaitPath::pane_lookup` says that is what happened.
   [[nodiscard]] expected<WaitResult, CommandFailure>
   wait_for_text(std::string_view target, std::string_view wanted,
+                const WaitOptions& options = {}) const;
+  [[nodiscard]] expected<WaitResult, CommandFailure>
+  wait_for_text(const PaneId& id, std::string_view wanted,
                 const WaitOptions& options = {}) const;
 
   /// Created detached, and returned, because tmux prints what it made. Windows

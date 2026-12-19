@@ -97,7 +97,7 @@ int main() {
     // by another name.
     if (const auto mirrored = shared->windows(); mirrored.has_value()) {
       for (const libtmux::Window& window : *mirrored) {
-        if (window.id().str() == windows->front().id().str() &&
+        if (window.id() == windows->front().id() &&
             failed(window.unlink(), "unsharing the first window")) {
           return 1;
         }

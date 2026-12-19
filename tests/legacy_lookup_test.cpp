@@ -34,7 +34,8 @@ namespace window = libtmux::window;
 // also what Python calls the attribute, so a recorded `window_name__contains`
 // crosses unchanged. Supplied by the caller rather than discovered, which is
 // what keeps this an edge: a string cannot reach a field nobody offered.
-constexpr std::array kWindowFields{window::id, window::name};
+constexpr std::array<StringFieldHandle<Window>, 2> kWindowFields{
+    window::id.as_string_field(), window::name};
 
 std::vector<Window> two_windows() {
   const auto recording = [](std::initializer_list<std::string_view> values) {

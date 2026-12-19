@@ -1601,7 +1601,7 @@ std::ostream& operator<<(std::ostream& stream, const Client& client);
 
 namespace session {
 
-inline constexpr StringFieldHandle<Session> id{
+inline constexpr IdFieldHandle<Session, SessionIdKind> id{
     {Session::field_name(Session::Field::id), [](const Session& row) {
        return detail::EntityFieldAccess::read(row, Session::Field::id);
      }}};
@@ -1638,7 +1638,7 @@ inline constexpr NumberFieldHandle<Session> created{
 
 namespace window {
 
-inline constexpr StringFieldHandle<Window> id{
+inline constexpr IdFieldHandle<Window, WindowIdKind> id{
     {Window::field_name(Window::Field::id), [](const Window& row) {
        return detail::EntityFieldAccess::read(row, Window::Field::id);
      }}};
@@ -1648,7 +1648,7 @@ inline constexpr StringFieldHandle<Window> name{
 inline constexpr BoolFieldHandle<Window> active{
     {Window::field_name(Window::Field::active),
      [](const Window& row) { return row.active(); }}};
-inline constexpr StringFieldHandle<Window> session_id{
+inline constexpr IdFieldHandle<Window, SessionIdKind> session_id{
     {Window::field_name(Window::Field::session_id), [](const Window& row) {
        return detail::EntityFieldAccess::read(row, Window::Field::session_id);
      }}};
@@ -1686,7 +1686,7 @@ inline constexpr NumberFieldHandle<Window> linked_sessions{
 
 namespace pane {
 
-inline constexpr StringFieldHandle<Pane> id{
+inline constexpr IdFieldHandle<Pane, PaneIdKind> id{
     {Pane::field_name(Pane::Field::id), [](const Pane& row) {
        return detail::EntityFieldAccess::read(row, Pane::Field::id);
      }}};
@@ -1696,11 +1696,11 @@ inline constexpr StringFieldHandle<Pane> command{
 inline constexpr BoolFieldHandle<Pane> active{
     {Pane::field_name(Pane::Field::active),
      [](const Pane& row) { return row.active(); }}};
-inline constexpr StringFieldHandle<Pane> window_id{
+inline constexpr IdFieldHandle<Pane, WindowIdKind> window_id{
     {Pane::field_name(Pane::Field::window_id), [](const Pane& row) {
        return detail::EntityFieldAccess::read(row, Pane::Field::window_id);
      }}};
-inline constexpr StringFieldHandle<Pane> session_id{
+inline constexpr IdFieldHandle<Pane, SessionIdKind> session_id{
     {Pane::field_name(Pane::Field::session_id), [](const Pane& row) {
        return detail::EntityFieldAccess::read(row, Pane::Field::session_id);
      }}};
@@ -1797,14 +1797,14 @@ inline constexpr NumberFieldHandle<Client> last_activity{
 inline constexpr NumberFieldHandle<Client> pid{
     {Client::field_name(Client::Field::pid),
      [](const Client& row) { return row.pid(); }}};
-inline constexpr StringFieldHandle<Client> active_pane_id{
+inline constexpr IdFieldHandle<Client, PaneIdKind> active_pane_id{
     {Client::field_name(Client::Field::active_pane_id), [](const Client& row) {
        return detail::EntityFieldAccess::read(row, Client::Field::active_pane_id);
      }}};
 inline constexpr StringFieldHandle<Client> flags{
     {Client::field_name(Client::Field::flags),
      [](const Client& row) { return row.flags(); }}};
-inline constexpr StringFieldHandle<Client> window_id{
+inline constexpr IdFieldHandle<Client, WindowIdKind> window_id{
     {Client::field_name(Client::Field::window_id), [](const Client& row) {
        return detail::EntityFieldAccess::read(row, Client::Field::window_id);
      }}};

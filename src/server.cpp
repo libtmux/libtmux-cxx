@@ -889,6 +889,10 @@ expected<Connection, ProtocolError> Server::control(std::string_view session) co
   return control_with_options(session, {});
 }
 
+expected<Connection, ProtocolError> Server::control(const SessionId& session) const {
+  return control_with_options(session.value(), {});
+}
+
 expected<Connection, ProtocolError>
 Server::control_with_options(std::string_view session,
                              ConnectionOptions options) const {
@@ -925,6 +929,12 @@ Server::control_with_options(std::string_view session,
   return Connection::connect(
       routed_control_options(std::move(options), std::string{socket_path},
                              std::move(target), backend_->policy().tmux_binary));
+}
+
+expected<Connection, ProtocolError>
+Server::control_with_options(const SessionId& session,
+                             ConnectionOptions options) const {
+  return control_with_options(session.value(), std::move(options));
 }
 
 expected<Server, ProtocolError> Server::over_control(std::string_view session,
@@ -970,6 +980,11 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
                                                      : std::nullopt},
       backend_->command_observer().value_or(CommandObserver{}), backend_->policy(),
       BackendKind::control));
+}
+
+expected<Server, ProtocolError> Server::over_control(const SessionId& session,
+                                                     std::size_t connections) const {
+  return over_control(session.value(), connections);
 }
 
 expected<Version, CommandFailure> Server::tmux_version() const {
@@ -1518,6 +1533,10 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
 #endif
 }
 
+expected<Session, CommandFailure> Server::session(const SessionId& id) const {
+  return session(id.value());
+}
+
 expected<Window, CommandFailure> Server::window(std::string_view target) const {
   if (refuses(ServerFeature::server_entity_lookup)) {
     return unexpected(
@@ -1530,6 +1549,10 @@ expected<Window, CommandFailure> Server::window(std::string_view target) const {
   return detail::describe<Window>(backend_, target);
 }
 
+expected<Window, CommandFailure> Server::window(const WindowId& id) const {
+  return window(id.value());
+}
+
 expected<Pane, CommandFailure> Server::pane(std::string_view target) const {
   if (refuses(ServerFeature::server_entity_lookup)) {
     return unexpected(
@@ -1540,6 +1563,10 @@ expected<Pane, CommandFailure> Server::pane(std::string_view target) const {
                                      std::string{target}});
   }
   return detail::describe<Pane>(backend_, target);
+}
+
+expected<Pane, CommandFailure> Server::pane(const PaneId& id) const {
+  return pane(id.value());
 }
 
 expected<Session, CommandFailure> Server::new_session(std::string_view name) const {

@@ -71,13 +71,17 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::capabilities`](#libtmux-server-hpp-server-capabilities)
   - [`Server::available`](#libtmux-server-hpp-server-available)
   - [`Server::socket_path`](#libtmux-server-hpp-server-socket-path)
+  - [`Server::socket_path`](#libtmux-server-hpp-server-socket-path-2)
   - [`Server::run`](#libtmux-server-hpp-server-run)
   - [`Server::try_submit`](#libtmux-server-hpp-server-try-submit)
   - [`Server::run_batch`](#libtmux-server-hpp-server-run-batch)
   - [`Server::run_chain`](#libtmux-server-hpp-server-run-chain)
   - [`Server::control`](#libtmux-server-hpp-server-control)
+  - [`Server::control`](#libtmux-server-hpp-server-control-2)
   - [`Server::control_with_options`](#libtmux-server-hpp-server-control-with-options)
+  - [`Server::control_with_options`](#libtmux-server-hpp-server-control-with-options-2)
   - [`Server::over_control`](#libtmux-server-hpp-server-over-control)
+  - [`Server::over_control`](#libtmux-server-hpp-server-over-control-2)
   - [`Server::tmux_version`](#libtmux-server-hpp-server-tmux-version)
   - [`Server::check_release`](#libtmux-server-hpp-server-check-release)
   - [`Server::validate_layouts`](#libtmux-server-hpp-server-validate-layouts)
@@ -103,9 +107,13 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::show_message`](#libtmux-server-hpp-server-show-message)
   - [`Server::set_buffer`](#libtmux-server-hpp-server-set-buffer)
   - [`Server::session`](#libtmux-server-hpp-server-session)
+  - [`Server::session`](#libtmux-server-hpp-server-session-2)
   - [`Server::window`](#libtmux-server-hpp-server-window)
+  - [`Server::window`](#libtmux-server-hpp-server-window-2)
   - [`Server::pane`](#libtmux-server-hpp-server-pane)
+  - [`Server::pane`](#libtmux-server-hpp-server-pane-2)
   - [`Server::wait_for_text`](#libtmux-server-hpp-server-wait-for-text)
+  - [`Server::wait_for_text`](#libtmux-server-hpp-server-wait-for-text-2)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session-2)
   - [`Server::options`](#libtmux-server-hpp-server-options)
@@ -260,9 +268,16 @@ Whether the tmux this handle reaches provides `feature`: what `capabilities().su
 #### `Server::socket_path`
 
 ```cpp
-[[nodiscard]] std::string_view socket_path() const noexcept;
+[[nodiscard]] std::string_view socket_path() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The resolved path pinned by this handle, including a startable path whose server has not been created yet. Empty only when the backend has no socket path representation.
+
+<a id="libtmux-server-hpp-server-socket-path-2"></a>
+#### `Server::socket_path`
+
+```cpp
+std::string_view socket_path() const&& = LIBTMUX_DELETED("keep the Server alive while using its socket_path()");
+```
 
 <a id="libtmux-server-hpp-server-run"></a>
 #### `Server::run`
@@ -304,6 +319,13 @@ Run a chain. A chain that failed validation never reaches tmux, and says which s
 ```
 Open a control-mode connection to one session.  This is the streaming half of the transport: a control connection stays open, exposes guarded reply blocks in wire order, and delivers events outside those blocks. The synchronous surface above is unaffected — a caller who never opens one never pays for it. A guarded block is not a final result for commands whose work tmux completes asynchronously.  Fails with `ProtocolError`, not `CommandFailure`, because that is what the `Connection` it returns speaks: an error type here that the value's own surface does not use would make the doorway disagree with the room.
 
+<a id="libtmux-server-hpp-server-control-2"></a>
+#### `Server::control`
+
+```cpp
+[[nodiscard]] expected<Connection, ProtocolError> control(const SessionId& session) const;
+```
+
 <a id="libtmux-server-hpp-server-control-with-options"></a>
 #### `Server::control_with_options`
 
@@ -312,6 +334,13 @@ Open a control-mode connection to one session.  This is the streaming half of th
 ```
 The Server supplies the socket and `session` supplies the session name; every other connection option is kept, including pane output policy. `session` matches its exact tmux session name even when it holds a "." or ":", which would otherwise be split as a window or pane target.
 
+<a id="libtmux-server-hpp-server-control-with-options-2"></a>
+#### `Server::control_with_options`
+
+```cpp
+[[nodiscard]] expected<Connection, ProtocolError> control_with_options(const SessionId& session, ConnectionOptions options) const;
+```
+
 <a id="libtmux-server-hpp-server-over-control"></a>
 #### `Server::over_control`
 
@@ -319,6 +348,13 @@ The Server supplies the socket and `session` supplies the session name; every ot
 [[nodiscard]] expected<Server, ProtocolError> over_control(std::string_view session, std::size_t connections = 1) const;
 ```
 A Server whose commands travel over held-open control clients attached to `session`, rather than one launched process each.  Only where that gives the same answer. tmux can end a command's guarded block before the command has finished, so a command goes over the wire only if the typed surface issues it and tmux cannot defer it as sent — `split-window` without `-I` or `-W`, `display-message` without `-I`, the listings, and the other commands in the list in `server.cpp`, each checked against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from this Server: a deferring command, one that acts on the client itself, an alias or an abbreviation this cannot see through. A failure reads as the same `CommandFailure` a launch would give.  `connections` spreads commands over that many clients. One is enough for most callers — a connection already carries concurrent requests — and each extra client is attached to `session` and shows in `clients()`.  A command with no target resolves against the control client's session rather than the most recently used one. The typed surface always names a target; a caller passing raw commands through `run` should too.
+
+<a id="libtmux-server-hpp-server-over-control-2"></a>
+#### `Server::over_control`
+
+```cpp
+[[nodiscard]] expected<Server, ProtocolError> over_control(const SessionId& session, std::size_t connections = 1) const;
+```
 
 <a id="libtmux-server-hpp-server-tmux-version"></a>
 #### `Server::tmux_version`
@@ -518,11 +554,25 @@ Put text in a named buffer, replacing what was there. An empty name lets tmux ch
 ```
 One object by target, for a caller holding an id or a `session:window` path that came from somewhere else. The target is resolved the way tmux resolves it, so a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve is reported missing.
 
+<a id="libtmux-server-hpp-server-session-2"></a>
+#### `Server::session`
+
+```cpp
+[[nodiscard]] expected<Session, CommandFailure> session(const SessionId& id) const;
+```
+
 <a id="libtmux-server-hpp-server-window"></a>
 #### `Server::window`
 
 ```cpp
 [[nodiscard]] expected<Window, CommandFailure> window(std::string_view target) const;
+```
+
+<a id="libtmux-server-hpp-server-window-2"></a>
+#### `Server::window`
+
+```cpp
+[[nodiscard]] expected<Window, CommandFailure> window(const WindowId& id) const;
 ```
 
 <a id="libtmux-server-hpp-server-pane"></a>
@@ -532,6 +582,13 @@ One object by target, for a caller holding an id or a `session:window` path that
 [[nodiscard]] expected<Pane, CommandFailure> pane(std::string_view target) const;
 ```
 
+<a id="libtmux-server-hpp-server-pane-2"></a>
+#### `Server::pane`
+
+```cpp
+[[nodiscard]] expected<Pane, CommandFailure> pane(const PaneId& id) const;
+```
+
 <a id="libtmux-server-hpp-server-wait-for-text"></a>
 #### `Server::wait_for_text`
 
@@ -539,6 +596,13 @@ One object by target, for a caller holding an id or a `session:window` path that
 [[nodiscard]] expected<WaitResult, CommandFailure> wait_for_text(std::string_view target, std::string_view wanted, const WaitOptions& options = {}) const;
 ```
 Wait until the pane `target` names produces `wanted`. For a caller holding a target rather than a `Pane` — `Pane::wait_for_text` is the same wait without the lookup. One deadline covers both: a target that will not resolve cannot spend the whole budget and leave nothing for waiting, and `WaitPath::pane_lookup` says that is what happened.
+
+<a id="libtmux-server-hpp-server-wait-for-text-2"></a>
+#### `Server::wait_for_text`
+
+```cpp
+[[nodiscard]] expected<WaitResult, CommandFailure> wait_for_text(const PaneId& id, std::string_view wanted, const WaitOptions& options = {}) const;
+```
 
 <a id="libtmux-server-hpp-server-new-session"></a>
 #### `Server::new_session`
@@ -1428,6 +1492,9 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`EntityId::EntityId`](#libtmux-entities-hpp-entityid-entityid)
   - [`EntityId::EntityId`](#libtmux-entities-hpp-entityid-entityid-2)
   - [`EntityId::value`](#libtmux-entities-hpp-entityid-value)
+  - [`EntityId::value`](#libtmux-entities-hpp-entityid-value-2)
+  - [`EntityId::str`](#libtmux-entities-hpp-entityid-str)
+  - [`EntityId::str`](#libtmux-entities-hpp-entityid-str-2)
   - [`EntityId::empty`](#libtmux-entities-hpp-entityid-empty)
   - [`EntityId::operator==`](#libtmux-entities-hpp-entityid-operator)
   - [`EntityId::operator==`](#libtmux-entities-hpp-entityid-operator-2)
@@ -1439,20 +1506,25 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`AttachCommand::operator=`](#libtmux-entities-hpp-attachcommand-operator-2)
   - [`AttachCommand::~AttachCommand`](#libtmux-entities-hpp-attachcommand-attachcommand-3)
   - [`AttachCommand::argv`](#libtmux-entities-hpp-attachcommand-argv)
+  - [`AttachCommand::argv`](#libtmux-entities-hpp-attachcommand-argv-2)
 - [`Session`](#libtmux-entities-hpp-session)
   - [`Session::kNoun`](#libtmux-entities-hpp-session-knoun)
   - [`Session::kFields`](#libtmux-entities-hpp-session-kfields)
+  - [`Session::field_name`](#libtmux-entities-hpp-session-field-name)
   - [`Session::Session`](#libtmux-entities-hpp-session-session)
   - [`Session::connection_identity`](#libtmux-entities-hpp-session-connection-identity)
   - [`Session::server`](#libtmux-entities-hpp-session-server)
   - [`Session::id`](#libtmux-entities-hpp-session-id)
   - [`Session::name`](#libtmux-entities-hpp-session-name)
+  - [`Session::name`](#libtmux-entities-hpp-session-name-2)
   - [`Session::attached`](#libtmux-entities-hpp-session-attached)
   - [`Session::client_count`](#libtmux-entities-hpp-session-client-count)
   - [`Session::window_count`](#libtmux-entities-hpp-session-window-count)
   - [`Session::path`](#libtmux-entities-hpp-session-path)
+  - [`Session::path`](#libtmux-entities-hpp-session-path-2)
   - [`Session::created`](#libtmux-entities-hpp-session-created)
   - [`Session::group`](#libtmux-entities-hpp-session-group)
+  - [`Session::group`](#libtmux-entities-hpp-session-group-2)
   - [`Session::grouped`](#libtmux-entities-hpp-session-grouped)
   - [`Session::operator==`](#libtmux-entities-hpp-session-operator)
   - [`Session::windows`](#libtmux-entities-hpp-session-windows)
@@ -1477,15 +1549,27 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Session::show_message`](#libtmux-entities-hpp-session-show-message)
   - [`Session::hooks`](#libtmux-entities-hpp-session-hooks)
   - [`Session::set_hook`](#libtmux-entities-hpp-session-set-hook)
+- [`Session::Field`](#libtmux-entities-hpp-session-field)
+  - [`Session::Field::id`](#libtmux-entities-hpp-session-field-id)
+  - [`Session::Field::name`](#libtmux-entities-hpp-session-field-name-2)
+  - [`Session::Field::attached`](#libtmux-entities-hpp-session-field-attached)
+  - [`Session::Field::windows`](#libtmux-entities-hpp-session-field-windows)
+  - [`Session::Field::path`](#libtmux-entities-hpp-session-field-path)
+  - [`Session::Field::created`](#libtmux-entities-hpp-session-field-created)
+  - [`Session::Field::group`](#libtmux-entities-hpp-session-field-group)
+  - [`Session::Field::grouped`](#libtmux-entities-hpp-session-field-grouped)
+  - [`Session::Field::count_`](#libtmux-entities-hpp-session-field-count)
 - [`Window`](#libtmux-entities-hpp-window)
   - [`Window::kNoun`](#libtmux-entities-hpp-window-knoun)
   - [`Window::kSessionNameField`](#libtmux-entities-hpp-window-ksessionnamefield)
   - [`Window::kFields`](#libtmux-entities-hpp-window-kfields)
+  - [`Window::field_name`](#libtmux-entities-hpp-window-field-name)
   - [`Window::Window`](#libtmux-entities-hpp-window-window)
   - [`Window::connection_identity`](#libtmux-entities-hpp-window-connection-identity)
   - [`Window::server`](#libtmux-entities-hpp-window-server)
   - [`Window::id`](#libtmux-entities-hpp-window-id)
   - [`Window::name`](#libtmux-entities-hpp-window-name)
+  - [`Window::name`](#libtmux-entities-hpp-window-name-2)
   - [`Window::active`](#libtmux-entities-hpp-window-active)
   - [`Window::session_id`](#libtmux-entities-hpp-window-session-id)
   - [`Window::index`](#libtmux-entities-hpp-window-index)
@@ -1493,11 +1577,13 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Window::width`](#libtmux-entities-hpp-window-width)
   - [`Window::height`](#libtmux-entities-hpp-window-height)
   - [`Window::layout`](#libtmux-entities-hpp-window-layout)
+  - [`Window::layout`](#libtmux-entities-hpp-window-layout-2)
   - [`Window::zoomed`](#libtmux-entities-hpp-window-zoomed)
   - [`Window::bell`](#libtmux-entities-hpp-window-bell)
   - [`Window::activity`](#libtmux-entities-hpp-window-activity)
   - [`Window::linked_sessions`](#libtmux-entities-hpp-window-linked-sessions)
   - [`Window::session_name`](#libtmux-entities-hpp-window-session-name)
+  - [`Window::session_name`](#libtmux-entities-hpp-window-session-name-2)
   - [`Window::operator==`](#libtmux-entities-hpp-window-operator)
   - [`Window::target`](#libtmux-entities-hpp-window-target)
   - [`Window::checked_target`](#libtmux-entities-hpp-window-checked-target)
@@ -1526,23 +1612,43 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Window::option`](#libtmux-entities-hpp-window-option)
   - [`Window::set_option`](#libtmux-entities-hpp-window-set-option)
   - [`Window::unset_option`](#libtmux-entities-hpp-window-unset-option)
+- [`Window::Field`](#libtmux-entities-hpp-window-field)
+  - [`Window::Field::id`](#libtmux-entities-hpp-window-field-id)
+  - [`Window::Field::name`](#libtmux-entities-hpp-window-field-name-2)
+  - [`Window::Field::active`](#libtmux-entities-hpp-window-field-active)
+  - [`Window::Field::session_id`](#libtmux-entities-hpp-window-field-session-id)
+  - [`Window::Field::index`](#libtmux-entities-hpp-window-field-index)
+  - [`Window::Field::panes`](#libtmux-entities-hpp-window-field-panes)
+  - [`Window::Field::width`](#libtmux-entities-hpp-window-field-width)
+  - [`Window::Field::height`](#libtmux-entities-hpp-window-field-height)
+  - [`Window::Field::layout`](#libtmux-entities-hpp-window-field-layout)
+  - [`Window::Field::zoomed`](#libtmux-entities-hpp-window-field-zoomed)
+  - [`Window::Field::bell`](#libtmux-entities-hpp-window-field-bell)
+  - [`Window::Field::activity`](#libtmux-entities-hpp-window-field-activity)
+  - [`Window::Field::linked_sessions`](#libtmux-entities-hpp-window-field-linked-sessions)
+  - [`Window::Field::count_`](#libtmux-entities-hpp-window-field-count)
 - [`Pane`](#libtmux-entities-hpp-pane)
   - [`Pane::kNoun`](#libtmux-entities-hpp-pane-knoun)
   - [`Pane::kSessionNameField`](#libtmux-entities-hpp-pane-ksessionnamefield)
   - [`Pane::kFields`](#libtmux-entities-hpp-pane-kfields)
+  - [`Pane::field_name`](#libtmux-entities-hpp-pane-field-name)
   - [`Pane::Pane`](#libtmux-entities-hpp-pane-pane)
   - [`Pane::connection_identity`](#libtmux-entities-hpp-pane-connection-identity)
   - [`Pane::server`](#libtmux-entities-hpp-pane-server)
   - [`Pane::id`](#libtmux-entities-hpp-pane-id)
   - [`Pane::command`](#libtmux-entities-hpp-pane-command)
+  - [`Pane::command`](#libtmux-entities-hpp-pane-command-2)
   - [`Pane::active`](#libtmux-entities-hpp-pane-active)
   - [`Pane::window_id`](#libtmux-entities-hpp-pane-window-id)
   - [`Pane::session_id`](#libtmux-entities-hpp-pane-session-id)
   - [`Pane::index`](#libtmux-entities-hpp-pane-index)
   - [`Pane::title`](#libtmux-entities-hpp-pane-title)
+  - [`Pane::title`](#libtmux-entities-hpp-pane-title-2)
   - [`Pane::pid`](#libtmux-entities-hpp-pane-pid)
   - [`Pane::tty`](#libtmux-entities-hpp-pane-tty)
+  - [`Pane::tty`](#libtmux-entities-hpp-pane-tty-2)
   - [`Pane::path`](#libtmux-entities-hpp-pane-path)
+  - [`Pane::path`](#libtmux-entities-hpp-pane-path-2)
   - [`Pane::width`](#libtmux-entities-hpp-pane-width)
   - [`Pane::height`](#libtmux-entities-hpp-pane-height)
   - [`Pane::dead`](#libtmux-entities-hpp-pane-dead)
@@ -1556,6 +1662,7 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Pane::top`](#libtmux-entities-hpp-pane-top)
   - [`Pane::exit_status`](#libtmux-entities-hpp-pane-exit-status)
   - [`Pane::session_name`](#libtmux-entities-hpp-pane-session-name)
+  - [`Pane::session_name`](#libtmux-entities-hpp-pane-session-name-2)
   - [`Pane::operator==`](#libtmux-entities-hpp-pane-operator)
   - [`Pane::window`](#libtmux-entities-hpp-pane-window)
   - [`Pane::session`](#libtmux-entities-hpp-pane-session)
@@ -1590,54 +1697,120 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`Pane::option`](#libtmux-entities-hpp-pane-option)
   - [`Pane::set_option`](#libtmux-entities-hpp-pane-set-option)
   - [`Pane::unset_option`](#libtmux-entities-hpp-pane-unset-option)
+- [`Pane::Field`](#libtmux-entities-hpp-pane-field)
+  - [`Pane::Field::id`](#libtmux-entities-hpp-pane-field-id)
+  - [`Pane::Field::command`](#libtmux-entities-hpp-pane-field-command)
+  - [`Pane::Field::active`](#libtmux-entities-hpp-pane-field-active)
+  - [`Pane::Field::window_id`](#libtmux-entities-hpp-pane-field-window-id)
+  - [`Pane::Field::session_id`](#libtmux-entities-hpp-pane-field-session-id)
+  - [`Pane::Field::index`](#libtmux-entities-hpp-pane-field-index)
+  - [`Pane::Field::title`](#libtmux-entities-hpp-pane-field-title)
+  - [`Pane::Field::pid`](#libtmux-entities-hpp-pane-field-pid)
+  - [`Pane::Field::tty`](#libtmux-entities-hpp-pane-field-tty)
+  - [`Pane::Field::path`](#libtmux-entities-hpp-pane-field-path)
+  - [`Pane::Field::width`](#libtmux-entities-hpp-pane-field-width)
+  - [`Pane::Field::height`](#libtmux-entities-hpp-pane-field-height)
+  - [`Pane::Field::dead`](#libtmux-entities-hpp-pane-field-dead)
+  - [`Pane::Field::in_mode`](#libtmux-entities-hpp-pane-field-in-mode)
+  - [`Pane::Field::at_top`](#libtmux-entities-hpp-pane-field-at-top)
+  - [`Pane::Field::at_bottom`](#libtmux-entities-hpp-pane-field-at-bottom)
+  - [`Pane::Field::at_left`](#libtmux-entities-hpp-pane-field-at-left)
+  - [`Pane::Field::at_right`](#libtmux-entities-hpp-pane-field-at-right)
+  - [`Pane::Field::piping`](#libtmux-entities-hpp-pane-field-piping)
+  - [`Pane::Field::left`](#libtmux-entities-hpp-pane-field-left)
+  - [`Pane::Field::top`](#libtmux-entities-hpp-pane-field-top)
+  - [`Pane::Field::exit_status`](#libtmux-entities-hpp-pane-field-exit-status)
+  - [`Pane::Field::count_`](#libtmux-entities-hpp-pane-field-count)
 - [`Command`](#libtmux-entities-hpp-command)
   - [`Command::kNoun`](#libtmux-entities-hpp-command-knoun)
   - [`Command::kFields`](#libtmux-entities-hpp-command-kfields)
+  - [`Command::field_name`](#libtmux-entities-hpp-command-field-name)
   - [`Command::Command`](#libtmux-entities-hpp-command-command)
   - [`Command::connection_identity`](#libtmux-entities-hpp-command-connection-identity)
   - [`Command::server`](#libtmux-entities-hpp-command-server)
   - [`Command::name`](#libtmux-entities-hpp-command-name)
+  - [`Command::name`](#libtmux-entities-hpp-command-name-2)
   - [`Command::alias`](#libtmux-entities-hpp-command-alias)
+  - [`Command::alias`](#libtmux-entities-hpp-command-alias-2)
   - [`Command::usage`](#libtmux-entities-hpp-command-usage)
+  - [`Command::usage`](#libtmux-entities-hpp-command-usage-2)
   - [`Command::operator==`](#libtmux-entities-hpp-command-operator)
+- [`Command::Field`](#libtmux-entities-hpp-command-field)
+  - [`Command::Field::name`](#libtmux-entities-hpp-command-field-name-2)
+  - [`Command::Field::alias`](#libtmux-entities-hpp-command-field-alias)
+  - [`Command::Field::usage`](#libtmux-entities-hpp-command-field-usage)
+  - [`Command::Field::count_`](#libtmux-entities-hpp-command-field-count)
 - [`Buffer`](#libtmux-entities-hpp-buffer)
   - [`Buffer::kNoun`](#libtmux-entities-hpp-buffer-knoun)
   - [`Buffer::kFields`](#libtmux-entities-hpp-buffer-kfields)
+  - [`Buffer::field_name`](#libtmux-entities-hpp-buffer-field-name)
   - [`Buffer::Buffer`](#libtmux-entities-hpp-buffer-buffer)
   - [`Buffer::connection_identity`](#libtmux-entities-hpp-buffer-connection-identity)
   - [`Buffer::server`](#libtmux-entities-hpp-buffer-server)
   - [`Buffer::name`](#libtmux-entities-hpp-buffer-name)
+  - [`Buffer::name`](#libtmux-entities-hpp-buffer-name-2)
   - [`Buffer::size`](#libtmux-entities-hpp-buffer-size)
   - [`Buffer::sample`](#libtmux-entities-hpp-buffer-sample)
+  - [`Buffer::sample`](#libtmux-entities-hpp-buffer-sample-2)
   - [`Buffer::created`](#libtmux-entities-hpp-buffer-created)
   - [`Buffer::operator==`](#libtmux-entities-hpp-buffer-operator)
   - [`Buffer::contents`](#libtmux-entities-hpp-buffer-contents)
   - [`Buffer::remove`](#libtmux-entities-hpp-buffer-remove)
+- [`Buffer::Field`](#libtmux-entities-hpp-buffer-field)
+  - [`Buffer::Field::name`](#libtmux-entities-hpp-buffer-field-name-2)
+  - [`Buffer::Field::size`](#libtmux-entities-hpp-buffer-field-size)
+  - [`Buffer::Field::sample`](#libtmux-entities-hpp-buffer-field-sample)
+  - [`Buffer::Field::created`](#libtmux-entities-hpp-buffer-field-created)
+  - [`Buffer::Field::count_`](#libtmux-entities-hpp-buffer-field-count)
 - [`Client`](#libtmux-entities-hpp-client)
   - [`Client::kNoun`](#libtmux-entities-hpp-client-knoun)
   - [`Client::kFields`](#libtmux-entities-hpp-client-kfields)
+  - [`Client::field_name`](#libtmux-entities-hpp-client-field-name)
   - [`Client::Client`](#libtmux-entities-hpp-client-client)
   - [`Client::connection_identity`](#libtmux-entities-hpp-client-connection-identity)
   - [`Client::server`](#libtmux-entities-hpp-client-server)
   - [`Client::name`](#libtmux-entities-hpp-client-name)
+  - [`Client::name`](#libtmux-entities-hpp-client-name-2)
   - [`Client::session_name`](#libtmux-entities-hpp-client-session-name)
+  - [`Client::session_name`](#libtmux-entities-hpp-client-session-name-2)
   - [`Client::read_only`](#libtmux-entities-hpp-client-read-only)
   - [`Client::tty`](#libtmux-entities-hpp-client-tty)
+  - [`Client::tty`](#libtmux-entities-hpp-client-tty-2)
   - [`Client::width`](#libtmux-entities-hpp-client-width)
   - [`Client::height`](#libtmux-entities-hpp-client-height)
   - [`Client::created`](#libtmux-entities-hpp-client-created)
   - [`Client::last_activity`](#libtmux-entities-hpp-client-last-activity)
   - [`Client::terminal`](#libtmux-entities-hpp-client-terminal)
+  - [`Client::terminal`](#libtmux-entities-hpp-client-terminal-2)
   - [`Client::control_mode`](#libtmux-entities-hpp-client-control-mode)
   - [`Client::pid`](#libtmux-entities-hpp-client-pid)
   - [`Client::active_pane_id`](#libtmux-entities-hpp-client-active-pane-id)
   - [`Client::flags`](#libtmux-entities-hpp-client-flags)
+  - [`Client::flags`](#libtmux-entities-hpp-client-flags-2)
   - [`Client::window_id`](#libtmux-entities-hpp-client-window-id)
   - [`Client::operator==`](#libtmux-entities-hpp-client-operator)
   - [`Client::session`](#libtmux-entities-hpp-client-session)
   - [`Client::switch_to`](#libtmux-entities-hpp-client-switch-to)
   - [`Client::detach`](#libtmux-entities-hpp-client-detach)
   - [`Client::refresh`](#libtmux-entities-hpp-client-refresh)
+- [`Client::Field`](#libtmux-entities-hpp-client-field)
+  - [`Client::Field::name`](#libtmux-entities-hpp-client-field-name-2)
+  - [`Client::Field::session_name`](#libtmux-entities-hpp-client-field-session-name)
+  - [`Client::Field::read_only`](#libtmux-entities-hpp-client-field-read-only)
+  - [`Client::Field::tty`](#libtmux-entities-hpp-client-field-tty)
+  - [`Client::Field::width`](#libtmux-entities-hpp-client-field-width)
+  - [`Client::Field::height`](#libtmux-entities-hpp-client-field-height)
+  - [`Client::Field::created`](#libtmux-entities-hpp-client-field-created)
+  - [`Client::Field::last_activity`](#libtmux-entities-hpp-client-field-last-activity)
+  - [`Client::Field::terminal`](#libtmux-entities-hpp-client-field-terminal)
+  - [`Client::Field::control_mode`](#libtmux-entities-hpp-client-field-control-mode)
+  - [`Client::Field::pid`](#libtmux-entities-hpp-client-field-pid)
+  - [`Client::Field::active_pane_id`](#libtmux-entities-hpp-client-field-active-pane-id)
+  - [`Client::Field::flags`](#libtmux-entities-hpp-client-field-flags)
+  - [`Client::Field::window_id`](#libtmux-entities-hpp-client-field-window-id)
+  - [`Client::Field::count_`](#libtmux-entities-hpp-client-field-count)
+- [`std::hash<libtmux::EntityId<Kind>>`](#libtmux-entities-hpp-std-hash-libtmux-entityid-kind)
+  - [`std::hash<libtmux::EntityId<Kind>>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-entityid-kind-operator)
 - [`std::hash<libtmux::Session>`](#libtmux-entities-hpp-std-hash-libtmux-session)
   - [`std::hash<libtmux::Session>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-session-operator)
 - [`std::hash<libtmux::Window>`](#libtmux-entities-hpp-std-hash-libtmux-window)
@@ -1646,6 +1819,8 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`std::hash<libtmux::Pane>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-pane-operator)
 - [`std::hash<libtmux::Client>`](#libtmux-entities-hpp-std-hash-libtmux-client)
   - [`std::hash<libtmux::Client>::operator()`](#libtmux-entities-hpp-std-hash-libtmux-client-operator)
+- [`std::formatter<libtmux::EntityId<Kind>>`](#libtmux-entities-hpp-std-formatter-libtmux-entityid-kind)
+  - [`std::formatter<libtmux::EntityId<Kind>>::format`](#libtmux-entities-hpp-std-formatter-libtmux-entityid-kind-format)
 - [`std::formatter<libtmux::Session>`](#libtmux-entities-hpp-std-formatter-libtmux-session)
   - [`std::formatter<libtmux::Session>::format`](#libtmux-entities-hpp-std-formatter-libtmux-session-format)
 - [`std::formatter<libtmux::Window>`](#libtmux-entities-hpp-std-formatter-libtmux-window)
@@ -2034,42 +2209,63 @@ EntityId() = default;
 #### `EntityId::EntityId`
 
 ```cpp
-explicit constexpr EntityId(std::string_view value) noexcept;
+explicit EntityId(std::string_view value);
 ```
 
 <a id="libtmux-entities-hpp-entityid-value"></a>
 #### `EntityId::value`
 
 ```cpp
-[[nodiscard]] constexpr std::string_view value() const noexcept;
+[[nodiscard]] std::string_view value() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-entityid-value-2"></a>
+#### `EntityId::value`
+
+```cpp
+std::string_view value() const&& = LIBTMUX_DELETED( "keep the EntityId alive while borrowing a string_view, or call str()");
+```
+
+<a id="libtmux-entities-hpp-entityid-str"></a>
+#### `EntityId::str`
+
+```cpp
+[[nodiscard]] const std::string& str() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-entityid-str-2"></a>
+#### `EntityId::str`
+
+```cpp
+[[nodiscard]] std::string str() && noexcept;
 ```
 
 <a id="libtmux-entities-hpp-entityid-empty"></a>
 #### `EntityId::empty`
 
 ```cpp
-[[nodiscard]] constexpr bool empty() const noexcept;
+[[nodiscard]] bool empty() const noexcept;
 ```
 
 <a id="libtmux-entities-hpp-entityid-operator"></a>
 #### `EntityId::operator==`
 
 ```cpp
-[[nodiscard]] friend constexpr bool operator==(EntityId left, EntityId right) noexcept;
+[[nodiscard]] friend bool operator==(const EntityId& left, const EntityId& right) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-entityid-operator-2"></a>
 #### `EntityId::operator==`
 
 ```cpp
-[[nodiscard]] friend constexpr bool operator==(EntityId left, std::string_view right) noexcept;
+[[nodiscard]] friend bool operator==(const EntityId& left, std::string_view right) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-entityid-operator-3"></a>
 #### `EntityId::operator<=>`
 
 ```cpp
-[[nodiscard]] friend constexpr auto operator<=>(EntityId left, EntityId right) noexcept;
+[[nodiscard]] friend auto operator<=>(const EntityId& left, const EntityId& right) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-attachcommand"></a>
@@ -2120,9 +2316,16 @@ AttachCommand& operator=(AttachCommand&&) noexcept;
 #### `AttachCommand::argv`
 
 ```cpp
-[[nodiscard]] const std::vector<std::string>& argv() const noexcept;
+[[nodiscard]] const std::vector<std::string>& argv() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 Exec-order arguments; empty after this value is moved from.
+
+<a id="libtmux-entities-hpp-attachcommand-argv-2"></a>
+#### `AttachCommand::argv`
+
+```cpp
+const std::vector<std::string>& argv() const&& = LIBTMUX_DELETED("keep the AttachCommand alive while using its argv()");
+```
 
 <a id="libtmux-entities-hpp-session"></a>
 ### `Session`
@@ -2144,7 +2347,14 @@ static constexpr std::string_view kNoun{"session"};
 #### `Session::kFields`
 
 ```cpp
-static constexpr std::array kFields{ std::string_view{"session_id"}, std::string_view{"session_name"}, std::string_view{"session_attached"}, std::string_view{"session_windows"}, std::string_view{"session_path"}, std::string_view{"session_created"}, std::string_view{"session_group"}, std::string_view{"session_grouped"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::id, "session_id"}, {Field::name, "session_name"}, {Field::attached, "session_attached"}, {Field::windows, "session_windows"}, {Field::path, "session_path"}, {Field::created, "session_created"}, {Field::group, "session_group"}, {Field::grouped, "session_grouped"}, }});
+```
+
+<a id="libtmux-entities-hpp-session-field-name"></a>
+#### `Session::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-session-session"></a>
@@ -2179,7 +2389,14 @@ using Row::server;
 #### `Session::name`
 
 ```cpp
-[[nodiscard]] std::string_view name() const noexcept;
+[[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-session-name-2"></a>
+#### `Session::name`
+
+```cpp
+std::string_view name() const&& = LIBTMUX_DELETED("keep the Session alive while using its name()");
 ```
 
 <a id="libtmux-entities-hpp-session-attached"></a>
@@ -2208,9 +2425,16 @@ using Row::server;
 #### `Session::path`
 
 ```cpp
-[[nodiscard]] std::string_view path() const noexcept;
+[[nodiscard]] std::string_view path() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The directory a new window starts in, not the shell's current directory.
+
+<a id="libtmux-entities-hpp-session-path-2"></a>
+#### `Session::path`
+
+```cpp
+std::string_view path() const&& = LIBTMUX_DELETED("keep the Session alive while using its path()");
+```
 
 <a id="libtmux-entities-hpp-session-created"></a>
 #### `Session::created`
@@ -2223,9 +2447,16 @@ The directory a new window starts in, not the shell's current directory.
 #### `Session::group`
 
 ```cpp
-[[nodiscard]] std::string_view group() const noexcept;
+[[nodiscard]] std::string_view group() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 Empty unless the session belongs to a group sharing its windows.
+
+<a id="libtmux-entities-hpp-session-group-2"></a>
+#### `Session::group`
+
+```cpp
+std::string_view group() const&& = LIBTMUX_DELETED("keep the Session alive while using its group()");
+```
 
 <a id="libtmux-entities-hpp-session-grouped"></a>
 #### `Session::grouped`
@@ -2404,6 +2635,40 @@ Put a message on the status line of every client attached here, and send it to a
 [[nodiscard]] expected<void, CommandFailure> set_hook(std::string_view name, std::string_view command) const;
 ```
 
+<a id="libtmux-entities-hpp-session-field"></a>
+### `Session::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-session-field-id"></a>
+#### `Session::Field::id` — `id,`
+
+<a id="libtmux-entities-hpp-session-field-name-2"></a>
+#### `Session::Field::name` — `name,`
+
+<a id="libtmux-entities-hpp-session-field-attached"></a>
+#### `Session::Field::attached` — `attached,`
+
+<a id="libtmux-entities-hpp-session-field-windows"></a>
+#### `Session::Field::windows` — `windows,`
+
+<a id="libtmux-entities-hpp-session-field-path"></a>
+#### `Session::Field::path` — `path,`
+
+<a id="libtmux-entities-hpp-session-field-created"></a>
+#### `Session::Field::created` — `created,`
+
+<a id="libtmux-entities-hpp-session-field-group"></a>
+#### `Session::Field::group` — `group,`
+
+<a id="libtmux-entities-hpp-session-field-grouped"></a>
+#### `Session::Field::grouped` — `grouped,`
+
+<a id="libtmux-entities-hpp-session-field-count"></a>
+#### `Session::Field::count_` — `count_,`
+
 <a id="libtmux-entities-hpp-window"></a>
 ### `Window`
 
@@ -2431,7 +2696,14 @@ static constexpr std::string_view kSessionNameField{"session_name"};
 #### `Window::kFields`
 
 ```cpp
-static constexpr std::array kFields{std::string_view{"window_id"}, std::string_view{"window_name"}, std::string_view{"window_active"}, std::string_view{"session_id"}, std::string_view{"window_index"}, std::string_view{"window_panes"}, std::string_view{"window_width"}, std::string_view{"window_height"}, std::string_view{"window_layout"}, std::string_view{"window_zoomed_flag"}, std::string_view{"window_bell_flag"}, std::string_view{"window_activity_flag"}, std::string_view{"window_linked_sessions"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::id, "window_id"}, {Field::name, "window_name"}, {Field::active, "window_active"}, {Field::session_id, "session_id"}, {Field::index, "window_index"}, {Field::panes, "window_panes"}, {Field::width, "window_width"}, {Field::height, "window_height"}, {Field::layout, "window_layout"}, {Field::zoomed, "window_zoomed_flag"}, {Field::bell, "window_bell_flag"}, {Field::activity, "window_activity_flag"}, {Field::linked_sessions, "window_linked_sessions"}, }});
+```
+
+<a id="libtmux-entities-hpp-window-field-name"></a>
+#### `Window::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-window-window"></a>
@@ -2466,7 +2738,14 @@ using Row::server;
 #### `Window::name`
 
 ```cpp
-[[nodiscard]] std::string_view name() const noexcept;
+[[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-window-name-2"></a>
+#### `Window::name`
+
+```cpp
+std::string_view name() const&& = LIBTMUX_DELETED("keep the Window alive while using its name()");
 ```
 
 <a id="libtmux-entities-hpp-window-active"></a>
@@ -2517,9 +2796,16 @@ Position within its session, which `base-index` is free to start anywhere.
 #### `Window::layout`
 
 ```cpp
-[[nodiscard]] std::string_view layout() const noexcept;
+[[nodiscard]] std::string_view layout() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 An opaque token: hand it back to `select_layout` exactly as received, and do not parse its shape. tmux 3.8+ reports JSON here for a plain client, and keeps the classic layout string for a control client unless that client has asked tmux for JSON with `refresh-client -f new-layouts` — which `Connection::connect` sends on every connection, so control mode through this library gets JSON on 3.8+ too.  A version's own `layout()` output round-trips through its own `select_layout` on that version; see that method's comment for what "round-trips" promises and what it does not.
+
+<a id="libtmux-entities-hpp-window-layout-2"></a>
+#### `Window::layout`
+
+```cpp
+std::string_view layout() const&& = LIBTMUX_DELETED("keep the Window alive while using its layout()");
+```
 
 <a id="libtmux-entities-hpp-window-zoomed"></a>
 #### `Window::zoomed`
@@ -2554,9 +2840,16 @@ How many sessions hold this window. More than one means the same window is shown
 #### `Window::session_name`
 
 ```cpp
-[[nodiscard]] std::string_view session_name() const noexcept;
+[[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The owning psmux route carried by Windows live snapshots. Empty on POSIX and in recordings made from the backward-compatible `kFields` schema.
+
+<a id="libtmux-entities-hpp-window-session-name-2"></a>
+#### `Window::session_name`
+
+```cpp
+std::string_view session_name() const&& = LIBTMUX_DELETED("keep the entity alive while using its session_name()");
+```
 
 <a id="libtmux-entities-hpp-window-operator"></a>
 #### `Window::operator==`
@@ -2766,6 +3059,55 @@ Window options. tmux looks a named option up in the table it belongs to, so the 
 [[nodiscard]] expected<void, CommandFailure> unset_option(std::string_view name) const;
 ```
 
+<a id="libtmux-entities-hpp-window-field"></a>
+### `Window::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-window-field-id"></a>
+#### `Window::Field::id` — `id,`
+
+<a id="libtmux-entities-hpp-window-field-name-2"></a>
+#### `Window::Field::name` — `name,`
+
+<a id="libtmux-entities-hpp-window-field-active"></a>
+#### `Window::Field::active` — `active,`
+
+<a id="libtmux-entities-hpp-window-field-session-id"></a>
+#### `Window::Field::session_id` — `session_id,`
+
+<a id="libtmux-entities-hpp-window-field-index"></a>
+#### `Window::Field::index` — `index,`
+
+<a id="libtmux-entities-hpp-window-field-panes"></a>
+#### `Window::Field::panes` — `panes,`
+
+<a id="libtmux-entities-hpp-window-field-width"></a>
+#### `Window::Field::width` — `width,`
+
+<a id="libtmux-entities-hpp-window-field-height"></a>
+#### `Window::Field::height` — `height,`
+
+<a id="libtmux-entities-hpp-window-field-layout"></a>
+#### `Window::Field::layout` — `layout,`
+
+<a id="libtmux-entities-hpp-window-field-zoomed"></a>
+#### `Window::Field::zoomed` — `zoomed,`
+
+<a id="libtmux-entities-hpp-window-field-bell"></a>
+#### `Window::Field::bell` — `bell,`
+
+<a id="libtmux-entities-hpp-window-field-activity"></a>
+#### `Window::Field::activity` — `activity,`
+
+<a id="libtmux-entities-hpp-window-field-linked-sessions"></a>
+#### `Window::Field::linked_sessions` — `linked_sessions,`
+
+<a id="libtmux-entities-hpp-window-field-count"></a>
+#### `Window::Field::count_` — `count_,`
+
 <a id="libtmux-entities-hpp-pane"></a>
 ### `Pane`
 
@@ -2793,7 +3135,14 @@ static constexpr std::string_view kSessionNameField{"session_name"};
 #### `Pane::kFields`
 
 ```cpp
-static constexpr std::array kFields{ std::string_view{"pane_id"}, std::string_view{"pane_current_command"}, std::string_view{"pane_active"}, std::string_view{"window_id"}, std::string_view{"session_id"}, std::string_view{"pane_index"}, std::string_view{"pane_title"}, std::string_view{"pane_pid"}, std::string_view{"pane_tty"}, std::string_view{"pane_current_path"}, std::string_view{"pane_width"}, std::string_view{"pane_height"}, std::string_view{"pane_dead"}, std::string_view{"pane_in_mode"}, std::string_view{"pane_at_top"}, std::string_view{"pane_at_bottom"}, std::string_view{"pane_at_left"}, std::string_view{"pane_at_right"}, std::string_view{"pane_pipe"}, std::string_view{"pane_left"}, std::string_view{"pane_top"}, std::string_view{"pane_dead_status"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::id, "pane_id"}, {Field::command, "pane_current_command"}, {Field::active, "pane_active"}, {Field::window_id, "window_id"}, {Field::session_id, "session_id"}, {Field::index, "pane_index"}, {Field::title, "pane_title"}, {Field::pid, "pane_pid"}, {Field::tty, "pane_tty"}, {Field::path, "pane_current_path"}, {Field::width, "pane_width"}, {Field::height, "pane_height"}, {Field::dead, "pane_dead"}, {Field::in_mode, "pane_in_mode"}, {Field::at_top, "pane_at_top"}, {Field::at_bottom, "pane_at_bottom"}, {Field::at_left, "pane_at_left"}, {Field::at_right, "pane_at_right"}, {Field::piping, "pane_pipe"}, {Field::left, "pane_left"}, {Field::top, "pane_top"}, {Field::exit_status, "pane_dead_status"}, }});
+```
+
+<a id="libtmux-entities-hpp-pane-field-name"></a>
+#### `Pane::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-pane-pane"></a>
@@ -2828,9 +3177,16 @@ using Row::server;
 #### `Pane::command`
 
 ```cpp
-[[nodiscard]] std::string_view command() const noexcept;
+[[nodiscard]] std::string_view command() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 What is running in the pane now, which is not what started it.
+
+<a id="libtmux-entities-hpp-pane-command-2"></a>
+#### `Pane::command`
+
+```cpp
+std::string_view command() const&& = LIBTMUX_DELETED("keep the Pane alive while using its command()");
+```
 
 <a id="libtmux-entities-hpp-pane-active"></a>
 #### `Pane::active`
@@ -2864,7 +3220,14 @@ What is running in the pane now, which is not what started it.
 #### `Pane::title`
 
 ```cpp
-[[nodiscard]] std::string_view title() const noexcept;
+[[nodiscard]] std::string_view title() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-pane-title-2"></a>
+#### `Pane::title`
+
+```cpp
+std::string_view title() const&& = LIBTMUX_DELETED("keep the Pane alive while using its title()");
 ```
 
 <a id="libtmux-entities-hpp-pane-pid"></a>
@@ -2878,14 +3241,28 @@ What is running in the pane now, which is not what started it.
 #### `Pane::tty`
 
 ```cpp
-[[nodiscard]] std::string_view tty() const noexcept;
+[[nodiscard]] std::string_view tty() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-pane-tty-2"></a>
+#### `Pane::tty`
+
+```cpp
+std::string_view tty() const&& = LIBTMUX_DELETED("keep the Pane alive while using its tty()");
 ```
 
 <a id="libtmux-entities-hpp-pane-path"></a>
 #### `Pane::path`
 
 ```cpp
-[[nodiscard]] std::string_view path() const noexcept;
+[[nodiscard]] std::string_view path() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-pane-path-2"></a>
+#### `Pane::path`
+
+```cpp
+std::string_view path() const&& = LIBTMUX_DELETED("keep the Pane alive while using its path()");
 ```
 
 <a id="libtmux-entities-hpp-pane-width"></a>
@@ -2982,9 +3359,16 @@ What the pane's process exited with, once it has.  Optional rather than a number
 #### `Pane::session_name`
 
 ```cpp
-[[nodiscard]] std::string_view session_name() const noexcept;
+[[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The owning psmux route carried by Windows live snapshots. Empty on POSIX and in recordings made from the backward-compatible `kFields` schema.
+
+<a id="libtmux-entities-hpp-pane-session-name-2"></a>
+#### `Pane::session_name`
+
+```cpp
+std::string_view session_name() const&& = LIBTMUX_DELETED("keep the entity alive while using its session_name()");
+```
 
 <a id="libtmux-entities-hpp-pane-operator"></a>
 #### `Pane::operator==`
@@ -3244,6 +3628,82 @@ Pane options, the narrowest scope tmux has, and the end of an inheritance chain 
 [[nodiscard]] expected<void, CommandFailure> unset_option(std::string_view name) const;
 ```
 
+<a id="libtmux-entities-hpp-pane-field"></a>
+### `Pane::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-pane-field-id"></a>
+#### `Pane::Field::id` — `id,`
+
+<a id="libtmux-entities-hpp-pane-field-command"></a>
+#### `Pane::Field::command` — `command,`
+
+<a id="libtmux-entities-hpp-pane-field-active"></a>
+#### `Pane::Field::active` — `active,`
+
+<a id="libtmux-entities-hpp-pane-field-window-id"></a>
+#### `Pane::Field::window_id` — `window_id,`
+
+<a id="libtmux-entities-hpp-pane-field-session-id"></a>
+#### `Pane::Field::session_id` — `session_id,`
+
+<a id="libtmux-entities-hpp-pane-field-index"></a>
+#### `Pane::Field::index` — `index,`
+
+<a id="libtmux-entities-hpp-pane-field-title"></a>
+#### `Pane::Field::title` — `title,`
+
+<a id="libtmux-entities-hpp-pane-field-pid"></a>
+#### `Pane::Field::pid` — `pid,`
+
+<a id="libtmux-entities-hpp-pane-field-tty"></a>
+#### `Pane::Field::tty` — `tty,`
+
+<a id="libtmux-entities-hpp-pane-field-path"></a>
+#### `Pane::Field::path` — `path,`
+
+<a id="libtmux-entities-hpp-pane-field-width"></a>
+#### `Pane::Field::width` — `width,`
+
+<a id="libtmux-entities-hpp-pane-field-height"></a>
+#### `Pane::Field::height` — `height,`
+
+<a id="libtmux-entities-hpp-pane-field-dead"></a>
+#### `Pane::Field::dead` — `dead,`
+
+<a id="libtmux-entities-hpp-pane-field-in-mode"></a>
+#### `Pane::Field::in_mode` — `in_mode,`
+
+<a id="libtmux-entities-hpp-pane-field-at-top"></a>
+#### `Pane::Field::at_top` — `at_top,`
+
+<a id="libtmux-entities-hpp-pane-field-at-bottom"></a>
+#### `Pane::Field::at_bottom` — `at_bottom,`
+
+<a id="libtmux-entities-hpp-pane-field-at-left"></a>
+#### `Pane::Field::at_left` — `at_left,`
+
+<a id="libtmux-entities-hpp-pane-field-at-right"></a>
+#### `Pane::Field::at_right` — `at_right,`
+
+<a id="libtmux-entities-hpp-pane-field-piping"></a>
+#### `Pane::Field::piping` — `piping,`
+
+<a id="libtmux-entities-hpp-pane-field-left"></a>
+#### `Pane::Field::left` — `left,`
+
+<a id="libtmux-entities-hpp-pane-field-top"></a>
+#### `Pane::Field::top` — `top,`
+
+<a id="libtmux-entities-hpp-pane-field-exit-status"></a>
+#### `Pane::Field::exit_status` — `exit_status,`
+
+<a id="libtmux-entities-hpp-pane-field-count"></a>
+#### `Pane::Field::count_` — `count_,`
+
 <a id="libtmux-entities-hpp-command"></a>
 ### `Command`
 
@@ -3264,7 +3724,14 @@ static constexpr std::string_view kNoun{"command"};
 #### `Command::kFields`
 
 ```cpp
-static constexpr std::array kFields{std::string_view{"command_list_name"}, std::string_view{"command_list_alias"}, std::string_view{"command_list_usage"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::name, "command_list_name"}, {Field::alias, "command_list_alias"}, {Field::usage, "command_list_usage"}, }});
+```
+
+<a id="libtmux-entities-hpp-command-field-name"></a>
+#### `Command::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-command-command"></a>
@@ -3292,24 +3759,45 @@ using Row::server;
 #### `Command::name`
 
 ```cpp
-[[nodiscard]] std::string_view name() const noexcept;
+[[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-command-name-2"></a>
+#### `Command::name`
+
+```cpp
+std::string_view name() const&& = LIBTMUX_DELETED("keep the Command alive while using its name()");
 ```
 
 <a id="libtmux-entities-hpp-command-alias"></a>
 #### `Command::alias`
 
 ```cpp
-[[nodiscard]] std::string_view alias() const noexcept;
+[[nodiscard]] std::string_view alias() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 tmux's short form, such as `lscm` for `list-commands`. Empty when the command has none.
+
+<a id="libtmux-entities-hpp-command-alias-2"></a>
+#### `Command::alias`
+
+```cpp
+std::string_view alias() const&& = LIBTMUX_DELETED("keep the Command alive while using its alias()");
+```
 
 <a id="libtmux-entities-hpp-command-usage"></a>
 #### `Command::usage`
 
 ```cpp
-[[nodiscard]] std::string_view usage() const noexcept;
+[[nodiscard]] std::string_view usage() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The flags and arguments, as tmux prints them in its own help.
+
+<a id="libtmux-entities-hpp-command-usage-2"></a>
+#### `Command::usage`
+
+```cpp
+std::string_view usage() const&& = LIBTMUX_DELETED("keep the Command alive while using its usage()");
+```
 
 <a id="libtmux-entities-hpp-command-operator"></a>
 #### `Command::operator==`
@@ -3317,6 +3805,25 @@ The flags and arguments, as tmux prints them in its own help.
 ```cpp
 [[nodiscard]] bool operator==(const Command& other) const noexcept;
 ```
+
+<a id="libtmux-entities-hpp-command-field"></a>
+### `Command::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-command-field-name-2"></a>
+#### `Command::Field::name` — `name,`
+
+<a id="libtmux-entities-hpp-command-field-alias"></a>
+#### `Command::Field::alias` — `alias,`
+
+<a id="libtmux-entities-hpp-command-field-usage"></a>
+#### `Command::Field::usage` — `usage,`
+
+<a id="libtmux-entities-hpp-command-field-count"></a>
+#### `Command::Field::count_` — `count_,`
 
 <a id="libtmux-entities-hpp-buffer"></a>
 ### `Buffer`
@@ -3338,7 +3845,14 @@ static constexpr std::string_view kNoun{"buffer"};
 #### `Buffer::kFields`
 
 ```cpp
-static constexpr std::array kFields{ std::string_view{"buffer_name"}, std::string_view{"buffer_size"}, std::string_view{"buffer_sample"}, std::string_view{"buffer_created"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::name, "buffer_name"}, {Field::size, "buffer_size"}, {Field::sample, "buffer_sample"}, {Field::created, "buffer_created"}, }});
+```
+
+<a id="libtmux-entities-hpp-buffer-field-name"></a>
+#### `Buffer::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-buffer-buffer"></a>
@@ -3366,9 +3880,16 @@ using Row::server;
 #### `Buffer::name`
 
 ```cpp
-[[nodiscard]] std::string_view name() const noexcept;
+[[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 Named by the caller, or by tmux as `buffer0` and upward when it is not.
+
+<a id="libtmux-entities-hpp-buffer-name-2"></a>
+#### `Buffer::name`
+
+```cpp
+std::string_view name() const&& = LIBTMUX_DELETED("keep the Buffer alive while using its name()");
+```
 
 <a id="libtmux-entities-hpp-buffer-size"></a>
 #### `Buffer::size`
@@ -3381,9 +3902,16 @@ Named by the caller, or by tmux as `buffer0` and upward when it is not.
 #### `Buffer::sample`
 
 ```cpp
-[[nodiscard]] std::string_view sample() const noexcept;
+[[nodiscard]] std::string_view sample() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 The opening of the contents, as tmux prints it in a listing. Truncated, and with control characters rendered — `contents()` reads the bytes.
+
+<a id="libtmux-entities-hpp-buffer-sample-2"></a>
+#### `Buffer::sample`
+
+```cpp
+std::string_view sample() const&& = LIBTMUX_DELETED("keep the Buffer alive while using its sample()");
+```
 
 <a id="libtmux-entities-hpp-buffer-created"></a>
 #### `Buffer::created`
@@ -3414,6 +3942,28 @@ The whole contents. tmux prints them with no trailing newline, so what comes bac
 [[nodiscard]] expected<void, CommandFailure> remove() const;
 ```
 
+<a id="libtmux-entities-hpp-buffer-field"></a>
+### `Buffer::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-buffer-field-name-2"></a>
+#### `Buffer::Field::name` — `name,`
+
+<a id="libtmux-entities-hpp-buffer-field-size"></a>
+#### `Buffer::Field::size` — `size,`
+
+<a id="libtmux-entities-hpp-buffer-field-sample"></a>
+#### `Buffer::Field::sample` — `sample,`
+
+<a id="libtmux-entities-hpp-buffer-field-created"></a>
+#### `Buffer::Field::created` — `created,`
+
+<a id="libtmux-entities-hpp-buffer-field-count"></a>
+#### `Buffer::Field::count_` — `count_,`
+
 <a id="libtmux-entities-hpp-client"></a>
 ### `Client`
 
@@ -3434,7 +3984,14 @@ static constexpr std::string_view kNoun{"client"};
 #### `Client::kFields`
 
 ```cpp
-static constexpr std::array kFields{ std::string_view{"client_name"}, std::string_view{"client_session"}, std::string_view{"client_readonly"}, std::string_view{"client_tty"}, std::string_view{"client_width"}, std::string_view{"client_height"}, std::string_view{"client_created"}, std::string_view{"client_activity"}, std::string_view{"client_termname"}, std::string_view{"client_control_mode"}, std::string_view{"client_pid"}, std::string_view{"pane_id"}, std::string_view{"client_flags"}, std::string_view{"window_id"}};
+static constexpr std::array kFields = detail::make_field_names<Field>({{ {Field::name, "client_name"}, {Field::session_name, "client_session"}, {Field::read_only, "client_readonly"}, {Field::tty, "client_tty"}, {Field::width, "client_width"}, {Field::height, "client_height"}, {Field::created, "client_created"}, {Field::last_activity, "client_activity"}, {Field::terminal, "client_termname"}, {Field::control_mode, "client_control_mode"}, {Field::pid, "client_pid"}, {Field::active_pane_id, "pane_id"}, {Field::flags, "client_flags"}, {Field::window_id, "window_id"}, }});
+```
+
+<a id="libtmux-entities-hpp-client-field-name"></a>
+#### `Client::field_name`
+
+```cpp
+[[nodiscard]] static constexpr std::string_view field_name(Field field) noexcept;
 ```
 
 <a id="libtmux-entities-hpp-client-client"></a>
@@ -3462,15 +4019,29 @@ using Row::server;
 #### `Client::name`
 
 ```cpp
-[[nodiscard]] std::string_view name() const noexcept;
+[[nodiscard]] std::string_view name() const& noexcept LIBTMUX_LIFETIMEBOUND;
 ```
 A client is named by its terminal path, which is the only stable handle tmux gives; there is no client id format.
+
+<a id="libtmux-entities-hpp-client-name-2"></a>
+#### `Client::name`
+
+```cpp
+std::string_view name() const&& = LIBTMUX_DELETED("keep the Client alive while using its name()");
+```
 
 <a id="libtmux-entities-hpp-client-session-name"></a>
 #### `Client::session_name`
 
 ```cpp
-[[nodiscard]] std::string_view session_name() const noexcept;
+[[nodiscard]] std::string_view session_name() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-client-session-name-2"></a>
+#### `Client::session_name`
+
+```cpp
+std::string_view session_name() const&& = LIBTMUX_DELETED("keep the Client alive while using its session_name()");
 ```
 
 <a id="libtmux-entities-hpp-client-read-only"></a>
@@ -3484,7 +4055,14 @@ A client is named by its terminal path, which is the only stable handle tmux giv
 #### `Client::tty`
 
 ```cpp
-[[nodiscard]] std::string_view tty() const noexcept;
+[[nodiscard]] std::string_view tty() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-client-tty-2"></a>
+#### `Client::tty`
+
+```cpp
+std::string_view tty() const&& = LIBTMUX_DELETED("keep the Client alive while using its tty()");
 ```
 
 <a id="libtmux-entities-hpp-client-width"></a>
@@ -3519,7 +4097,14 @@ A client is named by its terminal path, which is the only stable handle tmux giv
 #### `Client::terminal`
 
 ```cpp
-[[nodiscard]] std::string_view terminal() const noexcept;
+[[nodiscard]] std::string_view terminal() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-client-terminal-2"></a>
+#### `Client::terminal`
+
+```cpp
+std::string_view terminal() const&& = LIBTMUX_DELETED("keep the Client alive while using its terminal()");
 ```
 
 <a id="libtmux-entities-hpp-client-control-mode"></a>
@@ -3549,7 +4134,14 @@ The session window's active pane, not independent client-local focus.
 #### `Client::flags`
 
 ```cpp
-[[nodiscard]] std::string_view flags() const noexcept;
+[[nodiscard]] std::string_view flags() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-entities-hpp-client-flags-2"></a>
+#### `Client::flags`
+
+```cpp
+std::string_view flags() const&& = LIBTMUX_DELETED("keep the Client alive while using its flags()");
 ```
 
 <a id="libtmux-entities-hpp-client-window-id"></a>
@@ -3596,6 +4188,74 @@ Point this client at another session, leaving it attached.
 [[nodiscard]] expected<void, CommandFailure> refresh() const;
 ```
 Redraw, and tell tmux the size this client is now, which matters for a control-mode client whose size tmux cannot otherwise observe.
+
+<a id="libtmux-entities-hpp-client-field"></a>
+### `Client::Field`
+
+```cpp
+enum class Field : std::size_t;
+```
+
+<a id="libtmux-entities-hpp-client-field-name-2"></a>
+#### `Client::Field::name` — `name,`
+
+<a id="libtmux-entities-hpp-client-field-session-name"></a>
+#### `Client::Field::session_name` — `session_name,`
+
+<a id="libtmux-entities-hpp-client-field-read-only"></a>
+#### `Client::Field::read_only` — `read_only,`
+
+<a id="libtmux-entities-hpp-client-field-tty"></a>
+#### `Client::Field::tty` — `tty,`
+
+<a id="libtmux-entities-hpp-client-field-width"></a>
+#### `Client::Field::width` — `width,`
+
+<a id="libtmux-entities-hpp-client-field-height"></a>
+#### `Client::Field::height` — `height,`
+
+<a id="libtmux-entities-hpp-client-field-created"></a>
+#### `Client::Field::created` — `created,`
+
+<a id="libtmux-entities-hpp-client-field-last-activity"></a>
+#### `Client::Field::last_activity` — `last_activity,`
+
+<a id="libtmux-entities-hpp-client-field-terminal"></a>
+#### `Client::Field::terminal` — `terminal,`
+
+<a id="libtmux-entities-hpp-client-field-control-mode"></a>
+#### `Client::Field::control_mode` — `control_mode,`
+
+<a id="libtmux-entities-hpp-client-field-pid"></a>
+#### `Client::Field::pid` — `pid,`
+
+<a id="libtmux-entities-hpp-client-field-active-pane-id"></a>
+#### `Client::Field::active_pane_id` — `active_pane_id,`
+
+<a id="libtmux-entities-hpp-client-field-flags"></a>
+#### `Client::Field::flags` — `flags,`
+
+<a id="libtmux-entities-hpp-client-field-window-id"></a>
+#### `Client::Field::window_id` — `window_id,`
+
+<a id="libtmux-entities-hpp-client-field-count"></a>
+#### `Client::Field::count_` — `count_,`
+
+<a id="libtmux-entities-hpp-std-hash-libtmux-entityid-kind"></a>
+### `std::hash<libtmux::EntityId<Kind>>`
+
+Hashing an entity id hashes its text, keeping lookup consistent with equality.
+
+```cpp
+template <typename Kind> struct std::hash<libtmux::EntityId<Kind>>;
+```
+
+<a id="libtmux-entities-hpp-std-hash-libtmux-entityid-kind-operator"></a>
+#### `std::hash<libtmux::EntityId<Kind>>::operator()`
+
+```cpp
+[[nodiscard]] std::size_t operator()(const libtmux::EntityId<Kind>& value) const noexcept;
+```
 
 <a id="libtmux-entities-hpp-std-hash-libtmux-session"></a>
 ### `std::hash<libtmux::Session>`
@@ -3661,10 +4321,24 @@ template <> struct std::hash<libtmux::Client>;
 [[nodiscard]] std::size_t operator()(const libtmux::Client& value) const noexcept;
 ```
 
-<a id="libtmux-entities-hpp-std-formatter-libtmux-session"></a>
-### `std::formatter<libtmux::Session>`
+<a id="libtmux-entities-hpp-std-formatter-libtmux-entityid-kind"></a>
+### `std::formatter<libtmux::EntityId<Kind>>`
 
 An entity formats as it prints.  Inheriting the string formatter keeps fill, alignment and width working, so `{:>24}` pads a pane exactly as it pads its text. `__cpp_lib_format` is deliberately not tested: libc++ 18 leaves it undefined while `std::format` works, so guarding on it would drop these from the clang lane and keep them on the GCC one.
+
+```cpp
+template <typename Kind> struct std::formatter<libtmux::EntityId<Kind>>;
+```
+
+<a id="libtmux-entities-hpp-std-formatter-libtmux-entityid-kind-format"></a>
+#### `std::formatter<libtmux::EntityId<Kind>>::format`
+
+```cpp
+template <typename Context> auto format(const libtmux::EntityId<Kind>& value, Context& context) const;
+```
+
+<a id="libtmux-entities-hpp-std-formatter-libtmux-session"></a>
+### `std::formatter<libtmux::Session>`
 
 ```cpp
 template <> struct std::formatter<libtmux::Session>;
@@ -3748,7 +4422,7 @@ using PaneId = EntityId<struct PaneIdKind>;
 #### `operator<<`
 
 ```cpp
-template <typename Kind> std::ostream& operator<<(std::ostream& stream, EntityId<Kind> id);
+template <typename Kind> std::ostream& operator<<(std::ostream& stream, const EntityId<Kind>& id);
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-operator-2"></a>
@@ -3813,63 +4487,63 @@ The same text as a value, for a caller building a message rather than writing to
 #### `session::id`
 
 ```cpp
-inline constexpr StringFieldHandle<Session> id{ {Session::kFields[0], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Session, SessionIdKind> id{ {Session::field_name(Session::Field::id), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-name"></a>
 #### `session::name`
 
 ```cpp
-inline constexpr StringFieldHandle<Session> name{ {Session::kFields[1], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Session> name{ {Session::field_name(Session::Field::name), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-attached"></a>
 #### `session::attached`
 
 ```cpp
-inline constexpr BoolFieldHandle<Session> attached{ {Session::kFields[2], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Session> attached{ {Session::field_name(Session::Field::attached), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-path"></a>
 #### `session::path`
 
 ```cpp
-inline constexpr StringFieldHandle<Session> path{ {Session::kFields[4], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Session> path{ {Session::field_name(Session::Field::path), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-group"></a>
 #### `session::group`
 
 ```cpp
-inline constexpr StringFieldHandle<Session> group{ {Session::kFields[6], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Session> group{ {Session::field_name(Session::Field::group), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-grouped"></a>
 #### `session::grouped`
 
 ```cpp
-inline constexpr BoolFieldHandle<Session> grouped{ {Session::kFields[7], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Session> grouped{ {Session::field_name(Session::Field::grouped), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-client-count"></a>
 #### `session::client_count`
 
 ```cpp
-inline constexpr NumberFieldHandle<Session> client_count{ {Session::kFields[2], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Session> client_count{ {Session::field_name(Session::Field::attached), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-window-count"></a>
 #### `session::window_count`
 
 ```cpp
-inline constexpr NumberFieldHandle<Session> window_count{ {Session::kFields[3], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Session> window_count{ {Session::field_name(Session::Field::windows), [](const Session& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-session-created"></a>
 #### `session::created`
 
 ```cpp
-inline constexpr NumberFieldHandle<Session> created{ {Session::kFields[5], [](const Session& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Session> created{ {Session::field_name(Session::Field::created), [](const Session& row) { /* implementation omitted */ }}};
 ```
 tmux renders a timestamp as epoch seconds, which is what a filter compares and what `-f` would compare on the server. The accessor beside this one answers `sys_seconds` because that is what a caller wants to hold.
 
@@ -3877,28 +4551,28 @@ tmux renders a timestamp as epoch seconds, which is what a filter compares and w
 #### `window::id`
 
 ```cpp
-inline constexpr StringFieldHandle<Window> id{ {Window::kFields[0], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Window, WindowIdKind> id{ {Window::field_name(Window::Field::id), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-name"></a>
 #### `window::name`
 
 ```cpp
-inline constexpr StringFieldHandle<Window> name{ {Window::kFields[1], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Window> name{ {Window::field_name(Window::Field::name), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-active"></a>
 #### `window::active`
 
 ```cpp
-inline constexpr BoolFieldHandle<Window> active{ {Window::kFields[2], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Window> active{ {Window::field_name(Window::Field::active), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-session-id"></a>
 #### `window::session_id`
 
 ```cpp
-inline constexpr StringFieldHandle<Window> session_id{ {Window::kFields[3], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Window, SessionIdKind> session_id{ {Window::field_name(Window::Field::session_id), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-session-name"></a>
@@ -3912,98 +4586,98 @@ inline constexpr StringFieldHandle<Window> session_name{ {Window::kSessionNameFi
 #### `window::layout`
 
 ```cpp
-inline constexpr StringFieldHandle<Window> layout{ {Window::kFields[8], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Window> layout{ {Window::field_name(Window::Field::layout), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-zoomed"></a>
 #### `window::zoomed`
 
 ```cpp
-inline constexpr BoolFieldHandle<Window> zoomed{ {Window::kFields[9], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Window> zoomed{ {Window::field_name(Window::Field::zoomed), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-bell"></a>
 #### `window::bell`
 
 ```cpp
-inline constexpr BoolFieldHandle<Window> bell{ {Window::kFields[10], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Window> bell{ {Window::field_name(Window::Field::bell), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-activity"></a>
 #### `window::activity`
 
 ```cpp
-inline constexpr BoolFieldHandle<Window> activity{ {Window::kFields[11], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Window> activity{ {Window::field_name(Window::Field::activity), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-index"></a>
 #### `window::index`
 
 ```cpp
-inline constexpr NumberFieldHandle<Window> index{ {Window::kFields[4], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Window> index{ {Window::field_name(Window::Field::index), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-pane-count"></a>
 #### `window::pane_count`
 
 ```cpp
-inline constexpr NumberFieldHandle<Window> pane_count{ {Window::kFields[5], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Window> pane_count{ {Window::field_name(Window::Field::panes), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-width"></a>
 #### `window::width`
 
 ```cpp
-inline constexpr NumberFieldHandle<Window> width{ {Window::kFields[6], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Window> width{ {Window::field_name(Window::Field::width), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-height"></a>
 #### `window::height`
 
 ```cpp
-inline constexpr NumberFieldHandle<Window> height{ {Window::kFields[7], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Window> height{ {Window::field_name(Window::Field::height), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-window-linked-sessions"></a>
 #### `window::linked_sessions`
 
 ```cpp
-inline constexpr NumberFieldHandle<Window> linked_sessions{ {Window::kFields[12], [](const Window& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Window> linked_sessions{ {Window::field_name(Window::Field::linked_sessions), [](const Window& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-id"></a>
 #### `pane::id`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> id{ {Pane::kFields[0], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Pane, PaneIdKind> id{ {Pane::field_name(Pane::Field::id), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-command"></a>
 #### `pane::command`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> command{ {Pane::kFields[1], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Pane> command{ {Pane::field_name(Pane::Field::command), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-active"></a>
 #### `pane::active`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> active{ {Pane::kFields[2], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> active{ {Pane::field_name(Pane::Field::active), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-window-id"></a>
 #### `pane::window_id`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> window_id{ {Pane::kFields[3], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Pane, WindowIdKind> window_id{ {Pane::field_name(Pane::Field::window_id), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-session-id"></a>
 #### `pane::session_id`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> session_id{ {Pane::kFields[4], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Pane, SessionIdKind> session_id{ {Pane::field_name(Pane::Field::session_id), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-session-name"></a>
@@ -4017,119 +4691,119 @@ inline constexpr StringFieldHandle<Pane> session_name{ {Pane::kSessionNameField,
 #### `pane::title`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> title{ {Pane::kFields[6], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Pane> title{ {Pane::field_name(Pane::Field::title), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-tty"></a>
 #### `pane::tty`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> tty{ {Pane::kFields[8], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Pane> tty{ {Pane::field_name(Pane::Field::tty), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-path"></a>
 #### `pane::path`
 
 ```cpp
-inline constexpr StringFieldHandle<Pane> path{ {Pane::kFields[9], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Pane> path{ {Pane::field_name(Pane::Field::path), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-dead"></a>
 #### `pane::dead`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> dead{ {Pane::kFields[12], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> dead{ {Pane::field_name(Pane::Field::dead), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-in-mode"></a>
 #### `pane::in_mode`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> in_mode{ {Pane::kFields[13], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> in_mode{ {Pane::field_name(Pane::Field::in_mode), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-index"></a>
 #### `pane::index`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> index{ {Pane::kFields[5], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> index{ {Pane::field_name(Pane::Field::index), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-pid"></a>
 #### `pane::pid`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> pid{ {Pane::kFields[7], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> pid{ {Pane::field_name(Pane::Field::pid), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-width"></a>
 #### `pane::width`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> width{ {Pane::kFields[10], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> width{ {Pane::field_name(Pane::Field::width), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-height"></a>
 #### `pane::height`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> height{ {Pane::kFields[11], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> height{ {Pane::field_name(Pane::Field::height), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-at-top"></a>
 #### `pane::at_top`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> at_top{ {Pane::kFields[14], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> at_top{ {Pane::field_name(Pane::Field::at_top), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-at-bottom"></a>
 #### `pane::at_bottom`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> at_bottom{ {Pane::kFields[15], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> at_bottom{ {Pane::field_name(Pane::Field::at_bottom), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-at-left"></a>
 #### `pane::at_left`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> at_left{ {Pane::kFields[16], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> at_left{ {Pane::field_name(Pane::Field::at_left), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-at-right"></a>
 #### `pane::at_right`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> at_right{ {Pane::kFields[17], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> at_right{ {Pane::field_name(Pane::Field::at_right), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-piping"></a>
 #### `pane::piping`
 
 ```cpp
-inline constexpr BoolFieldHandle<Pane> piping{ {Pane::kFields[18], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Pane> piping{ {Pane::field_name(Pane::Field::piping), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-left"></a>
 #### `pane::left`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> left{ {Pane::kFields[19], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> left{ {Pane::field_name(Pane::Field::left), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-top"></a>
 #### `pane::top`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> top{ {Pane::kFields[20], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> top{ {Pane::field_name(Pane::Field::top), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-pane-exit-status"></a>
 #### `pane::exit_status`
 
 ```cpp
-inline constexpr NumberFieldHandle<Pane> exit_status{ {Pane::kFields[21], [](const Pane& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Pane> exit_status{ {Pane::field_name(Pane::Field::exit_status), [](const Pane& row) { /* implementation omitted */ }}};
 ```
 A pane that has not exited reads -1, which tmux cannot report: the field is `WEXITSTATUS` and so is 0 through 255, or empty. That makes `pane::exit_status == 0` exactly the panes that exited cleanly and `pane::exit_status >= 0` exactly the ones that exited at all, rather than folding "still running" into status zero.
 
@@ -4137,147 +4811,147 @@ A pane that has not exited reads -1, which tmux cannot report: the field is `WEX
 #### `client::name`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> name{ {Client::kFields[0], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Client> name{ {Client::field_name(Client::Field::name), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-session-name"></a>
 #### `client::session_name`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> session_name{ {Client::kFields[1], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Client> session_name{ {Client::field_name(Client::Field::session_name), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-read-only"></a>
 #### `client::read_only`
 
 ```cpp
-inline constexpr BoolFieldHandle<Client> read_only{ {Client::kFields[2], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Client> read_only{ {Client::field_name(Client::Field::read_only), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-tty"></a>
 #### `client::tty`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> tty{ {Client::kFields[3], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Client> tty{ {Client::field_name(Client::Field::tty), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-terminal"></a>
 #### `client::terminal`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> terminal{ {Client::kFields[8], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Client> terminal{ {Client::field_name(Client::Field::terminal), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-control-mode"></a>
 #### `client::control_mode`
 
 ```cpp
-inline constexpr BoolFieldHandle<Client> control_mode{ {Client::kFields[9], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr BoolFieldHandle<Client> control_mode{ {Client::field_name(Client::Field::control_mode), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-width"></a>
 #### `client::width`
 
 ```cpp
-inline constexpr NumberFieldHandle<Client> width{ {Client::kFields[4], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Client> width{ {Client::field_name(Client::Field::width), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-height"></a>
 #### `client::height`
 
 ```cpp
-inline constexpr NumberFieldHandle<Client> height{ {Client::kFields[5], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Client> height{ {Client::field_name(Client::Field::height), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-created"></a>
 #### `client::created`
 
 ```cpp
-inline constexpr NumberFieldHandle<Client> created{ {Client::kFields[6], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Client> created{ {Client::field_name(Client::Field::created), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-last-activity"></a>
 #### `client::last_activity`
 
 ```cpp
-inline constexpr NumberFieldHandle<Client> last_activity{ {Client::kFields[7], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Client> last_activity{ {Client::field_name(Client::Field::last_activity), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-pid"></a>
 #### `client::pid`
 
 ```cpp
-inline constexpr NumberFieldHandle<Client> pid{ {Client::kFields[10], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Client> pid{ {Client::field_name(Client::Field::pid), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-active-pane-id"></a>
 #### `client::active_pane_id`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> active_pane_id{ {Client::kFields[11], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Client, PaneIdKind> active_pane_id{ {Client::field_name(Client::Field::active_pane_id), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-flags"></a>
 #### `client::flags`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> flags{ {Client::kFields[12], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Client> flags{ {Client::field_name(Client::Field::flags), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-client-window-id"></a>
 #### `client::window_id`
 
 ```cpp
-inline constexpr StringFieldHandle<Client> window_id{ {Client::kFields[13], [](const Client& row) { /* implementation omitted */ }}};
+inline constexpr IdFieldHandle<Client, WindowIdKind> window_id{ {Client::field_name(Client::Field::window_id), [](const Client& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-command-name"></a>
 #### `command::name`
 
 ```cpp
-inline constexpr StringFieldHandle<Command> name{ {Command::kFields[0], [](const Command& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Command> name{ {Command::field_name(Command::Field::name), [](const Command& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-command-alias"></a>
 #### `command::alias`
 
 ```cpp
-inline constexpr StringFieldHandle<Command> alias{ {Command::kFields[1], [](const Command& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Command> alias{ {Command::field_name(Command::Field::alias), [](const Command& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-command-usage"></a>
 #### `command::usage`
 
 ```cpp
-inline constexpr StringFieldHandle<Command> usage{ {Command::kFields[2], [](const Command& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Command> usage{ {Command::field_name(Command::Field::usage), [](const Command& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-buffer-name"></a>
 #### `buffer::name`
 
 ```cpp
-inline constexpr StringFieldHandle<Buffer> name{ {Buffer::kFields[0], [](const Buffer& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Buffer> name{ {Buffer::field_name(Buffer::Field::name), [](const Buffer& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-buffer-size"></a>
 #### `buffer::size`
 
 ```cpp
-inline constexpr NumberFieldHandle<Buffer> size{ {Buffer::kFields[1], [](const Buffer& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Buffer> size{ {Buffer::field_name(Buffer::Field::size), [](const Buffer& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-buffer-sample"></a>
 #### `buffer::sample`
 
 ```cpp
-inline constexpr StringFieldHandle<Buffer> sample{ {Buffer::kFields[2], [](const Buffer& row) { /* implementation omitted */ }}};
+inline constexpr StringFieldHandle<Buffer> sample{ {Buffer::field_name(Buffer::Field::sample), [](const Buffer& row) { /* implementation omitted */ }}};
 ```
 
 <a id="libtmux-entities-hpp-free-symbols-buffer-created"></a>
 #### `buffer::created`
 
 ```cpp
-inline constexpr NumberFieldHandle<Buffer> created{ {Buffer::kFields[3], [](const Buffer& row) { /* implementation omitted */ }}};
+inline constexpr NumberFieldHandle<Buffer> created{ {Buffer::field_name(Buffer::Field::created), [](const Buffer& row) { /* implementation omitted */ }}};
 ```
 Epoch seconds, as tmux renders it and as `-f` would compare it; the accessor beside this one answers `sys_seconds` because that is what a caller holds.
 
@@ -4531,12 +5205,28 @@ Value-semantic filter expressions over explicit snapshots.  An expression owns e
 - [`StringFieldHandle`](#libtmux-filter-expr-hpp-stringfieldhandle)
   - [`StringFieldHandle::field`](#libtmux-filter-expr-hpp-stringfieldhandle-field)
   - [`StringFieldHandle::operator()`](#libtmux-filter-expr-hpp-stringfieldhandle-operator)
-  - [`StringFieldHandle::operator==`](#libtmux-filter-expr-hpp-stringfieldhandle-operator-2)
-  - [`StringFieldHandle::operator!=`](#libtmux-filter-expr-hpp-stringfieldhandle-operator-3)
+  - [`StringFieldHandle::operator()`](#libtmux-filter-expr-hpp-stringfieldhandle-operator-2)
+  - [`StringFieldHandle::operator==`](#libtmux-filter-expr-hpp-stringfieldhandle-operator-3)
+  - [`StringFieldHandle::operator!=`](#libtmux-filter-expr-hpp-stringfieldhandle-operator-4)
   - [`StringFieldHandle::iequals`](#libtmux-filter-expr-hpp-stringfieldhandle-iequals)
   - [`StringFieldHandle::contains`](#libtmux-filter-expr-hpp-stringfieldhandle-contains)
   - [`StringFieldHandle::starts_with`](#libtmux-filter-expr-hpp-stringfieldhandle-starts-with)
   - [`StringFieldHandle::ends_with`](#libtmux-filter-expr-hpp-stringfieldhandle-ends-with)
+- [`IdFieldHandle`](#libtmux-filter-expr-hpp-idfieldhandle)
+  - [`IdFieldHandle::field`](#libtmux-filter-expr-hpp-idfieldhandle-field)
+  - [`IdFieldHandle::operator()`](#libtmux-filter-expr-hpp-idfieldhandle-operator)
+  - [`IdFieldHandle::operator()`](#libtmux-filter-expr-hpp-idfieldhandle-operator-2)
+  - [`IdFieldHandle::as_string_field`](#libtmux-filter-expr-hpp-idfieldhandle-as-string-field)
+  - [`IdFieldHandle::operator==`](#libtmux-filter-expr-hpp-idfieldhandle-operator-3)
+  - [`IdFieldHandle::operator!=`](#libtmux-filter-expr-hpp-idfieldhandle-operator-4)
+  - [`IdFieldHandle::operator==`](#libtmux-filter-expr-hpp-idfieldhandle-operator-5)
+  - [`IdFieldHandle::operator!=`](#libtmux-filter-expr-hpp-idfieldhandle-operator-6)
+  - [`IdFieldHandle::operator==`](#libtmux-filter-expr-hpp-idfieldhandle-operator-7)
+  - [`IdFieldHandle::operator!=`](#libtmux-filter-expr-hpp-idfieldhandle-operator-8)
+  - [`IdFieldHandle::iequals`](#libtmux-filter-expr-hpp-idfieldhandle-iequals)
+  - [`IdFieldHandle::contains`](#libtmux-filter-expr-hpp-idfieldhandle-contains)
+  - [`IdFieldHandle::starts_with`](#libtmux-filter-expr-hpp-idfieldhandle-starts-with)
+  - [`IdFieldHandle::ends_with`](#libtmux-filter-expr-hpp-idfieldhandle-ends-with)
 - [`NumberFieldHandle`](#libtmux-filter-expr-hpp-numberfieldhandle)
   - [`NumberFieldHandle::field`](#libtmux-filter-expr-hpp-numberfieldhandle-field)
   - [`NumberFieldHandle::operator()`](#libtmux-filter-expr-hpp-numberfieldhandle-operator)
@@ -4957,17 +5647,24 @@ StringField<Entity> field;
 #### `StringFieldHandle::operator()`
 
 ```cpp
-[[nodiscard]] std::string_view operator()(const Entity& row) const;
+[[nodiscard]] std::string_view operator()(const Entity& row LIBTMUX_LIFETIMEBOUND) const;
 ```
 
 <a id="libtmux-filter-expr-hpp-stringfieldhandle-operator-2"></a>
+#### `StringFieldHandle::operator()`
+
+```cpp
+std::string_view operator()(const Entity&&) const = LIBTMUX_DELETED("keep the entity alive while reading a string field");
+```
+
+<a id="libtmux-filter-expr-hpp-stringfieldhandle-operator-3"></a>
 #### `StringFieldHandle::operator==`
 
 ```cpp
 [[nodiscard]] FilterExpr<Entity> operator==(std::string_view operand) const;
 ```
 
-<a id="libtmux-filter-expr-hpp-stringfieldhandle-operator-3"></a>
+<a id="libtmux-filter-expr-hpp-stringfieldhandle-operator-4"></a>
 #### `StringFieldHandle::operator!=`
 
 ```cpp
@@ -4997,6 +5694,113 @@ StringField<Entity> field;
 
 <a id="libtmux-filter-expr-hpp-stringfieldhandle-ends-with"></a>
 #### `StringFieldHandle::ends_with`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> ends_with(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle"></a>
+### `IdFieldHandle`
+
+A typed entity-id field handle. Keeps the id kind intact across filter comparisons and relation joins while still accepting plain text literals.
+
+```cpp
+template <typename Entity, typename Kind> struct IdFieldHandle;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-field"></a>
+#### `IdFieldHandle::field`
+
+```cpp
+StringField<Entity> field;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator"></a>
+#### `IdFieldHandle::operator()`
+
+```cpp
+[[nodiscard]] std::string_view operator()(const Entity& row LIBTMUX_LIFETIMEBOUND) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-2"></a>
+#### `IdFieldHandle::operator()`
+
+```cpp
+std::string_view operator()(const Entity&&) const = LIBTMUX_DELETED("keep the entity alive while reading an id field");
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-as-string-field"></a>
+#### `IdFieldHandle::as_string_field`
+
+```cpp
+[[nodiscard]] constexpr StringFieldHandle<Entity> as_string_field() const noexcept;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-3"></a>
+#### `IdFieldHandle::operator==`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> operator==(const EntityId<Kind>& operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-4"></a>
+#### `IdFieldHandle::operator!=`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> operator!=(const EntityId<Kind>& operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-5"></a>
+#### `IdFieldHandle::operator==`
+
+```cpp
+template <typename OtherKind> requires(!std::same_as<OtherKind, Kind>) FilterExpr<Entity> operator==(const EntityId<OtherKind>&) const = LIBTMUX_DELETED("compare an id field only with its own EntityId kind");
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-6"></a>
+#### `IdFieldHandle::operator!=`
+
+```cpp
+template <typename OtherKind> requires(!std::same_as<OtherKind, Kind>) FilterExpr<Entity> operator!=(const EntityId<OtherKind>&) const = LIBTMUX_DELETED("compare an id field only with its own EntityId kind");
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-7"></a>
+#### `IdFieldHandle::operator==`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> operator==(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-operator-8"></a>
+#### `IdFieldHandle::operator!=`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> operator!=(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-iequals"></a>
+#### `IdFieldHandle::iequals`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> iequals(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-contains"></a>
+#### `IdFieldHandle::contains`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> contains(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-starts-with"></a>
+#### `IdFieldHandle::starts_with`
+
+```cpp
+[[nodiscard]] FilterExpr<Entity> starts_with(std::string_view operand) const;
+```
+
+<a id="libtmux-filter-expr-hpp-idfieldhandle-ends-with"></a>
+#### `IdFieldHandle::ends_with`
 
 ```cpp
 [[nodiscard]] FilterExpr<Entity> ends_with(std::string_view operand) const;
@@ -5247,6 +6051,7 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
   - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of)
   - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of-2)
   - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of-3)
+  - [`children_of`](#libtmux-relations-hpp-free-symbols-children-of-4)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of)
   - [`RelatedMany`](#libtmux-relations-hpp-free-symbols-relatedmany)
   - [`RelatedOne`](#libtmux-relations-hpp-free-symbols-relatedone)
@@ -5257,6 +6062,7 @@ Relation quantifiers over to-many and to-one links.  The quantifier is named rat
   - [`is`](#libtmux-relations-hpp-free-symbols-is)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-2)
   - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-3)
+  - [`parent_of`](#libtmux-relations-hpp-free-symbols-parent-of-4)
 
 <a id="libtmux-relations-hpp-quantifier"></a>
 ### `Quantifier`
@@ -5294,17 +6100,22 @@ Join two listings on the id one of them carries.  A relation predicate has to re
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete("keep the child listing alive while using the relation");
+template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
 ```
-Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
 
 <a id="libtmux-relations-hpp-free-symbols-children-of-3"></a>
 #### `children_of`
 
 ```cpp
-template <typename Parent, typename Child> auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete;
+template <typename Parent, typename Child, typename Kind> [[nodiscard]] auto children_of(const std::vector<Child>& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
-Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
+
+<a id="libtmux-relations-hpp-free-symbols-children-of-4"></a>
+#### `children_of`
+
+```cpp
+template <typename Parent, typename Child, typename Kind> auto children_of(const std::vector<Child>&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED("keep the child listing alive while using the relation");
+```
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of"></a>
 #### `parent_of`
@@ -5370,17 +6181,22 @@ An absent to-one link never satisfies `is`: a window with no active pane is not 
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete("keep the parent listing alive while using the lookup or its result");
+template <typename Child, typename Parent, typename Kind> [[nodiscard]] auto parent_of(const std::vector<Parent>& rows, IdFieldHandle<Child, Kind> foreign_key, IdFieldHandle<Parent, Kind> key);
 ```
-Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
 
 <a id="libtmux-relations-hpp-free-symbols-parent-of-3"></a>
 #### `parent_of`
 
 ```cpp
-template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = delete;
+template <typename Child, typename Parent, typename Kind> auto parent_of(const std::vector<Parent>&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
 ```
-Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
+
+<a id="libtmux-relations-hpp-free-symbols-parent-of-4"></a>
+#### `parent_of`
+
+```cpp
+template <typename Child, typename Parent> auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) = LIBTMUX_DELETED( "keep the parent listing alive while using the lookup or its result");
+```
 
 <a id="libtmux-cardinality-hpp"></a>
 ## `libtmux/cardinality.hpp`
@@ -8733,6 +9549,11 @@ Binary identity.  The C++20 and C++23 builds are not ABI-compatible: every type 
 - [`Free symbols`](#libtmux-abi-hpp-free-symbols)
   - [`LIBTMUX_ABI_NAMESPACE`](#libtmux-abi-hpp-free-symbols-libtmux-abi-namespace)
   - [`LIBTMUX_ABI_NAMESPACE`](#libtmux-abi-hpp-free-symbols-libtmux-abi-namespace-2)
+  - [`LIBTMUX_DELETED`](#libtmux-abi-hpp-free-symbols-libtmux-deleted)
+  - [`LIBTMUX_DELETED`](#libtmux-abi-hpp-free-symbols-libtmux-deleted-2)
+  - [`LIBTMUX_LIFETIMEBOUND`](#libtmux-abi-hpp-free-symbols-libtmux-lifetimebound)
+  - [`LIBTMUX_LIFETIMEBOUND`](#libtmux-abi-hpp-free-symbols-libtmux-lifetimebound-2)
+  - [`LIBTMUX_LIFETIMEBOUND`](#libtmux-abi-hpp-free-symbols-libtmux-lifetimebound-3)
   - [`LIBTMUX_NAMESPACE_BEGIN`](#libtmux-abi-hpp-free-symbols-libtmux-namespace-begin)
   - [`LIBTMUX_TEST_NAMESPACE_BEGIN`](#libtmux-abi-hpp-free-symbols-libtmux-test-namespace-begin)
 
@@ -8743,7 +9564,7 @@ Binary identity.  The C++20 and C++23 builds are not ABI-compatible: every type 
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v3_cxx20
+#define LIBTMUX_ABI_NAMESPACE v4_cxx20
 ```
 Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 
@@ -8751,9 +9572,49 @@ Available when `defined(LIBTMUX_USE_TL_EXPECTED)`.
 #### `LIBTMUX_ABI_NAMESPACE`
 
 ```cpp
-#define LIBTMUX_ABI_NAMESPACE v3_cxx23
+#define LIBTMUX_ABI_NAMESPACE v4_cxx23
 ```
 Available when `!(defined(LIBTMUX_USE_TL_EXPECTED))`.
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-deleted"></a>
+#### `LIBTMUX_DELETED`
+
+```cpp
+#define LIBTMUX_DELETED(reason) delete (reason)
+```
+Available when `__cplusplus > 202302L && defined(__cpp_deleted_function)`.
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-deleted-2"></a>
+#### `LIBTMUX_DELETED`
+
+```cpp
+#define LIBTMUX_DELETED(reason) delete
+```
+Available when `!(__cplusplus > 202302L && defined(__cpp_deleted_function))`.
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-lifetimebound"></a>
+#### `LIBTMUX_LIFETIMEBOUND`
+
+```cpp
+#define LIBTMUX_LIFETIMEBOUND [[clang::lifetimebound]]
+```
+Available when `defined(__has_cpp_attribute) and __has_cpp_attribute(clang::lifetimebound)`.
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-lifetimebound-2"></a>
+#### `LIBTMUX_LIFETIMEBOUND`
+
+```cpp
+#define LIBTMUX_LIFETIMEBOUND
+```
+Available when `defined(__has_cpp_attribute) and !(__has_cpp_attribute(clang::lifetimebound))`.
+
+<a id="libtmux-abi-hpp-free-symbols-libtmux-lifetimebound-3"></a>
+#### `LIBTMUX_LIFETIMEBOUND`
+
+```cpp
+#define LIBTMUX_LIFETIMEBOUND
+```
+Available when `!(defined(__has_cpp_attribute))`.
 
 <a id="libtmux-abi-hpp-free-symbols-libtmux-namespace-begin"></a>
 #### `LIBTMUX_NAMESPACE_BEGIN`
