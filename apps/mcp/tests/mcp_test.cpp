@@ -2490,20 +2490,94 @@ TEST(McpTools, TmuxErrorIncludesKindAndDeliveryStatus) {
 }
 
 TEST(McpTools, CallContextCancelTokenCancelsWaitForText) {
-  auto registry = default_tools(ToolSelection::all());
-  ASSERT_TRUE(registry.has_value()) << registry.error();
-  auto server = Server::at_socket_name("mcp-cancel-token");
-  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  using namespace std::chrono_literals;
+  auto backend = std::make_shared<DeadlineBackend>(6ms);
+  const Server server = libtmux::detail::server_over(backend);
   libtmux::CancellationSource source;
-  source.request_stop();
+  std::thread cancel{[&source] {
+    std::this_thread::sleep_for(12ms);
+    source.request_stop();
+  }};
   libtmux::mcp::CallContext context;
   context.cancel = source.token();
-  EXPECT_TRUE(context.cancelled());
-  const auto result = registry->call(
-      *server, "wait_for_text",
-      Arguments{{"target", "%0"}, {"text", "never"}, {"timeout_ms", "5000"}}, context);
-  ASSERT_FALSE(result.has_value());
-  EXPECT_NE(result.error().message.find("cancelled"), std::string::npos);
+  const auto started = std::chrono::steady_clock::now();
+  const auto waited = all_tools().call(
+      server, "wait_for_text",
+      {{"target", "mcp"}, {"text", "never appears"}, {"timeout_ms", "1000"}}, context);
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  cancel.join();
+
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_NE(waited.error().message.find("cancelled"), std::string::npos);
+  EXPECT_FALSE(backend->timeouts().empty());
+  EXPECT_LT(elapsed, 250ms);
+}
+
+TEST(McpTools, ValidatesParameterDefaultValue) {
+  using libtmux::mcp::Parameter;
+  auto complete = default_tools(ToolSelection::all());
+  ASSERT_TRUE(complete.has_value()) << complete.error();
+  const ToolDefinition* const base = complete->find("capture_pane");
+  ASSERT_NE(base, nullptr);
+
+  const auto build_with = [&](Parameter param) {
+    ToolDefinition tool = *base;
+    tool.schema.input = {std::move(param)};
+    tool.authority.input_sinks = {
+        {tool.schema.input.front().name,
+         {libtmux::mcp::Sink{libtmux::mcp::InputSink::none}}}};
+    return ToolRegistry::create({std::move(tool)}, ToolSelection::all());
+  };
+
+  const auto make_param = [](std::string name, libtmux::mcp::ArgumentType type,
+                             bool required, std::optional<StructuredValue> def) {
+    Parameter param;
+    param.name = std::move(name);
+    param.description = "test parameter";
+    param.type = type;
+    param.required = required;
+    param.default_value = std::move(def);
+    return param;
+  };
+
+  EXPECT_FALSE(build_with(make_param("flag", libtmux::mcp::ArgumentType::boolean, true,
+                                     StructuredValue{false}))
+                   .has_value());
+
+  EXPECT_FALSE(build_with(make_param("flag", libtmux::mcp::ArgumentType::boolean, false,
+                                     StructuredValue{"false"}))
+                   .has_value());
+
+  Parameter out_of_range = make_param("count", libtmux::mcp::ArgumentType::integer,
+                                      false, StructuredValue{0});
+  out_of_range.minimum = 1;
+  out_of_range.maximum = 10;
+  EXPECT_FALSE(build_with(std::move(out_of_range)).has_value());
+
+  EXPECT_FALSE(build_with(make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                     StructuredValue{""}))
+                   .has_value());
+
+  Parameter bad_enum = make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                  StructuredValue{"ignore"});
+  bad_enum.allowed_values = {"stop", "continue"};
+  EXPECT_FALSE(build_with(std::move(bad_enum)).has_value());
+
+  EXPECT_FALSE(build_with(make_param("items", libtmux::mcp::ArgumentType::string_array,
+                                     false, StructuredValue{false}))
+                   .has_value());
+
+  Parameter valid_enum = make_param("mode", libtmux::mcp::ArgumentType::string, false,
+                                    StructuredValue{"stop"});
+  valid_enum.allowed_values = {"stop", "continue"};
+  EXPECT_TRUE(build_with(std::move(valid_enum)).has_value());
+}
+
+TEST(McpTools, EscapedFormatRequestMatchesWireGrammar) {
+  constexpr std::array<std::string_view, 2> fields{"pane_id", "pane_title"};
+  const std::string request = libtmux::mcp::detail::escaped_format_request(fields);
+  const std::string expected = libtmux::detail::format_request(fields);
+  EXPECT_EQ(request, expected);
 }
 
 TEST(McpTools, ValidatesEveryNestedSendKeysBatchRowBeforeDispatch) {

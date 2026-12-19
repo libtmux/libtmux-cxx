@@ -64,10 +64,7 @@ ToolError tmux_error(const CommandFailure& error) {
   return ToolError{error.kind == FailureKind::validation, libtmux::to_string(error)};
 }
 
-namespace {
-
-[[nodiscard]] std::string
-escaped_format_request(std::span<const std::string_view> fields) {
+std::string escaped_format_request(std::span<const std::string_view> fields) {
   std::string request;
   for (const std::string_view field : fields) {
     request += "#{s/";
@@ -85,6 +82,8 @@ escaped_format_request(std::span<const std::string_view> fields) {
   }
   return request;
 }
+
+namespace {
 
 [[nodiscard]] std::string shell_quote(std::string_view value) {
   std::string quoted{"'"};

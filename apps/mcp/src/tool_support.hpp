@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -261,6 +262,8 @@ parse_linux_process_generation(std::string_view stat);
 [[nodiscard]] ToolOutput output(StructuredValue::Object structured,
                                 std::optional<std::size_t> maximum_response_bytes = {});
 [[nodiscard]] ToolError tmux_error(const CommandFailure& error);
+[[nodiscard]] std::string
+escaped_format_request(std::span<const std::string_view> fields);
 [[nodiscard]] libtmux::expected<PaneInputCaller, ToolError>
 parse_pane_input_caller(std::optional<std::string> tmux,
                         std::optional<std::string> tmux_pane,

@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "libtmux/server.hpp"
@@ -347,6 +348,62 @@ validate_definition(const ToolDefinition& tool) {
                                              parameter.allowed_values.end()}
                   .size() != parameter.allowed_values.size()) {
         return libtmux::unexpected("invalid schema field enum: " + parameter.name);
+      }
+    }
+    if (parameter.default_value.has_value()) {
+      if (parameter.required) {
+        return libtmux::unexpected("required schema field must not set a default: " +
+                                   parameter.name);
+      }
+      const auto& storage = parameter.default_value->value;
+      switch (parameter.type) {
+      case ArgumentType::boolean:
+        if (!std::holds_alternative<bool>(storage)) {
+          return libtmux::unexpected("schema field default must be boolean: " +
+                                     parameter.name);
+        }
+        break;
+      case ArgumentType::integer: {
+        const auto* value = std::get_if<std::int64_t>(&storage);
+        if (value == nullptr) {
+          return libtmux::unexpected("schema field default must be integer: " +
+                                     parameter.name);
+        }
+        if ((parameter.minimum.has_value() && *value < *parameter.minimum) ||
+            (parameter.maximum.has_value() && *value > *parameter.maximum)) {
+          return libtmux::unexpected("schema field default is out of range: " +
+                                     parameter.name);
+        }
+        break;
+      }
+      case ArgumentType::string: {
+        const auto* value = std::get_if<std::string>(&storage);
+        if (value == nullptr) {
+          return libtmux::unexpected("schema field default must be string: " +
+                                     parameter.name);
+        }
+        if (value->empty() && !parameter.allow_empty) {
+          return libtmux::unexpected("schema field default must not be empty: " +
+                                     parameter.name);
+        }
+        if (parameter.maximum_length.has_value() &&
+            value->size() > *parameter.maximum_length) {
+          return libtmux::unexpected("schema field default exceeds maximum length: " +
+                                     parameter.name);
+        }
+        if (!parameter.allowed_values.empty() &&
+            std::ranges::find(parameter.allowed_values, *value) ==
+                parameter.allowed_values.end()) {
+          return libtmux::unexpected("schema field default is not in enum: " +
+                                     parameter.name);
+        }
+        break;
+      }
+      case ArgumentType::string_array:
+      case ArgumentType::read_calls:
+      case ArgumentType::send_key_operations:
+        return libtmux::unexpected("composite schema field must not set a default: " +
+                                   parameter.name);
       }
     }
     if (!tool.authority.input_sinks.contains(parameter.name)) {

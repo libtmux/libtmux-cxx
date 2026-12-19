@@ -1,6 +1,5 @@
 #include "dispatcher.hpp"
 
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -85,10 +84,16 @@ public:
   }
 
   void cancel(const json& id) {
-    std::lock_guard lock{mutex_};
-    const auto found = active_.find(request_key(id));
-    if (found != active_.end()) {
-      found->second->request_stop();
+    std::shared_ptr<libtmux::CancellationSource> target;
+    {
+      std::lock_guard lock{mutex_};
+      const auto found = active_.find(request_key(id));
+      if (found != active_.end()) {
+        target = found->second;
+      }
+    }
+    if (target) {
+      target->request_stop();
     }
   }
 
@@ -98,6 +103,7 @@ public:
   // cancelled, which is what keeps a blocking wait_for_text from holding the
   // process open for its whole timeout.
   void finish() {
+    std::vector<std::shared_ptr<libtmux::CancellationSource>> pending;
     {
       std::unique_lock lock{mutex_};
       if (workers_.empty()) {
@@ -108,11 +114,15 @@ public:
       const bool drained = settled_.wait_for(
           lock, kShutdownGrace, [this] { return queue_.empty() && in_flight_ == 0U; });
       if (!drained) {
+        pending.reserve(active_.size());
         for (const auto& [key, cancellation] : active_) {
           static_cast<void>(key);
-          cancellation->request_stop();
+          pending.push_back(cancellation);
         }
       }
+    }
+    for (const auto& cancellation : pending) {
+      cancellation->request_stop();
     }
     ready_.notify_all();
     for (std::thread& worker : workers_) {

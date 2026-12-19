@@ -1056,35 +1056,27 @@ TEST_F(McpProtocol, PublishesTheEffectiveCrossPortCatalog) {
   EXPECT_EQ(operation["properties"]["literal"]["default"], false);
   EXPECT_EQ(schema["properties"]["timeout_ms"]["default"], 10000);
 
-  const auto find_tool = [&](std::string_view name) -> const json& {
+  const auto find_tool = [&](std::string_view name) -> const json* {
     const auto it = std::ranges::find(
         tools, name, [](const json& tool) { return tool["name"].get<std::string>(); });
     EXPECT_NE(it, tools.end()) << name;
-    return *it;
+    return it == tools.end() ? nullptr : &*it;
   };
-  EXPECT_EQ(
-      find_tool("capture_pane")["inputSchema"]["properties"]["history"]["default"],
-      false);
-  EXPECT_EQ(
-      find_tool("capture_since")["inputSchema"]["properties"]["cursor"]["default"], 0);
-  EXPECT_EQ(
-      find_tool(
-          "call_read_tools_batch")["inputSchema"]["properties"]["onError"]["default"],
-      "stop");
-  EXPECT_EQ(
-      find_tool("send_keys_batch")["inputSchema"]["properties"]["onError"]["default"],
-      "stop");
-  EXPECT_EQ(find_tool("paste_text")["inputSchema"]["properties"]["enter"]["default"],
-            false);
-  EXPECT_EQ(find_tool("respawn_pane")["inputSchema"]["properties"]["force"]["default"],
-            false);
-  EXPECT_EQ(
-      find_tool("respawn_pane")["inputSchema"]["properties"]["killFirst"]["default"],
-      false);
-  EXPECT_EQ(
-      find_tool(
-          "run_shell_command")["inputSchema"]["properties"]["timeoutMs"]["default"],
-      30000);
+  const auto expect_default = [&](std::string_view tool_name, std::string_view param,
+                                  const json& expected) {
+    const json* tool = find_tool(tool_name);
+    ASSERT_NE(tool, nullptr) << tool_name;
+    EXPECT_EQ((*tool)["inputSchema"]["properties"][param]["default"], expected)
+        << tool_name << '.' << param;
+  };
+  expect_default("capture_pane", "history", false);
+  expect_default("capture_since", "cursor", 0);
+  expect_default("call_read_tools_batch", "onError", "stop");
+  expect_default("send_keys_batch", "onError", "stop");
+  expect_default("paste_text", "enter", false);
+  expect_default("respawn_pane", "force", false);
+  expect_default("respawn_pane", "killFirst", false);
+  expect_default("run_shell_command", "timeoutMs", 30000);
   const auto init_it = std::ranges::find_if(messages, [](const json& msg) {
     return msg.contains("result") && msg["result"].contains("instructions");
   });
