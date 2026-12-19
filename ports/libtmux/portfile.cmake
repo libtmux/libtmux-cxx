@@ -4,7 +4,7 @@ vcpkg_from_github(
   OUT_SOURCE_PATH SOURCE_PATH
   REPO libtmux/libtmux-cxx
   REF "v${VERSION}"
-  SHA512 ea8cbf8c28d4bbc5df05095f89ad658ba8971e1a595ab49e5822640dc2939bf088e9377b0ac7299e0217ec46a0bfadd8e6dd523c39a5ec7c50b04fff911fd033
+  SHA512 9304a451d2a665e1344eafb41c1fc824b31d62157b4a39b7a75f1369fb26121b4d82e3d55cf422410ca19f73fd157f1113febb895254ffbdaa6e124b8781568a
   HEAD_REF master)
 
 vcpkg_check_features(
