@@ -145,7 +145,7 @@ void notify_runtime_completion_observer() noexcept {
 
 namespace detail {
 
-void set_async_runtime::runtime_launch_observer_for_test(
+void set_runtime_launch_observer_for_test(
     std::function<void(const ProcessRequest&)> observer) {
   std::lock_guard lock{async_runtime::launch_observer_mutex};
   async_runtime::runtime_launch_observer = std::move(observer);
@@ -156,8 +156,7 @@ void fail_next_runtime_action_for_test(RuntimeFailurePoint point) {
   async_runtime::runtime_action_failure = point;
 }
 
-void set_async_runtime::runtime_completion_observer_for_test(
-    std::function<void()> observer) {
+void set_runtime_completion_observer_for_test(std::function<void()> observer) {
   std::lock_guard lock{async_runtime::launch_observer_mutex};
   async_runtime::runtime_completion_observer = std::move(observer);
 }
