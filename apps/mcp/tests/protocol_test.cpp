@@ -537,7 +537,7 @@ protected:
       if (!waited.has_value()) {
         return libtmux::unexpected(waited.error().diagnostic);
       }
-      if (!waited->matched) {
+      if (!waited->matched()) {
         return libtmux::unexpected("the pane never showed " + text);
       }
       return {};

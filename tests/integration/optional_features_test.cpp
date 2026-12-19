@@ -108,16 +108,16 @@ TEST(OptionalFeatures, WaitForTextOnlyStreamsFrom37AndPollsBefore) {
   int attached = 0;
   libtmux::WaitOptions options;
   options.timeout = std::chrono::seconds{8};
-  options.sent = [&command](std::string_view) {
+  options.hooks.sent = [&command](std::string_view) {
     return std::vector<std::string>{command};
   };
-  options.observe_control_client = [&attached](std::int64_t) {
+  options.hooks.observe_control_client = [&attached](std::int64_t) {
     ++attached;
     return std::shared_ptr<void>{};
   };
   const auto waited = pane->wait_for_text("streamed-marker", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->matched) << waited->text;
+  EXPECT_TRUE(waited->matched()) << waited->text;
   if (lane.running < Version{.major = 3, .minor = 7}) {
     EXPECT_EQ(attached, 0) << "a control client must not attach below 3.7";
     EXPECT_EQ(waited->path, libtmux::WaitPath::capture_polling);

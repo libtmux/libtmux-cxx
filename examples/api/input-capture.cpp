@@ -55,7 +55,7 @@ int main() {
     std::fprintf(stderr, "%s\n", ready.error().diagnostic.c_str());
     return 1;
   }
-  if (!ready->matched) {
+  if (!ready->matched()) {
     std::fputs("reader did not become ready\n", stderr);
     return 1;
   }
@@ -75,7 +75,7 @@ int main() {
     std::fprintf(stderr, "%s\n", answered.error().diagnostic.c_str());
     return 1;
   }
-  if (!answered->matched) {
+  if (!answered->matched()) {
     std::fputs("reader did not confirm the input\n", stderr);
     return 1;
   }

@@ -54,7 +54,7 @@ namespace {
   }
   // `wanted` is on screen but the pane did not produce it. Said out loud, so a
   // caller can tell this from a plain, silent timeout.
-  if (result.present_unconfirmed) {
+  if (result.outcome == libtmux::WaitOutcome::timed_out_unconfirmed) {
     mode += "-unconfirmed";
   }
   return mode;
@@ -64,16 +64,16 @@ namespace {
 // output schema admits `pane_id` only as a real pane ID.
 [[nodiscard]] ToolOutput wait_output(const libtmux::WaitResult& result,
                                      std::string_view mode, long long elapsed_ms,
-                                     std::string_view pane_id) {
+                                     const std::optional<std::string>& pane_id) {
   StructuredValue::Object structured{
       {"elapsed_ms", StructuredValue{elapsed_ms}},
-      {"matched", StructuredValue{result.matched}},
+      {"matched", StructuredValue{result.matched()}},
       {"matched_at_entry", StructuredValue{result.matched_at_entry}},
       {"mode", StructuredValue{std::string{mode}}},
       {"text", StructuredValue{result.text}},
-      {"timed_out", StructuredValue{result.timed_out}}};
-  if (!pane_id.empty()) {
-    structured.emplace("pane_id", StructuredValue{std::string{pane_id}});
+      {"timed_out", StructuredValue{result.timed_out()}}};
+  if (pane_id.has_value() && !pane_id->empty()) {
+    structured.emplace("pane_id", StructuredValue{*pane_id});
   }
   return output(std::move(structured));
 }
@@ -148,9 +148,11 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
       server, *argument(arguments, "target"), identity_timeout);
   const auto seen_recent = std::make_shared<std::set<std::string>>();
   const auto input_pending = std::make_shared<bool>(false);
-  options.input_pending = [input_pending](std::string_view) { return *input_pending; };
-  options.sent = [identity, seen_recent,
-                  input_pending](std::string_view pane_id) -> std::vector<std::string> {
+  options.hooks.input_pending = [input_pending](std::string_view) {
+    return *input_pending;
+  };
+  options.hooks.sent = [identity, seen_recent, input_pending](
+                           std::string_view pane_id) -> std::vector<std::string> {
     if (!identity.has_value()) {
       return {};
     }
@@ -165,9 +167,9 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
     }
     return discounted;
   };
-  options.cancelled = [&context] { return context.cancelled(); };
-  options.on_progress = [&context, budget](std::chrono::milliseconds elapsed,
-                                           libtmux::WaitPath path) {
+  options.hooks.cancelled = [&context] { return context.cancelled(); };
+  options.hooks.on_progress = [&context, budget](std::chrono::milliseconds elapsed,
+                                                 libtmux::WaitPath path) {
     const auto completed = std::min(elapsed, budget);
     context.report(static_cast<double>(completed.count()),
                    static_cast<double>(budget.count()),
@@ -177,7 +179,7 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
   // `list_sessions`/`get_session_info` must not read that connection's client
   // as somebody attached — an agent deciding whether it is safe to act on a
   // session should not see its own observation as another user.
-  options.observe_control_client = [](std::int64_t pid) -> std::shared_ptr<void> {
+  options.hooks.observe_control_client = [](std::int64_t pid) -> std::shared_ptr<void> {
     return std::make_shared<OwnObservationClient>(pid);
   };
 
@@ -194,8 +196,8 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
   }
   // The pane, or its server, went away mid-wait. That is a failed wait with
   // what was on screen, and nothing to start again on.
-  if (waited->pane_died) {
-    std::string message = waited->reason;
+  if (waited->pane_died()) {
+    std::string message = waited->reason.value_or("pane disappeared");
     if (!waited->text.empty()) {
       message += "; the output so far was:\n" + waited->text;
     }

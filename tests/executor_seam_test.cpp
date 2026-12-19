@@ -372,10 +372,12 @@ TEST(ExecutorSeam, AWaitEndsAsPaneDiedWhenTheCaptureFindsNoServer) {
   const auto waited = server->wait_for_text("%1", "never printed", options);
 
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->pane_died);
-  EXPECT_FALSE(waited->timed_out);
+  EXPECT_TRUE(waited->pane_died());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::pane_died);
+  EXPECT_FALSE(waited->timed_out());
   EXPECT_EQ(waited->text, "booting\n");
-  EXPECT_NE(waited->reason.find("no server running"), std::string::npos);
+  ASSERT_TRUE(waited->reason.has_value());
+  EXPECT_NE(waited->reason->find("no server running"), std::string::npos);
   EXPECT_EQ(executor->probes(), 0) << "the capture's own words were proof enough";
 }
 
@@ -395,7 +397,8 @@ TEST(ExecutorSeam, AWaitEndsAsPaneDiedWhenTheServerExitedUnderTheCapture) {
   const auto waited = server->wait_for_text("%1", "never printed", options);
 
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_TRUE(waited->pane_died);
+  EXPECT_TRUE(waited->pane_died());
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::pane_died);
   EXPECT_EQ(waited->reason, "server exited unexpectedly");
   EXPECT_EQ(executor->probes(), 0) << "the capture's own words were proof enough";
 }
@@ -415,8 +418,8 @@ TEST(ExecutorSeam, AWaitDistinguishesAnInterruptedCaptureFromABlankPane) {
     const auto waited = server->wait_for_text("%1", "never printed", options);
 
     ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-    EXPECT_TRUE(waited->pane_died);
-    EXPECT_FALSE(waited->timed_out);
+    EXPECT_TRUE(waited->pane_died());
+    EXPECT_FALSE(waited->timed_out());
     EXPECT_EQ(waited->text, reply.empty() ? "booting\n" : "\n");
   }
 }
