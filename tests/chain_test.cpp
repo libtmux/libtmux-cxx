@@ -154,4 +154,90 @@ TEST(KeyNames, RejectsAFunctionKeyTooLongToAccumulate) {
   EXPECT_TRUE(libtmux::is_key_name("F12"));
 }
 
+TEST(Chain, RejectsInvalidTargetsAndTypedIds) {
+  for (const std::string_view bad : {"", "   ", "a\nb", "a\x7f"}) {
+    Chain text;
+    text.send_text(bad, "hello");
+    EXPECT_FALSE(text.valid());
+
+    Chain key;
+    key.send_key(bad, "Enter");
+    EXPECT_FALSE(key.valid());
+
+    Chain line;
+    line.send_line(bad, "echo hi");
+    EXPECT_FALSE(line.valid());
+
+    Chain split;
+    split.split_window(bad, {.horizontal = true});
+    EXPECT_FALSE(split.valid());
+  }
+
+  Chain bad_session;
+  bad_session.new_window(libtmux::SessionId{"work"}, "editor");
+  EXPECT_FALSE(bad_session.valid());
+
+  Chain bad_window;
+  bad_window.split_window(libtmux::WindowId{"%1"});
+  EXPECT_FALSE(bad_window.valid());
+
+  Chain bad_pane;
+  bad_pane.send_line(libtmux::PaneId{}, "echo hi");
+  EXPECT_FALSE(bad_pane.valid());
+
+  Chain bad_percent;
+  bad_percent.split_window("%0", {.percentage = 0});
+  EXPECT_FALSE(bad_percent.valid());
+
+  Chain bad_env;
+  bad_env.new_session({.name = "bad", .environment = {{"A=B", "1"}}});
+  EXPECT_FALSE(bad_env.valid());
+}
+
+TEST(Chain, OptionStructsAndTypedIdsRunAndEscapeLiterals) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto server = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(server.has_value());
+
+  const auto session = server->session(fixture->session_name());
+  ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
+  const auto window = session->active_window();
+  ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
+  const auto pane = window->active_pane();
+  ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
+
+  const std::string literal{"opt-#{session_name}"};
+  Chain chain;
+  chain
+      .new_session({.name = literal,
+                    .first_window_name = literal,
+                    .environment = {{"CHAIN_SECRET", "s3cr3t"}}})
+      .new_window(session->id(), {.name = literal})
+      .split_window(window->id(), {.horizontal = true, .percentage = 40})
+      .send_line(pane->id(), "printf 'chain-line-ok\\n'")
+      .send_line(pane->id(), "");
+  ASSERT_TRUE(chain.valid()) << chain.error();
+  ASSERT_TRUE(server->run_chain(chain).has_value());
+
+  const auto waited =
+      pane->wait_for_text("chain-line-ok", {.timeout = std::chrono::seconds{5}});
+  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+  EXPECT_TRUE(waited->matched());
+
+  const auto sessions = server->sessions();
+  ASSERT_TRUE(sessions.has_value()) << sessions.error().diagnostic;
+  auto created = *sessions | matching(libtmux::session::name == literal);
+  EXPECT_NE(first(created), nullptr);
+
+  const auto windows = server->windows();
+  ASSERT_TRUE(windows.has_value()) << windows.error().diagnostic;
+  auto created_win = *windows | matching(window::name == literal);
+  EXPECT_NE(first(created_win), nullptr);
+
+  const auto panes = server->panes();
+  ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
+  EXPECT_GE(panes->size(), 3U);
+}
+
 } // namespace
