@@ -12,13 +12,14 @@
 // The only header here that names a test framework. Suites using another one
 // take `tmux_version.hpp` and write their own skip.
 
+#include "libtmux/abi.hpp"
 #include "libtmux/testing/tmux_version.hpp"
 
 #include <cstdint>
 
 #include <gtest/gtest.h>
 
-namespace libtmux::test {
+LIBTMUX_TEST_NAMESPACE_BEGIN
 
 /// Whether `running` ranks below the release `major.minor`. A `next-` build
 /// ranks below the release it leads to.
@@ -27,7 +28,7 @@ namespace libtmux::test {
   return running < Version{.major = major, .minor = minor};
 }
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END
 
 /// Skip unless tmux is at least the release `major.minor`, naming what is
 /// missing below it. A `next-` build of `major.minor` ranks below it and is

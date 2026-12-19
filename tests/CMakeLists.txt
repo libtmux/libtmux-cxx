@@ -1149,6 +1149,14 @@ if(NOT LIBTMUX_ENABLE_FAULT_INJECTION AND NOT WIN32)
   endif()
 endif()
 
+add_test(
+  NAME libtmux.source.no_direct_expected_include
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${PROJECT_SOURCE_DIR}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/check_expected_includes.cmake")
+set_tests_properties(
+  libtmux.source.no_direct_expected_include
+  PROPERTIES LABELS "contract" TIMEOUT 30)
+
 # Deliberately no `src/` on the include path: the point of this suite is that a
 # consumer can supply a transport through the installed headers alone.
 add_executable(libtmux_executor_seam_test executor_seam_test.cpp)

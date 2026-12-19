@@ -26,3 +26,11 @@
 #define LIBTMUX_NAMESPACE_END                                                          \
   }                                                                                    \
   }
+
+#define LIBTMUX_TEST_NAMESPACE_BEGIN                                                   \
+  namespace libtmux::test {                                                            \
+  inline namespace LIBTMUX_ABI_NAMESPACE {
+
+#define LIBTMUX_TEST_NAMESPACE_END                                                     \
+  }                                                                                    \
+  }

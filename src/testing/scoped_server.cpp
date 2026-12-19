@@ -10,7 +10,6 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
-#include <expected>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -31,7 +30,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace libtmux::test {
+LIBTMUX_TEST_NAMESPACE_BEGIN
 namespace {
 
 using detail::ChildProcess;
@@ -238,7 +237,7 @@ struct ScopedTmuxServer::State {
   }
 
   std::vector<std::string> initial_selector() const {
-    if (mode == SocketMode::Name) {
+    if (mode == SocketMode::name) {
       return {"-N", "-L", socket_name};
     }
     return {"-N", "-S", socket_path.string()};
@@ -362,7 +361,7 @@ ScopedTmuxServer::start(ScopedTmuxServerOptions options) {
                           state->private_tree.string());
 
   std::vector<std::string> server_arguments{"-D", "-u", "-f", "/dev/null"};
-  if (state->mode == SocketMode::Name) {
+  if (state->mode == SocketMode::name) {
     // Short, and not the namespace. `tmux -L` resolves under `$TMUX_TMPDIR`,
     // which is already the namespaced private tree, so a namespaced name adds
     // no isolation — and it adds its length to a path that must fit in
@@ -440,11 +439,11 @@ ScopedTmuxServer::start(ScopedTmuxServerOptions options) {
       wait_for_next_probe(deadline);
       continue;
     }
-    if (state->mode == SocketMode::Path && resolved_path != state->socket_path) {
+    if (state->mode == SocketMode::path && resolved_path != state->socket_path) {
       return libtmux::unexpected(
           "resolved tmux socket path does not match the exact socket path");
     }
-    if (state->mode == SocketMode::Name) {
+    if (state->mode == SocketMode::name) {
       auto contained = path_is_within(resolved_path, state->private_tree);
       if (!contained.has_value()) {
         return libtmux::unexpected(contained.error());
@@ -518,11 +517,11 @@ ScopedTmuxServer::ScopedTmuxServer(ScopedTmuxServer&&) noexcept = default;
 ScopedTmuxServer& ScopedTmuxServer::operator=(ScopedTmuxServer&&) noexcept = default;
 
 SocketMode ScopedTmuxServer::socket_mode() const noexcept {
-  return state_ ? state_->mode : SocketMode::Path;
+  return state_ ? state_->mode : SocketMode::path;
 }
 
 std::optional<std::string_view> ScopedTmuxServer::socket_name() const noexcept {
-  if (!state_ || state_->mode != SocketMode::Name) {
+  if (!state_ || state_->mode != SocketMode::name) {
     return std::nullopt;
   }
   return state_->socket_name;
@@ -606,4 +605,4 @@ bool ScopedTmuxServer::is_alive() const {
   return state_ && state_->server && state_->server->is_running();
 }
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END

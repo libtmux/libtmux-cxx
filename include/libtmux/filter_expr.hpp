@@ -348,7 +348,7 @@ template <typename Entity> struct BoolFieldHandle {
 
   [[nodiscard]] bool operator()(const Entity& row) const { return field.read(row); }
 
-  [[nodiscard]] operator FilterExpr<Entity>() const { // NOLINT(*-explicit-*)
+  [[nodiscard]] operator FilterExpr<Entity>() const {
     return FilterExpr<Entity>{typename FilterExpr<Entity>::BoolTest{field, true}};
   }
   template <FlagOperand Operand>

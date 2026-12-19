@@ -10,12 +10,13 @@
 // No test framework is involved. `capabilities.hpp` layers GoogleTest skip
 // macros on top; a suite on Catch2 or doctest uses this directly.
 
+#include "libtmux/abi.hpp"
 #include "libtmux/version.hpp"
 
 #include <filesystem>
 #include <string>
 
-namespace libtmux::test {
+LIBTMUX_TEST_NAMESPACE_BEGIN
 
 /// Resolved once per distinct binary and cached. A tmux that cannot be run or
 /// whose version cannot be parsed reports as the newest possible version, so
@@ -26,4 +27,4 @@ namespace libtmux::test {
 [[nodiscard]] std::string
 describe_running_tmux(const std::filesystem::path& tmux_binary = "tmux");
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END

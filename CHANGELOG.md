@@ -29,6 +29,15 @@ was recorded as it landed.
 
   After: `if (const auto* row = first(rows)) use(row->name());`
 
+- Wrap `libtmux::test` in the inline ABI namespace (`v3_cxx20` / `v3_cxx23`)
+  and rename `SocketMode::Name` / `SocketMode::Path` to `SocketMode::name` /
+  `SocketMode::path`. Source- and ABI-breaking for `libtmux::testing`. Update
+  enumerator names and rebuild consumers linking `libtmux::testing`. (#249)
+
+  Before: `libtmux::test::SocketMode::Path`
+
+  After: `libtmux::test::SocketMode::path`
+
 ### Borrowed views
 
 - `capture_lines`, `parse`, `children_of` and `parent_of` name the input to keep
@@ -67,8 +76,19 @@ was recorded as it landed.
 - Add `command_sender` in `<libtmux/execution.hpp>` for NVIDIA stdexec.
   Admitted commands leave the scheduler worker available for other work. (#61)
 
+### Options and keys
+
+- Parse option array indices in `parse_option` with overflow-checked
+  `std::from_chars`. (#249)
+- Make `is_function_key` and `is_key_name` `constexpr` and restrict
+  single-byte keys to printable ASCII (`[0x20, 0x7F)`), rejecting DEL (`0x7F`)
+  and lone high bytes (`>= 0x80`). (#249)
+
 ### Development
 
+- Remove direct `#include <expected>` outside `include/libtmux/expected.hpp`
+  and enforce the rule with the `libtmux.source.no_direct_expected_include`
+  contract check. (#249)
 - CI type-checks the support scripts and the Sphinx configuration together on
   Python 3.10. (#198)
 

@@ -78,9 +78,9 @@ static_assert(std::is_nothrow_move_assignable_v<libtmux::test::ScopedTmuxServer>
 
 TEST(ScopedTmuxServer, StartsByNameAndExposesResolvedPath) {
   auto server =
-      libtmux::test::ScopedTmuxServer::start({.mode = libtmux::test::SocketMode::Name});
+      libtmux::test::ScopedTmuxServer::start({.mode = libtmux::test::SocketMode::name});
   ASSERT_TRUE(server.has_value());
-  EXPECT_EQ(server->socket_mode(), libtmux::test::SocketMode::Name);
+  EXPECT_EQ(server->socket_mode(), libtmux::test::SocketMode::name);
   EXPECT_TRUE(server->socket_name().has_value());
   EXPECT_FALSE(server->socket_path().empty());
   const auto prefix = server->command_prefix();
@@ -101,9 +101,9 @@ TEST(ScopedTmuxServer, StartsByNameAndExposesResolvedPath) {
 // start, reporting only "File name too long".
 TEST(ScopedTmuxServer, SocketNameDoesNotGrowWithTheNamespace) {
   auto brief = libtmux::test::ScopedTmuxServer::start(
-      {.mode = libtmux::test::SocketMode::Name, .socket_namespace = {.label = "a"}});
+      {.mode = libtmux::test::SocketMode::name, .socket_namespace = {.label = "a"}});
   auto verbose = libtmux::test::ScopedTmuxServer::start(
-      {.mode = libtmux::test::SocketMode::Name,
+      {.mode = libtmux::test::SocketMode::name,
        .socket_namespace = {.label = "libtmux-cxx-suite"}});
   ASSERT_TRUE(brief.has_value()) << brief.error();
   ASSERT_TRUE(verbose.has_value()) << verbose.error();
@@ -199,13 +199,13 @@ TEST(ScopedTmuxServer, FakeTraceProvesArgvAndSanitizedChildEnvironment) {
   {
     auto by_name = libtmux::test::ScopedTmuxServer::start(
         {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH,
-         .mode = libtmux::test::SocketMode::Name});
+         .mode = libtmux::test::SocketMode::name});
     ASSERT_TRUE(by_name.has_value()) << by_name.error();
   }
   {
     auto by_path = libtmux::test::ScopedTmuxServer::start(
         {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH,
-         .mode = libtmux::test::SocketMode::Path});
+         .mode = libtmux::test::SocketMode::path});
     ASSERT_TRUE(by_path.has_value()) << by_path.error();
   }
 
@@ -287,13 +287,22 @@ TEST(ScopedTmuxServer, EncodesSessionNameInsideConditionalCommandList) {
 
 TEST(ScopedTmuxServer, StartsByExactPath) {
   auto server =
-      libtmux::test::ScopedTmuxServer::start({.mode = libtmux::test::SocketMode::Path});
+      libtmux::test::ScopedTmuxServer::start({.mode = libtmux::test::SocketMode::path});
   ASSERT_TRUE(server.has_value());
-  EXPECT_EQ(server->socket_mode(), libtmux::test::SocketMode::Path);
+  EXPECT_EQ(server->socket_mode(), libtmux::test::SocketMode::path);
   EXPECT_FALSE(server->socket_name().has_value());
   const auto prefix = server->command_prefix();
   ASSERT_EQ(prefix.size(), 3U);
   EXPECT_EQ(prefix[1], "-S");
   EXPECT_EQ(prefix[2], server->socket_path().string());
   EXPECT_TRUE(server->is_alive());
+}
+
+TEST(ScopedTmuxServer, UsesExpectedAbiInlineNamespace) {
+#if defined(LIBTMUX_USE_TL_EXPECTED)
+  constexpr auto mode = libtmux::test::v3_cxx20::SocketMode::path;
+#else
+  constexpr auto mode = libtmux::test::v3_cxx23::SocketMode::path;
+#endif
+  EXPECT_EQ(mode, libtmux::test::SocketMode::path);
 }

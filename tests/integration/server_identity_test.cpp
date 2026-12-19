@@ -244,7 +244,7 @@ selector_name(const testing::TestParamInfo<StartableSelector>& information) {
 
 TEST_P(StartableServerIdentity, PublishesTheCreatedServersExactIdentity) {
   libtmux::test::ScopedTmuxServerOptions owner_options;
-  owner_options.mode = libtmux::test::SocketMode::Name;
+  owner_options.mode = libtmux::test::SocketMode::name;
   auto owner = libtmux::test::ScopedTmuxServer::start(std::move(owner_options));
   ASSERT_TRUE(owner.has_value()) << owner.error();
   const libtmux::test::EnvironmentGuard tmpdir{"TMUX_TMPDIR",
@@ -710,7 +710,7 @@ TEST(ServerIdentity, AHandleOpenedBeforeTheSocketExistsNeverAcquiresAServer) {
 // them two.
 TEST(ServerIdentity, ANameAndThePathItResolvesToAreOneServer) {
   libtmux::test::ScopedTmuxServerOptions options;
-  options.mode = libtmux::test::SocketMode::Name;
+  options.mode = libtmux::test::SocketMode::name;
   auto fixture = libtmux::test::ScopedTmuxServer::start(std::move(options));
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const auto name = fixture->socket_name();
@@ -743,7 +743,7 @@ TEST(ServerIdentity, ANameAndThePathItResolvesToAreOneServer) {
 // deciding two servers are one.
 TEST(ServerIdentity, ResolutionAgreesWithTheRunningTmux) {
   libtmux::test::ScopedTmuxServerOptions options;
-  options.mode = libtmux::test::SocketMode::Name;
+  options.mode = libtmux::test::SocketMode::name;
   auto fixture = libtmux::test::ScopedTmuxServer::start(std::move(options));
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const auto name = fixture->socket_name();
@@ -797,12 +797,21 @@ TEST(ServerFromEnvironment, RefusesWhenNotRunningInsideTmux) {
 }
 
 TEST(ServerFromEnvironment, RefusesAValueThatNamesNoSocket) {
-  const libtmux::test::EnvironmentGuard inside{"TMUX", ",1,0"};
+  for (const std::string_view value : {",1,0", ","}) {
+    const libtmux::test::EnvironmentGuard inside{"TMUX", value};
+    const auto server = Server::from_env();
+    ASSERT_FALSE(server.has_value()) << value;
+    EXPECT_EQ(server.error().kind, libtmux::FailureKind::validation) << value;
+    EXPECT_NE(server.error().diagnostic.find("no socket path"), std::string::npos)
+        << server.error().diagnostic;
+  }
+}
+
+TEST(ServerFromEnvironment, HandlesValueWithoutCommasWithoutUnderflow) {
+  const libtmux::test::EnvironmentGuard inside{"TMUX", "/tmp/no-commas"};
   const auto server = Server::from_env();
-  ASSERT_FALSE(server.has_value());
-  EXPECT_EQ(server.error().kind, libtmux::FailureKind::validation);
-  EXPECT_NE(server.error().diagnostic.find("no socket path"), std::string::npos)
-      << server.error().diagnostic;
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  EXPECT_EQ(server->socket_path(), "/tmp/no-commas");
 }
 
 TEST(ServerFromEnvironment, ReachesTheServerTheValueNames) {

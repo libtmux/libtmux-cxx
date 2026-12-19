@@ -315,7 +315,7 @@ TEST(ScopedTmuxServerFailure, RejectsResolvedPathThatDiffersFromExactSelector) {
 
   auto server = libtmux::test::ScopedTmuxServer::start(
       {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH,
-       .mode = libtmux::test::SocketMode::Path,
+       .mode = libtmux::test::SocketMode::path,
        .teardown_timeout = std::chrono::milliseconds{200}});
 
   ASSERT_FALSE(server.has_value());
@@ -327,7 +327,7 @@ TEST(ScopedTmuxServerFailure, RejectsNamedSocketResolvedOutsidePrivateTree) {
 
   auto server = libtmux::test::ScopedTmuxServer::start(
       {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH,
-       .mode = libtmux::test::SocketMode::Name,
+       .mode = libtmux::test::SocketMode::name,
        .teardown_timeout = std::chrono::milliseconds{200}});
 
   ASSERT_FALSE(server.has_value());
@@ -355,7 +355,7 @@ TEST(ScopedTmuxServerFailure, ReboundAfterPidQueryCannotCreateSession) {
   {
     auto server = libtmux::test::ScopedTmuxServer::start(
         {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH,
-         .mode = libtmux::test::SocketMode::Name,
+         .mode = libtmux::test::SocketMode::name,
          .teardown_timeout = std::chrono::milliseconds{200}});
     startup_succeeded = server.has_value();
     if (!server.has_value()) {
@@ -457,7 +457,7 @@ TEST(ScopedTmuxServerFailure, RejectsOverlongSocketWithoutDeletingTmpParent) {
   ScopedEnvironment temporary_directory{"TMPDIR", parent.string()};
 
   auto server = libtmux::test::ScopedTmuxServer::start(
-      {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH, .mode = libtmux::test::SocketMode::Path});
+      {.tmux_binary = LIBTMUX_FAKE_TMUX_PATH, .mode = libtmux::test::SocketMode::path});
 
   ASSERT_FALSE(server.has_value());
   EXPECT_NE(server.error().find("socket path"), std::string::npos);

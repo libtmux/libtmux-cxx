@@ -8,10 +8,10 @@
 // inside tmux cannot reach the surrounding server. Teardown kills the server
 // and removes the tree even when a test aborts.
 
+#include "libtmux/abi.hpp"
 #include "libtmux/expected.hpp"
 
 #include <chrono>
-#include <expected>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -19,10 +19,12 @@
 #include <string_view>
 #include <vector>
 
-namespace libtmux::test {
+// Namespace is `libtmux::test` (not `libtmux::testing`, the CMake target) so
+// it does not shadow GoogleTest's root `::testing` namespace.
+LIBTMUX_TEST_NAMESPACE_BEGIN
 
 /// Whether the test server is addressed by `tmux -L name` or `tmux -S path`.
-enum class SocketMode { Name, Path };
+enum class SocketMode { name, path };
 
 /// What teardown could not clean up, so a suite can fail loudly rather than
 /// leave a server behind quietly.
@@ -58,7 +60,7 @@ struct SocketNamespace {
 /// one.
 struct ScopedTmuxServerOptions {
   std::filesystem::path tmux_binary{"tmux"};
-  SocketMode mode{SocketMode::Path};
+  SocketMode mode{SocketMode::path};
   std::chrono::milliseconds startup_timeout{5000};
   std::chrono::milliseconds teardown_timeout{2000};
   std::string session_name{"libtmux_test"};
@@ -135,4 +137,4 @@ private:
   std::unique_ptr<State> state_;
 };
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END

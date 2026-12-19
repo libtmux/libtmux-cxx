@@ -141,10 +141,24 @@ TEST(Compatibility, LiteralTextRefusesTheEmptyString) {
 TEST(Compatibility, AControlByteIsNotAKeyName) {
   // tmux delivers nothing for one, so accepting it would send input that
   // never arrives.
+  static_assert(libtmux::is_function_key("F12"));
+  static_assert(!libtmux::is_function_key("F13"));
+  static_assert(libtmux::is_key_name(" "));
+  static_assert(libtmux::is_key_name("~"));
+  static_assert(!libtmux::is_key_name("\x7f"));
+  static_assert(!libtmux::is_key_name("C-\x7f"));
+  static_assert(!libtmux::is_key_name("\x80"));
+  static_assert(!libtmux::is_key_name("\xff"));
+
   EXPECT_FALSE(libtmux::is_key_name(std::string(1, '\x01')));
   EXPECT_FALSE(libtmux::is_key_name(std::string(1, '\x1f')));
+  EXPECT_FALSE(libtmux::is_key_name(std::string(1, '\x7f')));
+  EXPECT_FALSE(libtmux::is_key_name(std::string("C-\x7f", 3)));
+  EXPECT_FALSE(libtmux::is_key_name(std::string(1, '\x80')));
+  EXPECT_FALSE(libtmux::is_key_name(std::string(1, '\xff')));
   EXPECT_TRUE(libtmux::is_key_name("a"));
   EXPECT_TRUE(libtmux::is_key_name(" "));
+  EXPECT_TRUE(libtmux::is_key_name("~"));
 }
 
 } // namespace

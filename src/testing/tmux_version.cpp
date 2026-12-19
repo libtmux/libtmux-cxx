@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace libtmux::test {
+LIBTMUX_TEST_NAMESPACE_BEGIN
 namespace {
 
 struct Resolved {
@@ -72,4 +72,4 @@ std::string describe_running_tmux(const std::filesystem::path& tmux_binary) {
   return resolve(tmux_binary).description;
 }
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END

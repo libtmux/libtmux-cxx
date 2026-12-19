@@ -199,7 +199,8 @@ tmux, so it returns an `expected`.
 ### [`libtmux::testing`](https://github.com/libtmux/libtmux-cxx/tree/master/include/libtmux/testing)
 
 A private tmux server for your own tests, removed when the scope ends. POSIX
-only.
+only. Its C++ namespace is `libtmux::test` rather than `libtmux::testing` so it
+does not shadow GoogleTest's root `::testing` namespace.
 
 Reference: [Testing with libtmux][guide-testing],
 [`ScopedTmuxServer`][ref-test-scopedtmuxserver],

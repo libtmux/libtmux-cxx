@@ -12,12 +12,14 @@
 // while another thread is spawning: `setenv` racing `getenv` is undefined
 // however careful the caller is.
 
+#include "libtmux/abi.hpp"
+
 #include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
 
-namespace libtmux::test {
+LIBTMUX_TEST_NAMESPACE_BEGIN
 
 /// Environment variables set for the lifetime of this value and restored on
 /// destruction, including the ones that were previously unset.
@@ -48,4 +50,4 @@ private:
   std::optional<std::string> previous_;
 };
 
-} // namespace libtmux::test
+LIBTMUX_TEST_NAMESPACE_END
