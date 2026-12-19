@@ -32,19 +32,14 @@ class CommandCompletion;
 
 enum class ReadyStatus : std::uint8_t { ready, timeout, closed };
 
-/// The maximum number of accepted commands retaining any lifecycle leg.
+/// Maximum accepted commands retaining any lifecycle leg.
 /// `start` rejects zero with `DeliveryStatus::not_started`.
-/// How many commands the runtime will admit at once.
 struct CommandRuntimeConfig final {
   std::size_t capacity{256U};
 };
 
-/// A lock-consistent instant; values may change immediately after it is read.
+/// Lock-consistent diagnostic snapshot; values may change immediately after read.
 /// Admission, refusal, and completion totals are monotonic.
-/// The runtime's counters at one instant, for diagnostics rather than control.
-///
-/// Read under a lock and stale immediately after, so a caller must not branch
-/// on `in_flight` expecting it to still hold. The totals only ever increase.
 struct CommandRuntimeSnapshot final {
   std::size_t capacity{};
   /// Accepted commands retaining transport, result, or observer work.
@@ -87,7 +82,7 @@ struct CommandRuntimeShutdown final {
 class CommandRuntime final {
 public:
   /// Starts the bounded transport; startup failures are not-started values.
-  static expected<CommandRuntime, CommandFailure>
+  [[nodiscard]] static expected<CommandRuntime, CommandFailure>
   start(CommandRuntimeConfig config = {});
   CommandRuntime(CommandRuntime&&) noexcept;
   CommandRuntime& operator=(CommandRuntime&&) noexcept;
@@ -191,8 +186,9 @@ public:
   /// `-fexperimental-library`, and this package pins clang with libc++ — so a
   /// default build of it has no `stop_token` overload at all, and a caller
   /// reaching for one meets "no matching member function" rather than anything
-  /// that explains itself. Every non-token overload below is always present,
-  /// and `cancel()` is the portable way to withdraw a wait.
+  /// that explains itself. Every non-token overload above is always present,
+  /// and `request_cancel()` or the `CancellationToken` overloads are the
+  /// portable way to withdraw a wait.
   ///
   /// The token requests transport cancellation only during this wait; it
   /// cannot undo tmux work. The eventual result retains its command failure

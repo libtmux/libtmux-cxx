@@ -134,6 +134,9 @@ resolve_pane_server_identity(const Server& server, std::string_view target,
 
 ToolResult wait_for_text(const Server& server, const Arguments& arguments,
                          const CallContext& context) {
+  if (context.cancelled()) {
+    return libtmux::unexpected(cancellation_error());
+  }
   const auto budget = std::chrono::milliseconds{timeout_budget(arguments)};
   const auto started = std::chrono::steady_clock::now();
 

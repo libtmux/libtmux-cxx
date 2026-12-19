@@ -2,6 +2,7 @@
 #include "libtmux/batch.hpp"
 #include "libtmux/error.hpp"
 #include "libtmux/format.hpp"
+#include "libtmux/target.hpp"
 
 #include <algorithm>
 #include <array>
@@ -888,10 +889,7 @@ expected<std::string, CommandFailure> Server::run_chain(const Chain& chain) cons
 
 namespace {
 
-[[nodiscard]] bool is_typed_id(std::string_view value, char prefix) noexcept {
-  return value.size() > 1U && value.front() == prefix &&
-         value.find_first_not_of("0123456789", 1U) == std::string_view::npos;
-}
+using detail::is_typed_id;
 
 [[nodiscard]] ProtocolError invalid_session_id_protocol(std::string_view value) {
   return ProtocolError{.message = "invalid SessionId: " + std::string{value},

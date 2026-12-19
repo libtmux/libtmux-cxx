@@ -409,7 +409,7 @@ int main() {
     }
     auto connection = *std::move(connected);
 
-    const auto watched = session.new_window("watched");
+    const auto watched = session.new_window({.name = "watched"});
     if (!watched.has_value()) {
       std::cerr << std::format("{}\n", watched.error());
       return 1;
@@ -615,8 +615,16 @@ int main() {
   }
   const auto under_test =
       libtmux::Server::at_socket_path(fixture->socket_path().string());
-  const auto session_count = under_test->sessions()->size();
-  std::cout << std::format("sessions on it: {}\n", session_count);
+  if (!under_test.has_value()) {
+    std::cerr << std::format("{}\n", under_test.error());
+    return 1;
+  }
+  const auto fixture_sessions = under_test->sessions();
+  if (!fixture_sessions.has_value()) {
+    std::cerr << std::format("{}\n", fixture_sessions.error());
+    return 1;
+  }
+  std::cout << std::format("sessions on it: {}\n", fixture_sessions->size());
   // #endregion fixture
 
   // #region capabilities

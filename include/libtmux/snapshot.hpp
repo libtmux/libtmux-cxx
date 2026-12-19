@@ -57,18 +57,10 @@ namespace detail {
 /// Build the format argument for one entity's fields, terminating every field so
 /// a trailing empty value is still a value rather than a missing column.
 ///
-/// The two substitutions nest rather than run in sequence, because tmux applies
-/// the inner one to the raw value and the outer one to its result. In that order
-/// a value already holding the escape marker is neutralised before the separator
-/// pass can produce one; reversed, the two become indistinguishable.
-///
-/// `#{s/…/…/:…}` predates every tmux this library supports, and neither
-/// character is a regular-expression metacharacter.
-///
-/// Unconditional, rather than applied only to the fields that could carry a
-/// separator. Expanding the substitutions costs about 0.32us per row — a 61-row
-/// listing pays 19us, against a process launch of some milliseconds — and a
-/// per-field exemption list is a thing to get wrong later, once, silently.
+/// The two substitutions nest so a value holding `kFormatEscape` is neutralised
+/// before the separator pass can emit one. `#{s/…/…/:…}` predates every
+/// supported tmux release, and neither marker is a regular-expression
+/// metacharacter.
 [[nodiscard]] inline std::string
 format_request(std::span<const std::string_view> fields) {
   std::string request;
@@ -151,6 +143,13 @@ enum class FormatArgument : std::uint8_t { flag, message };
 /// Owning row storage, shared by every entity taken from it.
 class Snapshot {
 public:
+  /// Build the escaped tmux `-F` format string for `fields`, terminating every
+  /// field with `kFormatSeparator` so trailing empty values remain columns.
+  [[nodiscard]] static std::string
+  format_request(std::span<const std::string_view> fields) {
+    return detail::format_request(fields);
+  }
+
   /// Output that did not come from a live server: a recording, a fixture, a
   /// test. Entities read and filter exactly as they would from a listing, and
   /// anything that would run a command reports that there is no connection.

@@ -14,7 +14,7 @@ namespace detail {
 struct CancellationState final {
   struct Entry {
     std::uint64_t id{};
-    std::function<void()> callback;
+    std::unique_ptr<CancellationCallbackBase> callback;
   };
 
   std::atomic<bool> stopped{false};
@@ -44,9 +44,10 @@ bool request_cancellation(const std::shared_ptr<CancellationState>& state) noexc
     lock.unlock();
     if (entry.callback) {
       try {
-        entry.callback();
+        entry.callback->invoke();
       } catch (...) {
       }
+      entry.callback.reset();
     }
     lock.lock();
     state->active_id = 0U;
@@ -58,29 +59,35 @@ bool request_cancellation(const std::shared_ptr<CancellationState>& state) noexc
 
 std::uint64_t
 register_cancellation_callback(const std::shared_ptr<CancellationState>& state,
-                               std::function<void()>& callback) {
+                               std::unique_ptr<CancellationCallbackBase>& callback) {
   std::lock_guard lock{state->mutex};
   if (state->stopped.load(std::memory_order_acquire)) {
     return 0U;
   }
   const std::uint64_t id = state->next_id++;
-  state->callbacks.push_back(
-      CancellationState::Entry{.id = id, .callback = std::move(callback)});
+  state->callbacks.push_back(CancellationState::Entry{.id = id, .callback = nullptr});
+  state->callbacks.back().callback = std::move(callback);
   return id;
 }
 
 void unregister_cancellation_callback(const std::shared_ptr<CancellationState>& state,
                                       std::uint64_t id) noexcept {
-  std::unique_lock lock{state->mutex};
-  const auto found = std::ranges::find_if(
-      state->callbacks, [id](const CancellationState::Entry& e) { return e.id == id; });
-  if (found != state->callbacks.end()) {
-    state->callbacks.erase(found);
-    return;
-  }
-  const auto self = std::this_thread::get_id();
-  if (state->active_id == id && state->active_thread != self) {
-    state->done.wait(lock, [&] { return state->active_id != id; });
+  std::unique_ptr<CancellationCallbackBase> discarded;
+  {
+    std::unique_lock lock{state->mutex};
+    const auto found =
+        std::ranges::find_if(state->callbacks, [id](const CancellationState::Entry& e) {
+          return e.id == id;
+        });
+    if (found != state->callbacks.end()) {
+      discarded = std::move(found->callback);
+      state->callbacks.erase(found);
+      return;
+    }
+    const auto self = std::this_thread::get_id();
+    if (state->active_id == id && state->active_thread != self) {
+      state->done.wait(lock, [&] { return state->active_id != id; });
+    }
   }
 }
 

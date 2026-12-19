@@ -375,21 +375,11 @@ struct ExecutionPolicy {
   std::filesystem::path tmux_binary{"tmux"};
 };
 
-/// A transport a caller supplies.
+/// A caller-supplied transport.
 ///
-/// `BackendKind::custom` named this possibility from the first release, but
-/// nothing implemented it: the interface a backend had to satisfy lived in the
-/// library's private headers, so the only reachable transport was the one that
-/// launches a subprocess per command. This is the seam that makes the name
-/// true.
-///
-/// One method, deliberately. Everything else a backend does — routing an entity
-/// command through its owning psmux session, proving a session belongs,
-/// preparing an attach argv — is either psmux's problem or the library's, and
-/// freezing it here would make a private arrangement permanent. What a
-/// transport owes is an answer to one command; the library supplies the rest
-/// and probes the daemon with `run-shell -C` unless `ExecutorOptions::version`
-/// supplies its version.
+/// The executor answers one command; the library supplies session routing,
+/// batching, attach preparation, and the `run-shell -C` version probe unless
+/// `ExecutorOptions::version` supplies a version.
 ///
 /// `run` is const and may be called from any thread, because a `Server` is
 /// copyable across threads and shares one executor. An implementation that

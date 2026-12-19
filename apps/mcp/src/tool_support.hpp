@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 
 #include "libtmux/server.hpp"
 #include "libtmux_consumers/mcp.hpp"
+#include "pane_echo.hpp"
 #include "pane_input.hpp"
 
 namespace libtmux::mcp::detail {
@@ -69,22 +71,9 @@ private:
   return registry.pids.contains(pid);
 }
 
-// The sentence every tool description closes with, naming the authority the
-// caller is granting. It comes after the tool's own sentence rather than
-// before it: grouped by the coarse authority classes below, this sentence
-// is identical across every tool in a class by design - a caller comparing
-// authority across tools wants that - but a first sentence is also the one
-// thing a client shows without the reader asking for more, and several
-// tools opening on this same sentence verbatim were not distinguishable
-// there. The tool's own sentence, describing what only it does, goes first
-// instead.
-//
-// One definition on purpose: the catalog appends this when it builds a tool
-// and the registry validator re-derives it to check the tool kept it, so two
-// copies would be two predicates enforcing one invariant. They had already
-// drifted — the builder keyed the change sentence off the toolset while the
-// validator keyed it off the declared effect, which agree only for as long as
-// no tool pairs `inspect` with `Effect::change`.
+// Closing authority sentence shared by tool construction and registry
+// validation so the two cannot drift. Appended after each tool's own sentence
+// so clients that truncate descriptions still show what distinguishes the tool.
 [[nodiscard]] inline std::string_view
 controlled_opener(Toolset toolset, ProcessReach reach,
                   const std::set<OutputClass>& outputs,
@@ -262,8 +251,6 @@ parse_linux_process_generation(std::string_view stat);
 [[nodiscard]] ToolOutput output(StructuredValue::Object structured,
                                 std::optional<std::size_t> maximum_response_bytes = {});
 [[nodiscard]] ToolError tmux_error(const CommandFailure& error);
-[[nodiscard]] std::string
-escaped_format_request(std::span<const std::string_view> fields);
 [[nodiscard]] libtmux::expected<PaneInputCaller, ToolError>
 parse_pane_input_caller(std::optional<std::string> tmux,
                         std::optional<std::string> tmux_pane,
@@ -277,6 +264,23 @@ preflight_pane_input(const Server& server, std::string_view source_pane_id,
                      PaneInputScope scope);
 [[nodiscard]] bool same_pane_input_route(const PaneInputPreflight& initial,
                                          const PaneInputPreflight& final);
+[[nodiscard]] bool same_shell_input_route(const PaneInputPreflight& initial,
+                                          const PaneInputPreflight& final);
+[[nodiscard]] ToolError changed_pane_input_route(std::string_view tool_name);
+[[nodiscard]] ToolError cancelled();
+[[nodiscard]] PaneServerIdentity
+pane_server_identity(const Server& server, const PaneInputPreflight& preflight);
+void prune_dead_pane_echoes(const Server& server, const PaneInputPreflight& preflight);
+[[nodiscard]] libtmux::expected<PaneInputLease, ToolError>
+reserve_pane_input(const PaneInputPreflight& preflight, PaneInputReservationKind kind,
+                   std::string_view tool_name);
+[[nodiscard]] libtmux::expected<PaneInputPreflight, ToolError>
+await_shell_start(const Server& server, std::string_view pane_id,
+                  std::string_view tmux_executable, const CallContext& context,
+                  std::chrono::milliseconds timeout);
+void retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
+                                      std::string marker,
+                                      const PaneInputPreflight& preflight) noexcept;
 [[nodiscard]] StructuredValue session_value(const Server& server,
                                             const Session& session);
 [[nodiscard]] StructuredValue window_value(const Window& window);

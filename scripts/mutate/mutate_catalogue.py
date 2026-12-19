@@ -554,7 +554,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-mode-exact-zero",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find="    if (row->mode != 0U) {",
         replace="    if (false) {",
         target="mcp_tools_test",
@@ -563,7 +563,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-input-record-framing",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find=(
             "  if (!canonical_id(source_pane_id, '%') || raw.empty() || "
             "raw.back() != '\\n' ||\n"
@@ -577,7 +577,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-input-canonical-identities",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find=(
             "  return value.size() > 1U && value.front() == prefix &&\n"
             "         canonical_tmux_number(value.substr(1U));"
@@ -589,7 +589,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-input-nonempty-command",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find="        values[10].empty()) {",
         replace="        false) {",
         target="mcp_tools_test",
@@ -598,7 +598,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-dead-exact-zero",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find="    if (row->dead) {",
         replace="    if (false) {",
         target="mcp_tools_test",
@@ -607,7 +607,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-shell-allowlist",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find=(
             "    if (scope == PaneInputScope::singular_posix_shell &&\n"
             "        !supported_posix_shell(result.foreground_command)) {"
@@ -622,7 +622,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-pane-cohort-checks",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find="      if (row.window_id == source->window_id && row.synchronized &&",
         replace="      if (row.window_id == source->window_id &&",
         target="mcp_tools_test",
@@ -631,7 +631,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-shell-marker-collision-retry",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find="    if (payload.text.find(payload.marker) == std::string::npos) {",
         replace="    if (true) {",
         target="mcp_tools_test",
@@ -641,7 +641,7 @@ CATALOGUE: t.Final = (
     ),
     Mutation(
         mutation_id="mcp-shell-frame-output-endpoint",
-        path="apps/mcp/src/tool_catalog.cpp",
+        path="apps/mcp/src/pane_preflight.cpp",
         find=(
             '  return shell_quote(tmux_executable) + " -N -S " + '
             "shell_quote(socket_path) +\n"

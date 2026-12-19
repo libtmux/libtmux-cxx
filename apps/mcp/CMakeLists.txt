@@ -3,8 +3,8 @@
 # Leaving it out of the Windows build left the catalog naming a symbol nothing
 # defined.
 add_library(
-  mcp_tools STATIC src/pane_echo.cpp src/pane_input.cpp src/tool_catalog.cpp
-                   src/tool_model.cpp src/wait_for_text.cpp)
+  mcp_tools STATIC src/pane_echo.cpp src/pane_input.cpp src/pane_preflight.cpp
+                   src/tool_catalog.cpp src/tool_model.cpp src/wait_for_text.cpp)
 target_include_directories(
   mcp_tools PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
             PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src")

@@ -2587,7 +2587,7 @@ TEST(McpTools, ValidatesParameterDefaultValue) {
 
 TEST(McpTools, EscapedFormatRequestMatchesWireGrammar) {
   constexpr std::array<std::string_view, 2> fields{"pane_id", "pane_title"};
-  const std::string request = libtmux::mcp::detail::escaped_format_request(fields);
+  const std::string request = libtmux::Snapshot::format_request(fields);
   const std::string expected = libtmux::detail::format_request(fields);
   EXPECT_EQ(request, expected);
 }
@@ -2784,6 +2784,27 @@ TEST(McpToolsTmux, ReportsAPaneThatDisappearsDuringSearch) {
   ASSERT_FALSE(searched.has_value());
   EXPECT_FALSE(searched.error().caller_error);
   EXPECT_FALSE(searched.error().message.empty());
+}
+
+TEST(McpTools, PreCancelledWaitForTextIssuesZeroCommands) {
+  std::atomic<std::size_t> commands{0U};
+  auto server = Server::at_socket_name(
+      "mcp-wait-precancelled", [&](const libtmux::CommandReport&) {
+        commands.fetch_add(1U, std::memory_order_relaxed);
+      });
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  libtmux::CancellationSource source;
+  EXPECT_TRUE(source.request_stop());
+  libtmux::mcp::CallContext context;
+  context.cancel = source.token();
+  context.is_cancelled = [&] { return source.stop_requested(); };
+  const auto waited = all_tools().call(
+      *server, "wait_for_text",
+      Arguments{{"target", "%0"}, {"text", "ready"}, {"timeout_ms", "500"}}, context);
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_FALSE(waited.error().caller_error);
+  EXPECT_EQ(waited.error().message, "request cancelled");
+  EXPECT_EQ(commands.load(std::memory_order_relaxed), 0U);
 }
 
 // A daemon older than the floor, reached by a handle that was pinned to it:

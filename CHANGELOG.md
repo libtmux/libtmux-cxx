@@ -201,7 +201,23 @@ was recorded as it landed.
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
 
+- Add `Snapshot::format_request(std::span<const std::string_view>)` as the
+  single public tmux `-F` format encoder alongside `Snapshot::from_recording`
+  and `kFormatSeparator` / `kFormatEscape`. (#263)
+
+- Add `[[nodiscard]]` to `CommandRuntime::start`, `Connection::connect`, and
+  `ScopedTmuxServer::start`. (#263)
+
+- Move `ServerKeys::bind(std::span<const std::string>)` out-of-line in
+  `src/server_handles.cpp` without allocating an intermediate
+  `std::vector<std::string_view>`, and fail `Chain::send_line` defensively when
+  `literal_arguments` fails on non-empty input. (#263)
+
 ### Cancellation
+
+- Support move-only callables in `CancellationCallback` and destroy callbacks
+  after releasing the internal state mutex during both `request_stop()` and
+  unregistration so callback destructors can safely re-enter the token. (#263)
 
 - Add portable `CancellationSource`, `CancellationToken`, and
   `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
