@@ -7,6 +7,7 @@
 // over polling, and falls back to capture when no control connection opens.
 
 #include "libtmux/abi.hpp"
+#include "libtmux/cancellation.hpp"
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -115,6 +116,9 @@ struct WaitOptions {
   /// Delay between polling captures and maximum wait between cancellation
   /// checks on the event path.
   std::chrono::milliseconds poll_interval{50};
+  /// Portable cooperative cancellation token checked alongside
+  /// `hooks.cancelled`.
+  CancellationToken cancel{};
   WaitHooks hooks{};
 };
 

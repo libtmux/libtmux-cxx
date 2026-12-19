@@ -10,6 +10,7 @@
 #include "libtmux/abi.hpp"
 #include "libtmux/async.hpp"
 #include "libtmux/batch.hpp"
+#include "libtmux/cancellation.hpp"
 #include "libtmux/capabilities.hpp"
 #include "libtmux/capture.hpp"
 #include "libtmux/cardinality.hpp"

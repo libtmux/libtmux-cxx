@@ -407,11 +407,11 @@ void asynchronous_commands_name_their_runtime(const libtmux::Server& server) {
 // Binding a key, with the command as argv rather than a quoted string.
 void keys_bind_and_unbind(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> bound =
-      server.bind_key("mytable", "X", {"display-message", "hello"});
+      server.keys().bind("mytable", "X", {"display-message", "hello"});
   const libtmux::expected<void, libtmux::CommandFailure> repeating =
-      server.bind_key("mytable", "Y", {"resize-pane", "-L"}, {.repeatable = true});
+      server.keys().bind("mytable", "Y", {"resize-pane", "-L"}, {.repeatable = true});
   const libtmux::expected<void, libtmux::CommandFailure> gone =
-      server.unbind_key("mytable", "X");
+      server.keys().unbind("mytable", "X");
   (void)bound;
   (void)repeating;
   (void)gone;
@@ -421,16 +421,17 @@ void keys_bind_and_unbind(const libtmux::Server& server) {
 void the_server_runs_scripts(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> results[] = {
       server.run_shell("true"), server.run_shell("true", {.background = true}),
-      server.source_file("/tmp/conf"), server.check_file("/tmp/conf")};
+      server.options().source_file("/tmp/conf"),
+      server.options().check_file("/tmp/conf")};
   (void)results;
 }
 
 // Buffers read from and written to files.
 void buffers_move_through_files(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> loaded =
-      server.load_buffer("name", "/tmp/in.txt");
+      server.buffers().load("name", "/tmp/in.txt");
   const libtmux::expected<void, libtmux::CommandFailure> saved =
-      server.save_buffer("name", "/tmp/out.txt");
+      server.buffers().save("name", "/tmp/out.txt");
   (void)loaded;
   (void)saved;
 }
@@ -438,9 +439,9 @@ void buffers_move_through_files(const libtmux::Server& server) {
 // The server's cut buffers, as a caller writes them.
 void buffers_are_set_read_and_removed(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> put =
-      server.set_buffer("name", "text");
+      server.buffers().set("name", "text");
   const libtmux::expected<std::vector<libtmux::Buffer>, libtmux::CommandFailure> held =
-      server.buffers();
+      server.buffers().list();
   (void)put;
   (void)held;
 }
@@ -540,11 +541,22 @@ void typed_ids_flow_through_lookups_filters_and_relations(
   (void)libtmux::parent_of(session_span, libtmux::window::session_id,
                            libtmux::session::id);
   const std::array<std::string_view, 1> cmd{"display-message"};
-  (void)server.bind_key("mytable", "Z", cmd);
+  (void)server.keys().bind("mytable", "Z", cmd);
   const std::array<std::string_view, 1> echoes{"typed"};
   (void)libtmux::output_confirms("typed\noutput\n", "output", echoes);
   (void)libtmux::output_confirms("typed\noutput\n", "output", {"typed"});
   libtmux::Chain chain;
   chain.new_window("s", {}).new_window(session_id, {}).split_window("s", {});
   chain.new_window("s", "editor").split_window("s", "editor");
+  const libtmux::ServerGuard guard = server.kill_on_exit();
+  (void)guard.server();
+  const libtmux::CancellationSource source;
+  const libtmux::CancellationToken token = source.token();
+  (void)token.stop_requested();
+  const auto snap = server.snapshot();
+  if (snap.has_value()) {
+    (void)snap->sessions();
+    (void)snap->windows();
+    (void)snap->panes();
+  }
 }

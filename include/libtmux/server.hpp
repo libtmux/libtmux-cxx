@@ -14,6 +14,7 @@
 #include "libtmux/abi.hpp"
 #include "libtmux/command.hpp"
 #include "libtmux/expected.hpp"
+#include <cassert>
 #include <chrono>
 #include <concepts>
 #include <cstddef>
@@ -42,6 +43,12 @@
 LIBTMUX_NAMESPACE_BEGIN
 
 class Server;
+class ServerBuffers;
+class ServerKeys;
+class ServerEnvironment;
+class ServerOptions;
+class ServerGuard;
+class ServerSnapshot;
 
 namespace detail {
 /// Declared so the private constructor has exactly one way in. Defined in a
@@ -96,8 +103,9 @@ struct ExecutorOptions {
 /// reason when nothing is. `capabilities()` says what the handle may rely on
 /// and runs no command; on psmux that is exact inspection and namespace cleanup
 /// only. Most typed calls outside it report `FailureKind::unsupported` there;
-/// `control()` and `over_control()` report a `ProtocolError` instead, and the
-/// environment calls and raw commands are not checked. `available()` adds the
+/// `control()` and `control_with_options()` report a `ProtocolError`,
+/// `over_control()` reports a `CommandFailure`, and the environment calls and
+/// raw commands are not checked. `available()` adds the
 /// tmux release to that answer for a feature that needs one. `tmux_version()`
 /// reports the tmux release, and `socket_path()` reports the resolved socket.
 /// `control()` and `control_with_options()` open a control-mode connection to
@@ -120,9 +128,10 @@ struct ExecutorOptions {
 ///
 /// **Listing everything.** Each listing is one snapshot: iterating or filtering
 /// it never reaches tmux again, and a current view needs a fresh call. The
-/// window and pane listings span every session.
+/// window and pane listings span every session. `snapshot()` captures all
+/// three once for local navigation without N+1 commands.
 ///
-/// `sessions()`, `windows()`, `panes()` and `clients()`
+/// `sessions()`, `windows()`, `panes()`, `clients()` and `snapshot()`
 ///
 /// **Querying things and getting around.** A listing already in memory is
 /// filtered without tmux: `matching()` takes a `FilterExpr` built from an
@@ -144,41 +153,29 @@ struct ExecutorOptions {
 /// and `Window::active_pane()`
 ///
 /// **Changing things.** `new_session()` creates a session detached and returns
-/// it, and `kill()` ends the server and everything in it.
+/// it, `kill()` ends the server and everything in it, and `kill_on_exit()`
+/// returns a move-only `ServerGuard` that kills the server on scope exit.
 ///
-/// `new_session()` and `kill()`
+/// `new_session()`, `kill()` and `kill_on_exit()`
 ///
-/// **Options and hooks.** `options()`, `server_options()`, `global_options()`,
-/// `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook
-/// set globally is read back, since `hooks()` without a target does not report
-/// it; `set_server_option()`, `set_global_option()` and `set_global_hook()`
-/// write them. The environment every new process starts with is
-/// `environment()`, with `set_environment()` to bind a name,
-/// `unset_environment()` to forget it, and `remove_environment()` to keep the
-/// name but take it out of what a process inherits.
+/// **Sub-handles.** Paste buffers live on `buffers()`, key bindings on
+/// `keys()`, global environment entries on `environment()`, and server/global
+/// options, hooks, and config files on `options()`. Each returns an owning
+/// value handle that shares this connection and can outlive this `Server`.
 ///
-/// `options()`, `server_options()`, `global_options()`, `hooks()`,
-/// `global_hooks()`, `set_server_option()`, `set_global_option()`,
-/// `set_global_hook()`, `environment()`, `set_environment()`,
-/// `unset_environment()` and `remove_environment()`
+/// `buffers()`, `keys()`, `environment()` and `options()`
 ///
-/// **Everything else tmux keeps.** Paste buffers: `buffers()` lists them,
-/// `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one
-/// to and from files. Key bindings:
-/// `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux
+/// **Everything else tmux keeps.** `commands()` lists every command this tmux
 /// understands, `expand()` expands a format against the server alone,
-/// `source_file()` runs a configuration file and `check_file()` reports what
-/// tmux would refuse in it without running any, and `validate_layouts()` checks
-/// saved layouts without applying them. `run_shell()` reports whether a shell
-/// command ran, not what it printed, and `show_message()` puts a message on
-/// every attached client's status line. `wait_for()` blocks until `signal()`
-/// releases a channel, and with no timeout never gives up; `wait_for_text()`
-/// waits for the pane a target names to produce some text.
+/// `validate_layouts()` checks saved layouts without applying them,
+/// `run_shell()` reports whether a shell command ran (not what it printed),
+/// `show_message()` puts a message on every attached client's status line,
+/// `wait_for()` blocks until `signal()` releases a channel (no timeout waits
+/// indefinitely), and `wait_for_text()` waits for the pane a target names to
+/// produce some text.
 ///
-/// `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`,
-/// `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`,
-/// `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`,
-/// `signal()` and `wait_for_text()`
+/// `commands()`, `expand()`, `validate_layouts()`, `run_shell()`,
+/// `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`
 ///
 /// **Things that need a terminal.** None are here: every command this library
 /// runs talks to tmux through pipes. `Session::attach_command()` returns the
@@ -200,6 +197,203 @@ struct BindKeyOptions {
 struct RunShellOptions {
   /// Return once started (`run-shell -b`). Exit status is not observed.
   bool background{false};
+};
+
+/// Paste buffer operations scoped to one `Server` connection.
+class ServerBuffers final {
+public:
+  /// The server's cut buffers, newest first as tmux orders them.
+  [[nodiscard]] expected<std::vector<Buffer>, CommandFailure> list() const;
+
+  /// Put text in a named buffer, replacing what was there. An empty name lets
+  /// tmux choose one.
+  [[nodiscard]] expected<void, CommandFailure> set(std::string_view name,
+                                                   std::string_view data) const;
+
+  /// Read a file into a named buffer without interpreting its bytes.
+  /// tmux resolves `from`, including format expressions, `~/` and relative
+  /// paths.
+  [[nodiscard]] expected<void, CommandFailure>
+  load(std::string_view name, const std::filesystem::path& from) const;
+
+  /// Save a buffer to a literal path on this process's filesystem. POSIX only.
+  /// A new file starts with mode `0600` reduced by the umask; an existing
+  /// regular file keeps its mode and is truncated.
+  [[nodiscard]] expected<void, CommandFailure>
+  save(std::string_view name, const std::filesystem::path& to) const;
+
+private:
+  friend class Server;
+  explicit ServerBuffers(std::shared_ptr<const detail::Backend> backend) noexcept
+      : backend_{std::move(backend)} {}
+
+  std::shared_ptr<const detail::Backend> backend_;
+};
+
+/// Key-binding operations scoped to one `Server` connection.
+class ServerKeys final {
+public:
+  /// Bind a key in a key table. Command words are passed as argv.
+  /// Table names containing whitespace are refused so `list-keys` stays
+  /// unambiguous.
+  [[nodiscard]] expected<void, CommandFailure>
+  bind(std::string_view table, std::string_view key,
+       std::span<const std::string_view> command, BindKeyOptions options = {}) const;
+  [[nodiscard]] expected<void, CommandFailure>
+  bind(std::string_view table, std::string_view key,
+       std::initializer_list<std::string_view> command,
+       BindKeyOptions options = {}) const {
+    return bind(table, key, std::span<const std::string_view>{command}, options);
+  }
+  [[nodiscard]] expected<void, CommandFailure>
+  bind(std::string_view table, std::string_view key,
+       std::span<const std::string> command, BindKeyOptions options = {}) const {
+    std::vector<std::string_view> views;
+    views.reserve(command.size());
+    for (const std::string& part : command) {
+      views.emplace_back(part);
+    }
+    return bind(table, key, std::span<const std::string_view>{views}, options);
+  }
+
+  /// Unbind a key in a key table. Unbinding an absent key succeeds; unbinding
+  /// in a table that does not exist is refused.
+  [[nodiscard]] expected<void, CommandFailure> unbind(std::string_view table,
+                                                      std::string_view key) const;
+
+private:
+  friend class Server;
+  explicit ServerKeys(std::shared_ptr<const detail::Backend> backend) noexcept
+      : backend_{std::move(backend)} {}
+
+  std::shared_ptr<const detail::Backend> backend_;
+};
+
+/// Server-global environment operations scoped to one `Server` connection.
+class ServerEnvironment final {
+public:
+  /// The global environment every new process on this server starts with.
+  [[nodiscard]] expected<std::vector<EnvironmentEntry>, CommandFailure> list() const;
+
+  /// Bind a name. An empty value binds it to empty.
+  [[nodiscard]] expected<void, CommandFailure> set(std::string_view name,
+                                                   std::string_view value) const;
+
+  /// Forget the name (`set-environment -g -u`).
+  [[nodiscard]] expected<void, CommandFailure> unset(std::string_view name) const;
+
+  /// Keep the name and remove it from inherited child environments
+  /// (`set-environment -g -r`).
+  [[nodiscard]] expected<void, CommandFailure> remove(std::string_view name) const;
+
+private:
+  friend class Server;
+  explicit ServerEnvironment(std::shared_ptr<const detail::Backend> backend) noexcept
+      : backend_{std::move(backend)} {}
+
+  std::shared_ptr<const detail::Backend> backend_;
+};
+
+/// Option, hook, and configuration-file operations scoped to one `Server`
+/// connection.
+class ServerOptions final {
+public:
+  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
+  list(std::string_view target = {}) const;
+  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> server() const;
+  [[nodiscard]] expected<void, CommandFailure> set_server(std::string_view name,
+                                                          std::string_view value) const;
+  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global() const;
+  [[nodiscard]] expected<void, CommandFailure> set_global(std::string_view name,
+                                                          std::string_view value) const;
+  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
+  hooks(std::string_view target = {}) const;
+  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_hooks() const;
+  [[nodiscard]] expected<void, CommandFailure>
+  set_global_hook(std::string_view name, std::string_view command) const;
+
+  /// Run the commands in a configuration file on the server.
+  /// Control-backed servers reject execution; use `check_file()` there.
+  [[nodiscard]] expected<void, CommandFailure>
+  source_file(const std::filesystem::path& file) const;
+
+  /// Parse a configuration file and report errors without running it.
+  [[nodiscard]] expected<void, CommandFailure>
+  check_file(const std::filesystem::path& file) const;
+
+private:
+  friend class Server;
+  explicit ServerOptions(std::shared_ptr<const detail::Backend> backend) noexcept
+      : backend_{std::move(backend)} {}
+
+  std::shared_ptr<const detail::Backend> backend_;
+};
+
+/// Separate in-memory listings of sessions, windows, and panes for local
+/// navigation without per-hop tmux commands.
+///
+/// `Server::snapshot()` issues three separate listings (`sessions()`,
+/// `windows()`, `panes()`), so concurrent server changes between calls can
+/// leave an entity without a matching parent or child. On Windows psmux,
+/// `windows()` and `panes()` also run per-session queries.
+class ServerSnapshot final {
+public:
+  ServerSnapshot(std::vector<Session> sessions, std::vector<Window> windows,
+                 std::vector<Pane> panes) noexcept
+      : sessions_{std::move(sessions)}, windows_{std::move(windows)},
+        panes_{std::move(panes)} {}
+
+  [[nodiscard]] std::span<const Session>
+  sessions() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return sessions_;
+  }
+  std::span<const Session> sessions() const&& =
+      LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing sessions()");
+
+  [[nodiscard]] std::span<const Window>
+  windows() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return windows_;
+  }
+  std::span<const Window> windows() const&& =
+      LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing windows()");
+
+  [[nodiscard]] std::span<const Pane> panes() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    return panes_;
+  }
+  std::span<const Pane> panes() const&& =
+      LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing panes()");
+
+  [[nodiscard]] std::optional<Session> session(const SessionId& id) const;
+  /// Returns the first matching window. A window linked into several sessions
+  /// appears once per session; use `windows_of()` or `window_of()` when
+  /// session scope matters.
+  [[nodiscard]] std::optional<Window> window(const WindowId& id) const;
+  /// Returns the first matching pane. A pane in a linked window appears once
+  /// per session; use `panes_of(const Window&)` when session scope matters.
+  [[nodiscard]] std::optional<Pane> pane(const PaneId& id) const;
+
+  [[nodiscard]] std::vector<Window> windows_of(const Session& session) const;
+  [[nodiscard]] std::vector<Window> windows_of(const SessionId& session_id) const;
+  [[nodiscard]] std::vector<Pane> panes_of(const Session& session) const;
+  [[nodiscard]] std::vector<Pane> panes_of(const SessionId& session_id) const;
+  [[nodiscard]] std::vector<Pane> panes_of(const Window& window) const;
+  /// Matches by window id across every session; a window linked into several
+  /// sessions returns one entry per link. Use `panes_of(const Window&)` to
+  /// restrict to one session.
+  [[nodiscard]] std::vector<Pane> panes_of(const WindowId& window_id) const;
+
+  [[nodiscard]] std::optional<Session> session_of(const Window& window) const;
+  [[nodiscard]] std::optional<Session> session_of(const Pane& pane) const;
+  [[nodiscard]] std::optional<Window> window_of(const Pane& pane) const;
+
+  [[nodiscard]] std::optional<Window> active_window_of(const Session& session) const;
+  [[nodiscard]] std::optional<Pane> active_pane_of(const Session& session) const;
+  [[nodiscard]] std::optional<Pane> active_pane_of(const Window& window) const;
+
+private:
+  std::vector<Session> sessions_;
+  std::vector<Window> windows_;
+  std::vector<Pane> panes_;
 };
 
 class Server {
@@ -426,9 +620,12 @@ public:
   /// A command with no target resolves against the control client's session
   /// rather than the most recently used one. The typed surface always names a
   /// target; a caller passing raw commands through `run` should too.
-  [[nodiscard]] expected<Server, ProtocolError>
+  /// Fails with `CommandFailure`, preserving `DeliveryStatus` from control
+  /// attach and distinguishing `FailureKind::validation` from
+  /// `FailureKind::unsupported`.
+  [[nodiscard]] expected<Server, CommandFailure>
   over_control(std::string_view session, std::size_t connections = 1) const;
-  [[nodiscard]] expected<Server, ProtocolError>
+  [[nodiscard]] expected<Server, CommandFailure>
   over_control(const SessionId& session, std::size_t connections = 1) const;
 
   /// The release behind this handle: the daemon's when one answers, and
@@ -466,6 +663,9 @@ public:
   /// End the server and everything in it.
   [[nodiscard]] expected<void, CommandFailure> kill() const;
 
+  /// Move-only RAII guard that calls `kill()` on destruction unless released.
+  [[nodiscard]] ServerGuard kill_on_exit() const noexcept;
+
   /// One snapshot each. Iterating or filtering the result never reaches tmux
   /// again; taking a current view means calling these again.
   [[nodiscard]] expected<std::vector<Session>, CommandFailure> sessions() const;
@@ -475,6 +675,10 @@ public:
   [[nodiscard]] expected<std::vector<Window>, CommandFailure> windows() const;
   [[nodiscard]] expected<std::vector<Pane>, CommandFailure> panes() const;
   [[nodiscard]] expected<std::vector<Client>, CommandFailure> clients() const;
+
+  /// Capture sessions, windows, and panes into one snapshot for local
+  /// navigation without N+1 tmux commands.
+  [[nodiscard]] expected<ServerSnapshot, CommandFailure> snapshot() const;
 
   /// Block until someone signals this channel, or the deadline passes.
   ///
@@ -507,78 +711,24 @@ public:
   /// out. A caller deciding whether a capability exists can look.
   [[nodiscard]] expected<std::vector<Command>, CommandFailure> commands() const;
 
-  /// The server's cut buffers, newest first as tmux orders them. A server
-  /// holding none answers with an empty list rather than a failure, like
-  /// every other listing here.
-  [[nodiscard]] expected<std::vector<Buffer>, CommandFailure> buffers() const;
-
-  /// Read a file into a named buffer without interpreting its bytes.
-  ///
-  /// tmux resolves `from`, including format expressions, `~/` and relative
-  /// paths. The transport determines which tmux client or server opens it.
-  [[nodiscard]] expected<void, CommandFailure>
-  load_buffer(std::string_view name, const std::filesystem::path& from) const;
-
-  /// Save a buffer to a literal path on this process's filesystem.
-  ///
-  /// Relative paths use this process's current directory; `~` is literal.
-  /// The tmux client or custom executor must see the same file, and its
-  /// directory entries must remain stable during the call. POSIX only.
-  ///
-  /// A new file starts with mode `0600`, reduced by the umask. An existing
-  /// regular file keeps its mode and is truncated. Empty paths, `-`, embedded
-  /// NULs, symlinks, non-regular destinations and local open failures return
-  /// `FailureKind::validation` before dispatch.
-  ///
-  /// A completed or undispatched failure removes a file this call created if
-  /// it still names the same inode. After uncertain delivery the file remains
-  /// private because tmux may still write it. Cleanup is best effort.
-  [[nodiscard]] expected<void, CommandFailure>
-  save_buffer(std::string_view name, const std::filesystem::path& to) const;
-
-  /// Bind a key in a key table, and take a binding away again.
-  ///
-  /// The command is argv, not a string, so nothing here has to be quoted for
-  /// tmux to take it apart again correctly.
-  ///
-  /// A table name containing whitespace is refused. tmux accepts one and then
-  /// prints it unquoted in `list-keys`, where `-T my table X command` cannot
-  /// be told apart from the table `my` bound to the key `table` — so a name
-  /// that survives being listed is required, the same way a target refuses a
-  /// name that cannot survive being parsed.
-  ///
-  /// Key names are tmux's to check: unlike `send-keys`, `bind-key` reports an
-  /// unknown one — including an empty one — so there is nothing for this to
-  /// add, and nothing here repeats it.
-  ///
-  /// `repeatable` is tmux's `-r`, letting the key repeat without the prefix
-  /// being pressed again.
-  [[nodiscard]] expected<void, CommandFailure>
-  bind_key(std::string_view table, std::string_view key,
-           std::span<const std::string_view> command,
-           BindKeyOptions options = {}) const;
-  [[nodiscard]] expected<void, CommandFailure>
-  bind_key(std::string_view table, std::string_view key,
-           std::initializer_list<std::string_view> command,
-           BindKeyOptions options = {}) const {
-    return bind_key(table, key, std::span<const std::string_view>{command}, options);
-  }
-  [[nodiscard]] expected<void, CommandFailure>
-  bind_key(std::string_view table, std::string_view key,
-           std::span<const std::string> command, BindKeyOptions options = {}) const {
-    std::vector<std::string_view> views;
-    views.reserve(command.size());
-    for (const std::string& part : command) {
-      views.emplace_back(part);
-    }
-    return bind_key(table, key, std::span<const std::string_view>{views}, options);
+  /// Paste buffer operations sharing this handle's connection.
+  [[nodiscard]] ServerBuffers buffers() const noexcept {
+    return ServerBuffers{backend_};
   }
 
-  /// Unbinding a key that was not bound succeeds; unbinding in a table that
-  /// does not exist is refused. A table exists only while something is bound
-  /// in it, so taking away the last binding takes the table with it.
-  [[nodiscard]] expected<void, CommandFailure> unbind_key(std::string_view table,
-                                                          std::string_view key) const;
+  /// Key-binding operations sharing this handle's connection.
+  [[nodiscard]] ServerKeys keys() const noexcept { return ServerKeys{backend_}; }
+
+  /// Server-global environment operations sharing this handle's connection.
+  [[nodiscard]] ServerEnvironment environment() const noexcept {
+    return ServerEnvironment{backend_};
+  }
+
+  /// Option, hook, and configuration-file operations sharing this handle's
+  /// connection.
+  [[nodiscard]] ServerOptions options() const noexcept {
+    return ServerOptions{backend_};
+  }
 
   /// Run a shell command on the machine the server is on.
   ///
@@ -595,21 +745,6 @@ public:
   /// command that fails still reports success.
   [[nodiscard]] expected<void, CommandFailure>
   run_shell(std::string_view command, RunShellOptions options = {}) const;
-
-  /// Run the commands in a file, the way tmux runs a configuration file.
-  ///
-  /// The server reads the file, so the path is the server's to resolve. A
-  /// file it cannot read is reported rather than passed over.
-  /// A control-backed Server rejects execution because the file can add an
-  /// unknowable number of reply blocks; `check_file` remains available there.
-  [[nodiscard]] expected<void, CommandFailure>
-  source_file(const std::filesystem::path& file) const;
-
-  /// Parse the same file and report what tmux would refuse in it, running
-  /// none of it. This is how a program checks a configuration it is about to
-  /// apply without applying half of it first.
-  [[nodiscard]] expected<void, CommandFailure>
-  check_file(const std::filesystem::path& file) const;
 
   /// Ask tmux to expand a format, against no target but the server itself.
   ///
@@ -628,12 +763,6 @@ public:
   /// first.
   [[nodiscard]] expected<void, CommandFailure>
   show_message(std::string_view text) const;
-
-  /// Put text in a named buffer, replacing what was there. An empty name
-  /// lets tmux choose one, which is what a caller copying without caring
-  /// about the name wants.
-  [[nodiscard]] expected<void, CommandFailure> set_buffer(std::string_view name,
-                                                          std::string_view data) const;
 
   /// One object by target, for a caller holding an id or a `session:window`
   /// path that came from somewhere else. The target is resolved the way tmux
@@ -666,67 +795,87 @@ public:
   [[nodiscard]] expected<Session, CommandFailure>
   new_session(NewSessionOptions options) const;
 
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
-  options(std::string_view target = {}) const;
-  /// The server's own options, which are neither session nor window options
-  /// and are the only ones a server without a session still has.
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
-  server_options() const;
-  [[nodiscard]] expected<void, CommandFailure>
-  set_server_option(std::string_view name, std::string_view value) const;
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
-  global_options() const;
-  /// Sets the value every session inherits, rather than one session's own.
-  [[nodiscard]] expected<void, CommandFailure>
-  set_global_option(std::string_view name, std::string_view value) const;
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
-  hooks(std::string_view target = {}) const;
-
-  /// The environment every new process on this server starts with.
-  ///
-  /// Server-global here; a session has its own. tmux keeps hidden entries
-  /// apart from these, and this asks for neither `-h` nor the shell form, so
-  /// what comes back is the plain listing a caller means.
-  [[nodiscard]] expected<std::vector<EnvironmentEntry>, CommandFailure>
-  environment() const;
-
-  /// Bind a name. An empty value binds it to empty, which is not the same as
-  /// not binding it at all.
-  [[nodiscard]] expected<void, CommandFailure>
-  set_environment(std::string_view name, std::string_view value) const;
-
-  /// Forget the name, so a new process inherits whatever the tmux server
-  /// itself has. This is tmux's `-u`.
-  [[nodiscard]] expected<void, CommandFailure>
-  unset_environment(std::string_view name) const;
-
-  /// Keep the name and take it out of what a new process inherits — tmux's
-  /// `-r`, which a listing then prints as `-NAME`. Different from forgetting
-  /// it: this one is remembered, as an instruction to remove.
-  [[nodiscard]] expected<void, CommandFailure>
-  remove_environment(std::string_view name) const;
-  /// A hook set globally is not reported by the unscoped listing, so reading it
-  /// back needs the scope it was set with.
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_hooks() const;
-  [[nodiscard]] expected<void, CommandFailure>
-  set_global_hook(std::string_view name, std::string_view command) const;
-
 private:
   explicit Server(std::shared_ptr<const detail::Backend> backend)
       : backend_{std::move(backend)} {}
 
   friend Server detail::server_over(std::shared_ptr<const detail::Backend> backend);
   friend class detail::CommandCompletion;
+  friend class ServerGuard;
 
   /// Whether this server is known to get `feature` wrong, which is what the
   /// typed surface refuses on. Distinct from `capabilities().supports`, which a
   /// caller asks about what it may rely on.
   [[nodiscard]] bool refuses(ServerFeature feature) const noexcept;
 
-  [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
-  show(std::vector<std::string> request, std::string_view target) const;
+  /// Whether `other` refers to the same tmux server (pointer or socket
+  /// identity), used by `ServerGuard` move-assignment.
+  [[nodiscard]] bool same_server(const Server& other) const noexcept;
 
   std::shared_ptr<const detail::Backend> backend_;
 };
+
+/// Move-only RAII guard that kills an armed `Server` on destruction.
+class ServerGuard final {
+public:
+  ServerGuard() noexcept = default;
+  explicit ServerGuard(Server server) noexcept : server_{std::move(server)} {}
+  ServerGuard(const ServerGuard&) = delete;
+  ServerGuard& operator=(const ServerGuard&) = delete;
+  ServerGuard(ServerGuard&& other) noexcept
+      : server_{std::exchange(other.server_, std::nullopt)} {}
+  ServerGuard& operator=(ServerGuard&& other) noexcept {
+    if (this != &other) {
+      if (server_.has_value() &&
+          (!other.server_.has_value() || !server_->same_server(*other.server_))) {
+        kill_if_armed();
+      }
+      server_ = std::exchange(other.server_, std::nullopt);
+    }
+    return *this;
+  }
+  ~ServerGuard() noexcept { kill_if_armed(); }
+
+  [[nodiscard]] bool armed() const noexcept { return server_.has_value(); }
+  [[nodiscard]] explicit operator bool() const noexcept { return armed(); }
+
+  /// Borrow the guarded `Server`. Precondition: `armed()` is true.
+  [[nodiscard]] const Server& server() const& noexcept LIBTMUX_LIFETIMEBOUND {
+    assert(server_.has_value());
+    return *server_;
+  }
+  const Server& server() const&& =
+      LIBTMUX_DELETED("keep the ServerGuard alive while borrowing its Server");
+
+  [[nodiscard]] std::optional<Server> release() noexcept {
+    return std::exchange(server_, std::nullopt);
+  }
+
+  /// Disarm and call `kill()` immediately. Because this disarms first, a
+  /// failed `kill()` is not retried on destruction.
+  [[nodiscard]] expected<void, CommandFailure> kill_now() {
+    if (!server_.has_value()) {
+      return {};
+    }
+    Server target = std::exchange(server_, std::nullopt).value();
+    return target.kill();
+  }
+
+private:
+  void kill_if_armed() noexcept {
+    if (!server_.has_value()) {
+      return;
+    }
+    try {
+      (void)server_->kill();
+    } catch (...) {
+    }
+    server_.reset();
+  }
+
+  std::optional<Server> server_{};
+};
+
+inline ServerGuard Server::kill_on_exit() const noexcept { return ServerGuard{*this}; }
 
 LIBTMUX_NAMESPACE_END

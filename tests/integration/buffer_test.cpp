@@ -42,7 +42,7 @@ TEST(Buffers, AServerHoldingNoneAnswersWithAnEmptyList) {
 
   // Empty, not a failure: a server with no buffers is an ordinary state and
   // tmux reports it by printing nothing.
-  const auto empty = server.buffers();
+  const auto empty = server.buffers().list();
   ASSERT_TRUE(empty.has_value()) << empty.error().diagnostic;
   EXPECT_TRUE(empty->empty());
 }
@@ -52,8 +52,8 @@ TEST(Buffers, SetNamesABufferAndListingReportsIt) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  ASSERT_TRUE(server.set_buffer("greeting", "hello buffer").has_value());
-  const auto listed = server.buffers();
+  ASSERT_TRUE(server.buffers().set("greeting", "hello buffer").has_value());
+  const auto listed = server.buffers().list();
   ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
   ASSERT_EQ(listed->size(), 1U);
   EXPECT_EQ(listed->front().name(), "greeting");
@@ -62,8 +62,8 @@ TEST(Buffers, SetNamesABufferAndListingReportsIt) {
 
   // An unnamed buffer gets a name from tmux rather than replacing the
   // named one.
-  ASSERT_TRUE(server.set_buffer("", "anonymous").has_value());
-  const auto both = server.buffers();
+  ASSERT_TRUE(server.buffers().set("", "anonymous").has_value());
+  const auto both = server.buffers().list();
   ASSERT_TRUE(both.has_value()) << both.error().diagnostic;
   EXPECT_EQ(both->size(), 2U);
 }
@@ -77,8 +77,8 @@ TEST(Buffers, ContentsReadBackExactlyWhatWentIn) {
   // buffer's bytes verbatim, so a round trip has to be exact rather than
   // line-shaped.
   const std::string awkward = "-not-a-flag\nsecond line";
-  ASSERT_TRUE(server.set_buffer("awkward", awkward).has_value());
-  const auto listed = server.buffers();
+  ASSERT_TRUE(server.buffers().set("awkward", awkward).has_value());
+  const auto listed = server.buffers().list();
   ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
   ASSERT_EQ(listed->size(), 1U);
 
@@ -92,10 +92,10 @@ TEST(Buffers, RemoveTakesOneAwayAndLeavesTheRest) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
-  ASSERT_TRUE(server.set_buffer("keep", "kept").has_value());
-  ASSERT_TRUE(server.set_buffer("drop", "dropped").has_value());
+  ASSERT_TRUE(server.buffers().set("keep", "kept").has_value());
+  ASSERT_TRUE(server.buffers().set("drop", "dropped").has_value());
 
-  const auto before = server.buffers();
+  const auto before = server.buffers().list();
   ASSERT_TRUE(before.has_value()) << before.error().diagnostic;
   ASSERT_EQ(before->size(), 2U);
   const auto doomed = std::ranges::find_if(
@@ -104,7 +104,7 @@ TEST(Buffers, RemoveTakesOneAwayAndLeavesTheRest) {
 
   ASSERT_TRUE(doomed->remove().has_value());
 
-  const auto after = server.buffers();
+  const auto after = server.buffers().list();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   ASSERT_EQ(after->size(), 1U);
   EXPECT_EQ(after->front().name(), "keep");
@@ -145,8 +145,8 @@ TEST(Buffers, PasteDeliversTheTextAndLeavesTheBuffer) {
     std::this_thread::sleep_for(std::chrono::milliseconds{25});
   }
 
-  ASSERT_TRUE(server.set_buffer("payload", "pasted-marker").has_value());
-  const auto held = server.buffers();
+  ASSERT_TRUE(server.buffers().set("payload", "pasted-marker").has_value());
+  const auto held = server.buffers().list();
   ASSERT_TRUE(held.has_value()) << held.error().diagnostic;
   ASSERT_EQ(held->size(), 1U);
 
@@ -185,7 +185,7 @@ TEST(Buffers, PasteDeliversTheTextAndLeavesTheBuffer) {
   EXPECT_EQ(elsewhere->find("pasted-marker"), std::string::npos);
 
   // Pasting reads the buffer; it does not consume it.
-  const auto after = server.buffers();
+  const auto after = server.buffers().list();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   EXPECT_EQ(after->size(), 1U);
 }
@@ -198,14 +198,14 @@ TEST(Buffers, PasteCanConsumeTheBufferItDelivered) {
   ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
   const auto pane = session->active_pane();
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
-  ASSERT_TRUE(server.set_buffer("once", "one-shot").has_value());
-  const auto held = server.buffers();
+  ASSERT_TRUE(server.buffers().set("once", "one-shot").has_value());
+  const auto held = server.buffers().list();
   ASSERT_TRUE(held.has_value()) << held.error().diagnostic;
   ASSERT_EQ(held->size(), 1U);
 
   ASSERT_TRUE(pane->paste(held->front(), {.consume = true}).has_value());
 
-  const auto after = server.buffers();
+  const auto after = server.buffers().list();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   EXPECT_TRUE(after->empty());
 }
@@ -227,15 +227,15 @@ TEST(Buffers, AFileRoundTripsThroughABufferUnchanged) {
     writing << original;
   }
 
-  ASSERT_TRUE(server.load_buffer("loaded", in).has_value());
-  const auto held = server.buffers();
+  ASSERT_TRUE(server.buffers().load("loaded", in).has_value());
+  const auto held = server.buffers().list();
   ASSERT_TRUE(held.has_value()) << held.error().diagnostic;
   ASSERT_EQ(held->size(), 1U);
   const auto contents = held->front().contents();
   ASSERT_TRUE(contents.has_value()) << contents.error().diagnostic;
   EXPECT_EQ(*contents, original);
 
-  ASSERT_TRUE(server.save_buffer("loaded", out).has_value());
+  ASSERT_TRUE(server.buffers().save("loaded", out).has_value());
   std::ifstream reading{out, std::ios::binary};
   const std::string written{std::istreambuf_iterator<char>{reading},
                             std::istreambuf_iterator<char>{}};
@@ -273,13 +273,13 @@ TEST(Buffers, SavingCreatesOwnerOnlyFilesWithUsualUmask) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
-  ASSERT_TRUE(server.set_buffer("mode", "sample buffer").has_value());
+  ASSERT_TRUE(server.buffers().set("mode", "sample buffer").has_value());
   std::vector<Server> routes{server};
   const auto supported = server.available(libtmux::ServerFeature::control_mode);
   ASSERT_TRUE(supported.has_value()) << supported.error().diagnostic;
   if (*supported) {
     const auto controlled = server.over_control(fixture->session_name());
-    ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+    ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
     routes.push_back(*controlled);
   }
 
@@ -287,7 +287,7 @@ TEST(Buffers, SavingCreatesOwnerOnlyFilesWithUsualUmask) {
   for (std::size_t index = 0; index < routes.size(); ++index) {
     SCOPED_TRACE(index);
     const auto out = fixture->tmux_tmpdir() / (std::to_string(index) + ".txt");
-    const auto saved = routes[index].save_buffer("mode", out);
+    const auto saved = routes[index].buffers().save("mode", out);
     ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
     struct stat metadata {};
     ASSERT_EQ(::stat(out.c_str(), &metadata), 0);
@@ -303,7 +303,7 @@ TEST(Buffers, SavingPreservesTheExistingFileMode) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
-  ASSERT_TRUE(server.set_buffer("mode", "replacement").has_value());
+  ASSERT_TRUE(server.buffers().set("mode", "replacement").has_value());
   const auto out = fixture->tmux_tmpdir() / "existing.txt";
   {
     std::ofstream writing{out};
@@ -311,7 +311,7 @@ TEST(Buffers, SavingPreservesTheExistingFileMode) {
   }
   ASSERT_EQ(::chmod(out.c_str(), 0640), 0);
 
-  const auto saved = server.save_buffer("mode", out);
+  const auto saved = server.buffers().save("mode", out);
   ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
   struct stat metadata {};
   ASSERT_EQ(::stat(out.c_str(), &metadata), 0);
@@ -327,7 +327,7 @@ TEST(Buffers, AFailedSaveRemovesOnlyTheFileItCreated) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
   const auto fresh = fixture->tmux_tmpdir() / "failed.txt";
-  const auto failed = server.save_buffer("absent", fresh);
+  const auto failed = server.buffers().save("absent", fresh);
   ASSERT_FALSE(failed.has_value());
   EXPECT_FALSE(std::filesystem::exists(fresh));
 
@@ -337,7 +337,7 @@ TEST(Buffers, AFailedSaveRemovesOnlyTheFileItCreated) {
     writing << "keep me";
   }
   ASSERT_EQ(::chmod(existing.c_str(), 0640), 0);
-  EXPECT_FALSE(server.save_buffer("absent", existing).has_value());
+  EXPECT_FALSE(server.buffers().save("absent", existing).has_value());
   struct stat metadata {};
   ASSERT_EQ(::stat(existing.c_str(), &metadata), 0);
   EXPECT_EQ(metadata.st_mode & 0777, 0640);
@@ -351,13 +351,13 @@ TEST(Buffers, SavingUsesLiteralLocalPaths) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
-  ASSERT_TRUE(server.set_buffer("literal", "sample").has_value());
+  ASSERT_TRUE(server.buffers().set("literal", "sample").has_value());
   std::vector<Server> routes{server};
   const auto supported = server.available(libtmux::ServerFeature::control_mode);
   ASSERT_TRUE(supported.has_value()) << supported.error().diagnostic;
   if (*supported) {
     const auto controlled = server.over_control(fixture->session_name());
-    ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+    ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
     routes.push_back(*controlled);
   }
 
@@ -366,7 +366,7 @@ TEST(Buffers, SavingUsesLiteralLocalPaths) {
     const auto out =
         fixture->tmux_tmpdir() / (std::to_string(index) + "-#{session_name}.txt");
     const auto relative = std::filesystem::relative(out);
-    const auto saved = routes[index].save_buffer("literal", relative);
+    const auto saved = routes[index].buffers().save("literal", relative);
     ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
     std::ifstream reading{out, std::ios::binary};
     EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
@@ -379,7 +379,7 @@ TEST(Buffers, SavingCreatesThePrivateFileBeforeCallingTheExecutor) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server fallback = connect(*fixture);
-  ASSERT_TRUE(fallback.set_buffer("mode", "sample").has_value());
+  ASSERT_TRUE(fallback.buffers().set("mode", "sample").has_value());
   const auto out = fixture->tmux_tmpdir() / "before.txt";
   bool dispatched = false;
   const auto executor =
@@ -399,7 +399,7 @@ TEST(Buffers, SavingCreatesThePrivateFileBeforeCallingTheExecutor) {
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
 
   const ScopedUmask usual{0022};
-  const auto saved = server->save_buffer("mode", out);
+  const auto saved = server->buffers().save("mode", out);
   ASSERT_TRUE(saved.has_value()) << saved.error().diagnostic;
   EXPECT_TRUE(dispatched);
   std::ifstream reading{out, std::ios::binary};
@@ -427,7 +427,7 @@ TEST(Buffers, AnUncertainSaveRetainsItsPrivateFile) {
                                 .version = libtmux::Version{.major = 3, .minor = 8}});
     ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
     const auto out = fixture->tmux_tmpdir() / std::string{libtmux::to_string(delivery)};
-    const auto saved = server->save_buffer("mode", out);
+    const auto saved = server->buffers().save("mode", out);
     ASSERT_FALSE(saved.has_value());
     EXPECT_EQ(saved.error().delivery, delivery);
     struct stat metadata {};
@@ -459,7 +459,7 @@ TEST(Buffers, AFailedSaveKeepsAReplacementAtTheDestination) {
                               .version = libtmux::Version{.major = 3, .minor = 8}});
   ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
 
-  EXPECT_FALSE(server->save_buffer("mode", out).has_value());
+  EXPECT_FALSE(server->buffers().save("mode", out).has_value());
   std::ifstream reading{out, std::ios::binary};
   EXPECT_EQ((std::string{std::istreambuf_iterator<char>{reading},
                          std::istreambuf_iterator<char>{}}),
@@ -486,7 +486,7 @@ TEST(Buffers, SavingRejectsUnprotectableLocalPathsBeforeDispatch) {
   const auto nul = fixture->tmux_tmpdir() / std::string{"embedded\0nul", 12};
   for (const auto& path : {std::filesystem::path{}, std::filesystem::path{"-"}, missing,
                            link, fixture->tmux_tmpdir(), nul}) {
-    const auto saved = server->save_buffer("mode", path);
+    const auto saved = server->buffers().save("mode", path);
     ASSERT_FALSE(saved.has_value()) << path;
     EXPECT_EQ(saved.error().kind, libtmux::FailureKind::validation);
     EXPECT_EQ(saved.error().delivery, libtmux::DeliveryStatus::not_started);
@@ -500,13 +500,14 @@ TEST(Buffers, LoadingSaysWhenTheFileIsNotThere) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto missing = server.load_buffer("absent", fixture->tmux_tmpdir() / "no.txt");
+  const auto missing =
+      server.buffers().load("absent", fixture->tmux_tmpdir() / "no.txt");
   ASSERT_FALSE(missing.has_value());
   EXPECT_FALSE(missing.error().diagnostic.empty());
 
   // An unnamed buffer is refused before anything is dispatched, because
   // tmux would otherwise pick a name and the caller could not find it.
-  const auto unnamed = server.load_buffer("", fixture->tmux_tmpdir() / "no.txt");
+  const auto unnamed = server.buffers().load("", fixture->tmux_tmpdir() / "no.txt");
   ASSERT_FALSE(unnamed.has_value());
   EXPECT_EQ(unnamed.error().kind, libtmux::FailureKind::validation);
   EXPECT_EQ(unnamed.error().delivery, libtmux::DeliveryStatus::not_started);

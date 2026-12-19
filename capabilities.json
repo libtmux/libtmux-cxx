@@ -4,8 +4,7 @@
       "apis": [
         "libtmux::Connection::connect",
         "libtmux::Server::control",
-        "libtmux::Server::control_with_options",
-        "libtmux::Server::over_control"
+        "libtmux::Server::control_with_options"
       ],
       "commands": [
         {
@@ -18,6 +17,22 @@
       "name": "Control mode",
       "since": "3.7",
       "summary": "Attach a library-managed control client and stream events."
+    },
+    {
+      "apis": [
+        "libtmux::Server::over_control"
+      ],
+      "commands": [
+        {
+          "command": "attach-session"
+        }
+      ],
+      "error": "libtmux::CommandFailure",
+      "handling": "refuse",
+      "id": "control-transport",
+      "name": "Control-backed Server transport",
+      "since": "3.7",
+      "summary": "Run supported typed Server commands over held-open control clients."
     },
     {
       "apis": [

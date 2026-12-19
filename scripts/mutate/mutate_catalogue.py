@@ -41,7 +41,7 @@ CATALOGUE: t.Final = (
             "      formatted.push_back(arguments.front());\n"
             "    }\n"
             '    formatted.emplace_back("-F");\n'
-            "    formatted.push_back(format_request(fields));\n"
+            "    formatted.push_back(detail::format_request(fields));\n"
             "    for (std::size_t index = 1U; index < arguments.size(); ++index) {\n"
             "      formatted.push_back(arguments[index]);\n"
             "    }"
@@ -51,7 +51,7 @@ CATALOGUE: t.Final = (
             "      formatted.push_back(argument);\n"
             "    }\n"
             '    formatted.emplace_back("-F");\n'
-            "    formatted.push_back(format_request(fields));"
+            "    formatted.push_back(detail::format_request(fields));"
         ),
         target="libtmux_backend_seam_test",
         test_regex=r"^libtmux[.]backend_seam$",
@@ -195,8 +195,8 @@ CATALOGUE: t.Final = (
             "std::error_code{errno, std::generic_category()}.message());"
         ),
         replace=(
-            '    return applied(run({"save-buffer", "-b", std::string{name}, '
-            '"--", destination.string()}));'
+            '    return applied(run_with_policy(backend_, {"save-buffer", "-b", '
+            'std::string{name}, "--", destination.string()}));'
         ),
         target="libtmux_buffer_test",
         test_regex=r"^libtmux[.]buffer[.]Buffers[.]"
@@ -697,7 +697,10 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="buffer-load-names-it",
         path="src/server.cpp",
-        find='"load-buffer", "-b", std::string{name}, "--",',
+        find=(
+            '"load-buffer", "-b", std::string{name},\n'
+            '                                            "--",'
+        ),
         replace='"load-buffer", "--",',
         target="libtmux_backend_seam_test",
         test_regex=r"^libtmux[.]backend_seam$",

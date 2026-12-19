@@ -367,7 +367,7 @@ build_windows(const Server& server, const Workspace& description,
   for (const auto& [option, value] : description.global_options) {
     if (auto error = notify(BuildPhase::waiting, 0, 0))
       return libtmux::unexpected(std::move(*error));
-    if (const auto set = server.set_global_option(option, value); !set.has_value()) {
+    if (const auto set = server.options().set_global(option, value); !set.has_value()) {
       return fail(0, set.error().diagnostic);
     }
   }

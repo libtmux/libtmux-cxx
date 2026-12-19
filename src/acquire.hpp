@@ -38,6 +38,33 @@ struct SessionRoute {
 class SnapshotFactory final {
 public:
   [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take(std::shared_ptr<const Backend> backend, std::span<const std::string_view> fields,
+       CommandRequest request, FormatArgument placement = FormatArgument::flag) {
+    return Snapshot::take(std::move(backend), fields, std::move(request), placement);
+  }
+
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take_in_session(std::shared_ptr<const Backend> backend,
+                  std::span<const std::string_view> fields, CommandRequest request,
+                  FormatArgument placement, std::string_view session_id,
+                  std::string_view session_name) {
+    return Snapshot::take_in_session(std::move(backend), fields, std::move(request),
+                                     placement, session_id, session_name);
+  }
+
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
+  take_in_session(std::shared_ptr<const Backend> backend,
+                  std::span<const std::string_view> fields, CommandRequest request,
+                  FormatArgument placement, std::string_view session_id,
+                  std::string_view session_name,
+                  std::optional<std::chrono::milliseconds> timeout,
+                  std::optional<std::size_t> output_limit) {
+    return Snapshot::take_in_session(std::move(backend), fields, std::move(request),
+                                     placement, session_id, session_name, timeout,
+                                     output_limit);
+  }
+
+  [[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure>
   from_output(std::shared_ptr<const Backend> backend,
               std::span<const std::string_view> fields, std::string output) {
     return parsed(std::move(backend),
@@ -192,13 +219,13 @@ list_entities(std::shared_ptr<const Backend> backend, std::vector<std::string> r
   }
   auto snapshot =
       call_policy.has_value()
-          ? Snapshot::take_in_session(std::move(backend), entity_fields<Entity>(),
-                                      std::move(request), FormatArgument::flag,
-                                      route.id, route.name, call_policy->timeout,
-                                      call_policy->output_limit)
-          : Snapshot::take_in_session(std::move(backend), entity_fields<Entity>(),
-                                      std::move(request), FormatArgument::flag,
-                                      route.id, route.name);
+          ? SnapshotFactory::take_in_session(
+                std::move(backend), entity_fields<Entity>(), std::move(request),
+                FormatArgument::flag, route.id, route.name, call_policy->timeout,
+                call_policy->output_limit)
+          : SnapshotFactory::take_in_session(
+                std::move(backend), entity_fields<Entity>(), std::move(request),
+                FormatArgument::flag, route.id, route.name);
   if (!snapshot.has_value()) {
     return unexpected(snapshot.error());
   }
@@ -228,15 +255,14 @@ one_entity(std::shared_ptr<const Backend> backend, CommandRequest request,
   if (backend == nullptr) {
     return unexpected(disconnected());
   }
-  auto snapshot =
-      call_policy.has_value()
-          ? Snapshot::take_in_session(std::move(backend), entity_fields<Entity>(),
-                                      std::move(request), placement, route.id,
-                                      route.name, call_policy->timeout,
-                                      call_policy->output_limit)
-          : Snapshot::take_in_session(std::move(backend), entity_fields<Entity>(),
-                                      std::move(request), placement, route.id,
-                                      route.name);
+  auto snapshot = call_policy.has_value()
+                      ? SnapshotFactory::take_in_session(
+                            std::move(backend), entity_fields<Entity>(),
+                            std::move(request), placement, route.id, route.name,
+                            call_policy->timeout, call_policy->output_limit)
+                      : SnapshotFactory::take_in_session(
+                            std::move(backend), entity_fields<Entity>(),
+                            std::move(request), placement, route.id, route.name);
   if (!snapshot.has_value()) {
     return unexpected(snapshot.error());
   }

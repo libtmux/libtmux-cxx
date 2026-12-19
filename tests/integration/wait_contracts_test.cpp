@@ -274,4 +274,26 @@ TEST(WaitContracts, ADroppedStreamOnALivePaneKeepsWaitingByPolling) {
   EXPECT_EQ(waited->path, WaitPath::capture_polling);
 }
 
+TEST(WaitContracts, WaitOptionsCancelStopsWaitingPromptly) {
+  Lane lane = start_lane();
+  auto pane = lane.server.pane(lane.fixture.session_name());
+  ASSERT_TRUE(pane.has_value());
+  libtmux::CancellationSource source;
+  libtmux::WaitOptions options;
+  options.timeout = 10s;
+  options.poll_interval = 25ms;
+  options.cancel = source.token();
+  std::thread canceller{[&] {
+    std::this_thread::sleep_for(150ms);
+    EXPECT_TRUE(source.request_stop());
+  }};
+  const auto started = std::chrono::steady_clock::now();
+  const auto waited = pane->wait_for_text("never-printed-marker", options);
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  canceller.join();
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_EQ(waited.error().kind, libtmux::FailureKind::cancelled);
+  EXPECT_LT(elapsed, 5s);
+}
+
 } // namespace

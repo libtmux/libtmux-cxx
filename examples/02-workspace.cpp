@@ -132,8 +132,8 @@ int main() {
     std::ofstream writing{config};
     writing << "set-option -g @workspace built\n";
   }
-  if (const auto checked = server.check_file(config); checked.has_value()) {
-    if (failed(server.source_file(config), "applying the workspace config")) {
+  if (const auto checked = server.options().check_file(config); checked.has_value()) {
+    if (failed(server.options().source_file(config), "applying the workspace config")) {
       return 1;
     }
   } else {
@@ -153,11 +153,11 @@ int main() {
 
   // A workspace can carry key bindings of its own, in a table of its own so
   // it can take them away again without touching anyone else's.
-  if (failed(server.bind_key("workspace", "r", {"display-message", "reloaded"}),
+  if (failed(server.keys().bind("workspace", "r", {"display-message", "reloaded"}),
              "binding the workspace key")) {
     return 1;
   }
-  if (failed(server.unbind_key("workspace", "r"), "unbinding the workspace key")) {
+  if (failed(server.keys().unbind("workspace", "r"), "unbinding the workspace key")) {
     return 1;
   }
 

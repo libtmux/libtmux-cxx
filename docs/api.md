@@ -13,6 +13,7 @@ is the prose there. Run it with `--check` to prove this page is current.
 - [`libtmux/server.hpp`](#libtmux-server-hpp)
 - [`libtmux/layout.hpp`](#libtmux-layout-hpp)
 - [`libtmux/async.hpp`](#libtmux-async-hpp)
+- [`libtmux/cancellation.hpp`](#libtmux-cancellation-hpp)
 - [`libtmux/execution.hpp`](#libtmux-execution-hpp)
 - [`libtmux/capabilities.hpp`](#libtmux-capabilities-hpp)
 - [`libtmux/entities.hpp`](#libtmux-entities-hpp)
@@ -61,6 +62,55 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`BindKeyOptions::repeatable`](#libtmux-server-hpp-bindkeyoptions-repeatable)
 - [`RunShellOptions`](#libtmux-server-hpp-runshelloptions)
   - [`RunShellOptions::background`](#libtmux-server-hpp-runshelloptions-background)
+- [`ServerBuffers`](#libtmux-server-hpp-serverbuffers)
+  - [`ServerBuffers::list`](#libtmux-server-hpp-serverbuffers-list)
+  - [`ServerBuffers::set`](#libtmux-server-hpp-serverbuffers-set)
+  - [`ServerBuffers::load`](#libtmux-server-hpp-serverbuffers-load)
+  - [`ServerBuffers::save`](#libtmux-server-hpp-serverbuffers-save)
+- [`ServerKeys`](#libtmux-server-hpp-serverkeys)
+  - [`ServerKeys::bind`](#libtmux-server-hpp-serverkeys-bind)
+  - [`ServerKeys::bind`](#libtmux-server-hpp-serverkeys-bind-2)
+  - [`ServerKeys::bind`](#libtmux-server-hpp-serverkeys-bind-3)
+  - [`ServerKeys::unbind`](#libtmux-server-hpp-serverkeys-unbind)
+- [`ServerEnvironment`](#libtmux-server-hpp-serverenvironment)
+  - [`ServerEnvironment::list`](#libtmux-server-hpp-serverenvironment-list)
+  - [`ServerEnvironment::set`](#libtmux-server-hpp-serverenvironment-set)
+  - [`ServerEnvironment::unset`](#libtmux-server-hpp-serverenvironment-unset)
+  - [`ServerEnvironment::remove`](#libtmux-server-hpp-serverenvironment-remove)
+- [`ServerOptions`](#libtmux-server-hpp-serveroptions)
+  - [`ServerOptions::list`](#libtmux-server-hpp-serveroptions-list)
+  - [`ServerOptions::server`](#libtmux-server-hpp-serveroptions-server)
+  - [`ServerOptions::set_server`](#libtmux-server-hpp-serveroptions-set-server)
+  - [`ServerOptions::global`](#libtmux-server-hpp-serveroptions-global)
+  - [`ServerOptions::set_global`](#libtmux-server-hpp-serveroptions-set-global)
+  - [`ServerOptions::hooks`](#libtmux-server-hpp-serveroptions-hooks)
+  - [`ServerOptions::global_hooks`](#libtmux-server-hpp-serveroptions-global-hooks)
+  - [`ServerOptions::set_global_hook`](#libtmux-server-hpp-serveroptions-set-global-hook)
+  - [`ServerOptions::source_file`](#libtmux-server-hpp-serveroptions-source-file)
+  - [`ServerOptions::check_file`](#libtmux-server-hpp-serveroptions-check-file)
+- [`ServerSnapshot`](#libtmux-server-hpp-serversnapshot)
+  - [`ServerSnapshot::ServerSnapshot`](#libtmux-server-hpp-serversnapshot-serversnapshot)
+  - [`ServerSnapshot::sessions`](#libtmux-server-hpp-serversnapshot-sessions)
+  - [`ServerSnapshot::sessions`](#libtmux-server-hpp-serversnapshot-sessions-2)
+  - [`ServerSnapshot::windows`](#libtmux-server-hpp-serversnapshot-windows)
+  - [`ServerSnapshot::windows`](#libtmux-server-hpp-serversnapshot-windows-2)
+  - [`ServerSnapshot::panes`](#libtmux-server-hpp-serversnapshot-panes)
+  - [`ServerSnapshot::panes`](#libtmux-server-hpp-serversnapshot-panes-2)
+  - [`ServerSnapshot::session`](#libtmux-server-hpp-serversnapshot-session)
+  - [`ServerSnapshot::window`](#libtmux-server-hpp-serversnapshot-window)
+  - [`ServerSnapshot::pane`](#libtmux-server-hpp-serversnapshot-pane)
+  - [`ServerSnapshot::windows_of`](#libtmux-server-hpp-serversnapshot-windows-of)
+  - [`ServerSnapshot::windows_of`](#libtmux-server-hpp-serversnapshot-windows-of-2)
+  - [`ServerSnapshot::panes_of`](#libtmux-server-hpp-serversnapshot-panes-of)
+  - [`ServerSnapshot::panes_of`](#libtmux-server-hpp-serversnapshot-panes-of-2)
+  - [`ServerSnapshot::panes_of`](#libtmux-server-hpp-serversnapshot-panes-of-3)
+  - [`ServerSnapshot::panes_of`](#libtmux-server-hpp-serversnapshot-panes-of-4)
+  - [`ServerSnapshot::session_of`](#libtmux-server-hpp-serversnapshot-session-of)
+  - [`ServerSnapshot::session_of`](#libtmux-server-hpp-serversnapshot-session-of-2)
+  - [`ServerSnapshot::window_of`](#libtmux-server-hpp-serversnapshot-window-of)
+  - [`ServerSnapshot::active_window_of`](#libtmux-server-hpp-serversnapshot-active-window-of)
+  - [`ServerSnapshot::active_pane_of`](#libtmux-server-hpp-serversnapshot-active-pane-of)
+  - [`ServerSnapshot::active_pane_of`](#libtmux-server-hpp-serversnapshot-active-pane-of-2)
 - [`Server`](#libtmux-server-hpp-server)
   - [`Server::at_socket_path`](#libtmux-server-hpp-server-at-socket-path)
   - [`Server::at_socket_path`](#libtmux-server-hpp-server-at-socket-path-2)
@@ -92,26 +142,22 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::is_alive`](#libtmux-server-hpp-server-is-alive)
   - [`Server::check_alive`](#libtmux-server-hpp-server-check-alive)
   - [`Server::kill`](#libtmux-server-hpp-server-kill)
+  - [`Server::kill_on_exit`](#libtmux-server-hpp-server-kill-on-exit)
   - [`Server::sessions`](#libtmux-server-hpp-server-sessions)
   - [`Server::windows`](#libtmux-server-hpp-server-windows)
   - [`Server::panes`](#libtmux-server-hpp-server-panes)
   - [`Server::clients`](#libtmux-server-hpp-server-clients)
+  - [`Server::snapshot`](#libtmux-server-hpp-server-snapshot)
   - [`Server::wait_for`](#libtmux-server-hpp-server-wait-for)
   - [`Server::signal`](#libtmux-server-hpp-server-signal)
   - [`Server::commands`](#libtmux-server-hpp-server-commands)
   - [`Server::buffers`](#libtmux-server-hpp-server-buffers)
-  - [`Server::load_buffer`](#libtmux-server-hpp-server-load-buffer)
-  - [`Server::save_buffer`](#libtmux-server-hpp-server-save-buffer)
-  - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key)
-  - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key-2)
-  - [`Server::bind_key`](#libtmux-server-hpp-server-bind-key-3)
-  - [`Server::unbind_key`](#libtmux-server-hpp-server-unbind-key)
+  - [`Server::keys`](#libtmux-server-hpp-server-keys)
+  - [`Server::environment`](#libtmux-server-hpp-server-environment)
+  - [`Server::options`](#libtmux-server-hpp-server-options)
   - [`Server::run_shell`](#libtmux-server-hpp-server-run-shell)
-  - [`Server::source_file`](#libtmux-server-hpp-server-source-file)
-  - [`Server::check_file`](#libtmux-server-hpp-server-check-file)
   - [`Server::expand`](#libtmux-server-hpp-server-expand)
   - [`Server::show_message`](#libtmux-server-hpp-server-show-message)
-  - [`Server::set_buffer`](#libtmux-server-hpp-server-set-buffer)
   - [`Server::session`](#libtmux-server-hpp-server-session)
   - [`Server::session`](#libtmux-server-hpp-server-session-2)
   - [`Server::window`](#libtmux-server-hpp-server-window)
@@ -122,18 +168,22 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::wait_for_text`](#libtmux-server-hpp-server-wait-for-text-2)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session-2)
-  - [`Server::options`](#libtmux-server-hpp-server-options)
-  - [`Server::server_options`](#libtmux-server-hpp-server-server-options)
-  - [`Server::set_server_option`](#libtmux-server-hpp-server-set-server-option)
-  - [`Server::global_options`](#libtmux-server-hpp-server-global-options)
-  - [`Server::set_global_option`](#libtmux-server-hpp-server-set-global-option)
-  - [`Server::hooks`](#libtmux-server-hpp-server-hooks)
-  - [`Server::environment`](#libtmux-server-hpp-server-environment)
-  - [`Server::set_environment`](#libtmux-server-hpp-server-set-environment)
-  - [`Server::unset_environment`](#libtmux-server-hpp-server-unset-environment)
-  - [`Server::remove_environment`](#libtmux-server-hpp-server-remove-environment)
-  - [`Server::global_hooks`](#libtmux-server-hpp-server-global-hooks)
-  - [`Server::set_global_hook`](#libtmux-server-hpp-server-set-global-hook)
+- [`ServerGuard`](#libtmux-server-hpp-serverguard)
+  - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard)
+  - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard-2)
+  - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard-3)
+  - [`ServerGuard::operator=`](#libtmux-server-hpp-serverguard-operator)
+  - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard-4)
+  - [`ServerGuard::operator=`](#libtmux-server-hpp-serverguard-operator-2)
+  - [`ServerGuard::~ServerGuard`](#libtmux-server-hpp-serverguard-serverguard-5)
+  - [`ServerGuard::armed`](#libtmux-server-hpp-serverguard-armed)
+  - [`ServerGuard::operatorbool`](#libtmux-server-hpp-serverguard-operatorbool)
+  - [`ServerGuard::server`](#libtmux-server-hpp-serverguard-server)
+  - [`ServerGuard::server`](#libtmux-server-hpp-serverguard-server-2)
+  - [`ServerGuard::release`](#libtmux-server-hpp-serverguard-release)
+  - [`ServerGuard::kill_now`](#libtmux-server-hpp-serverguard-kill-now)
+- [`Free symbols`](#libtmux-server-hpp-free-symbols)
+  - [`kill_on_exit`](#libtmux-server-hpp-free-symbols-kill-on-exit)
 
 <a id="libtmux-server-hpp-executoroptions"></a>
 ### `ExecutorOptions`
@@ -170,7 +220,7 @@ The tmux this transport speaks to. Absent asks the executor by running `-V`, whi
 <a id="libtmux-server-hpp-bindkeyoptions"></a>
 ### `BindKeyOptions`
 
-One tmux server, addressed by the socket it listens on.  The entry point: sessions, windows and panes are read from here and carry the server with them. Constructing a handle sends no command. Only a startable handle may create an absent daemon; ordinary handles never do.  A Server is a handle. Copying one costs a reference count, and every entity read from it keeps the same connection alive, so a listing outlives the Server value that produced it. The connection is fixed at construction, which is what makes a Server safe to copy between threads. Apart from `is_alive()`, which answers `bool`, a call that reaches tmux returns an `expected`, and the library does not throw to report a tmux failure.  # What is on here  The members fall into a few groups.  **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when the caller names none, and `from_env()` reads the server this process is already inside. `startable_at_socket_path()`, `startable_at_socket_name()` and `startable_at_default()` build handles that may create an absent server, and `over()` builds a handle over a transport you supply. `is_alive()` and `check_alive()` answer whether anything is listening, the second keeping the reason when nothing is. `capabilities()` says what the handle may rely on and runs no command; on psmux that is exact inspection and namespace cleanup only. Most typed calls outside it report `FailureKind::unsupported` there; `control()` and `over_control()` report a `ProtocolError` instead, and the environment calls and raw commands are not checked. `available()` adds the tmux release to that answer for a feature that needs one. `tmux_version()` reports the tmux release, and `socket_path()` reports the resolved socket. `control()` and `control_with_options()` open a control-mode connection to one session, and `over_control()` returns a Server whose commands travel over held-open control clients.  `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`, `startable_at_socket_path()`, `startable_at_socket_name()`, `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`, `capabilities()`, `available()`, `control()`, `over_control()`, `tmux_version()`, `socket_path()` and `control_with_options()`  **Finding one thing.** Look up a session, window or pane by a target, such as an id or a `session:window` path. The lookup resolves the target the way tmux does: a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve comes back as a `FailureKind::missing` failure.  `session()`, `window()` and `pane()`  **Listing everything.** Each listing is one snapshot: iterating or filtering it never reaches tmux again, and a current view needs a fresh call. The window and pane listings span every session.  `sessions()`, `windows()`, `panes()` and `clients()`  **Querying things and getting around.** A listing already in memory is filtered without tmux: `matching()` takes a `FilterExpr` built from an entity's typed fields, and `exactly_one()` takes the single match, borrowing it from the listing, where `exactly_one_owned()` takes a copy. Both report `CardinalityError::none_matched` or `CardinalityError::several_matched` otherwise. `children_of()` and `parent_of()` join two listings on an id so a filter can ask about related rows. To move between levels, go down with `Session::windows()`, `Session::panes()` and `Window::panes()`, up with `Pane::window()`, `Pane::session()`, `Window::session()` and `Client::session()`, and across to the active window or pane with `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`. Each of those asks tmux, so each can fail.  `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`, `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`, `Pane::window()`, `Pane::session()`, `Window::session()`, `Client::session()`, `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`  **Changing things.** `new_session()` creates a session detached and returns it, and `kill()` ends the server and everything in it.  `new_session()` and `kill()`  **Options and hooks.** `options()`, `server_options()`, `global_options()`, `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook set globally is read back, since `hooks()` without a target does not report it; `set_server_option()`, `set_global_option()` and `set_global_hook()` write them. The environment every new process starts with is `environment()`, with `set_environment()` to bind a name, `unset_environment()` to forget it, and `remove_environment()` to keep the name but take it out of what a process inherits.  `options()`, `server_options()`, `global_options()`, `hooks()`, `global_hooks()`, `set_server_option()`, `set_global_option()`, `set_global_hook()`, `environment()`, `set_environment()`, `unset_environment()` and `remove_environment()`  **Everything else tmux keeps.** Paste buffers: `buffers()` lists them, `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one to and from files. Key bindings: `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux understands, `expand()` expands a format against the server alone, `source_file()` runs a configuration file and `check_file()` reports what tmux would refuse in it without running any, and `validate_layouts()` checks saved layouts without applying them. `run_shell()` reports whether a shell command ran, not what it printed, and `show_message()` puts a message on every attached client's status line. `wait_for()` blocks until `signal()` releases a channel, and with no timeout never gives up; `wait_for_text()` waits for the pane a target names to produce some text.  `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`, `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`, `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`  **Things that need a terminal.** None are here: every command this library runs talks to tmux through pipes. `Session::attach_command()` returns the argv for a terminal you own to run.  `Session::attach_command()`  **Running a command.** Anything tmux can do that is not here is reachable through `run()`, which runs one command; `run_batch()` and `run_chain()` run several, and `try_submit()` admits one to a `CommandRuntime` without waiting for it.  `run()`, `run_batch()`, `run_chain()` and `try_submit()`
+One tmux server, addressed by the socket it listens on.  The entry point: sessions, windows and panes are read from here and carry the server with them. Constructing a handle sends no command. Only a startable handle may create an absent daemon; ordinary handles never do.  A Server is a handle. Copying one costs a reference count, and every entity read from it keeps the same connection alive, so a listing outlives the Server value that produced it. The connection is fixed at construction, which is what makes a Server safe to copy between threads. Apart from `is_alive()`, which answers `bool`, a call that reaches tmux returns an `expected`, and the library does not throw to report a tmux failure.  # What is on here  The members fall into a few groups.  **Connecting.** `at_socket_path()` and `at_socket_name()` choose a socket by path (`-S`) or by name (`-L`), `at_default()` takes the one tmux picks when the caller names none, and `from_env()` reads the server this process is already inside. `startable_at_socket_path()`, `startable_at_socket_name()` and `startable_at_default()` build handles that may create an absent server, and `over()` builds a handle over a transport you supply. `is_alive()` and `check_alive()` answer whether anything is listening, the second keeping the reason when nothing is. `capabilities()` says what the handle may rely on and runs no command; on psmux that is exact inspection and namespace cleanup only. Most typed calls outside it report `FailureKind::unsupported` there; `control()` and `control_with_options()` report a `ProtocolError`, `over_control()` reports a `CommandFailure`, and the environment calls and raw commands are not checked. `available()` adds the tmux release to that answer for a feature that needs one. `tmux_version()` reports the tmux release, and `socket_path()` reports the resolved socket. `control()` and `control_with_options()` open a control-mode connection to one session, and `over_control()` returns a Server whose commands travel over held-open control clients.  `at_socket_path()`, `at_socket_name()`, `at_default()`, `from_env()`, `startable_at_socket_path()`, `startable_at_socket_name()`, `startable_at_default()`, `over()`, `is_alive()`, `check_alive()`, `capabilities()`, `available()`, `control()`, `over_control()`, `tmux_version()`, `socket_path()` and `control_with_options()`  **Finding one thing.** Look up a session, window or pane by a target, such as an id or a `session:window` path. The lookup resolves the target the way tmux does: a session target names that session's active pane and the window that pane is in. A target tmux cannot resolve comes back as a `FailureKind::missing` failure.  `session()`, `window()` and `pane()`  **Listing everything.** Each listing is one snapshot: iterating or filtering it never reaches tmux again, and a current view needs a fresh call. The window and pane listings span every session. `snapshot()` captures all three once for local navigation without N+1 commands.  `sessions()`, `windows()`, `panes()`, `clients()` and `snapshot()`  **Querying things and getting around.** A listing already in memory is filtered without tmux: `matching()` takes a `FilterExpr` built from an entity's typed fields, and `exactly_one()` takes the single match, borrowing it from the listing, where `exactly_one_owned()` takes a copy. Both report `CardinalityError::none_matched` or `CardinalityError::several_matched` otherwise. `children_of()` and `parent_of()` join two listings on an id so a filter can ask about related rows. To move between levels, go down with `Session::windows()`, `Session::panes()` and `Window::panes()`, up with `Pane::window()`, `Pane::session()`, `Window::session()` and `Client::session()`, and across to the active window or pane with `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`. Each of those asks tmux, so each can fail.  `matching()`, `exactly_one()`, `exactly_one_owned()`, `children_of()`, `parent_of()`, `Session::windows()`, `Session::panes()`, `Window::panes()`, `Pane::window()`, `Pane::session()`, `Window::session()`, `Client::session()`, `Session::active_window()`, `Session::active_pane()` and `Window::active_pane()`  **Changing things.** `new_session()` creates a session detached and returns it, `kill()` ends the server and everything in it, and `kill_on_exit()` returns a move-only `ServerGuard` that kills the server on scope exit.  `new_session()`, `kill()` and `kill_on_exit()`  **Sub-handles.** Paste buffers live on `buffers()`, key bindings on `keys()`, global environment entries on `environment()`, and server/global options, hooks, and config files on `options()`. Each returns an owning value handle that shares this connection and can outlive this `Server`.  `buffers()`, `keys()`, `environment()` and `options()`  **Everything else tmux keeps.** `commands()` lists every command this tmux understands, `expand()` expands a format against the server alone, `validate_layouts()` checks saved layouts without applying them, `run_shell()` reports whether a shell command ran (not what it printed), `show_message()` puts a message on every attached client's status line, `wait_for()` blocks until `signal()` releases a channel (no timeout waits indefinitely), and `wait_for_text()` waits for the pane a target names to produce some text.  `commands()`, `expand()`, `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`  **Things that need a terminal.** None are here: every command this library runs talks to tmux through pipes. `Session::attach_command()` returns the argv for a terminal you own to run.  `Session::attach_command()`  **Running a command.** Anything tmux can do that is not here is reachable through `run()`, which runs one command; `run_batch()` and `run_chain()` run several, and `try_submit()` admits one to a `CommandRuntime` without waiting for it.  `run()`, `run_batch()`, `run_chain()` and `try_submit()`
 
 ```cpp
 struct BindKeyOptions;
@@ -198,6 +248,374 @@ struct RunShellOptions;
 bool background{false};
 ```
 Return once started (`run-shell -b`). Exit status is not observed.
+
+<a id="libtmux-server-hpp-serverbuffers"></a>
+### `ServerBuffers`
+
+Paste buffer operations scoped to one `Server` connection.
+
+```cpp
+class ServerBuffers final;
+```
+
+<a id="libtmux-server-hpp-serverbuffers-list"></a>
+#### `ServerBuffers::list`
+
+```cpp
+[[nodiscard]] expected<std::vector<Buffer>, CommandFailure> list() const;
+```
+The server's cut buffers, newest first as tmux orders them.
+
+<a id="libtmux-server-hpp-serverbuffers-set"></a>
+#### `ServerBuffers::set`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> set(std::string_view name, std::string_view data) const;
+```
+Put text in a named buffer, replacing what was there. An empty name lets tmux choose one.
+
+<a id="libtmux-server-hpp-serverbuffers-load"></a>
+#### `ServerBuffers::load`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> load(std::string_view name, const std::filesystem::path& from) const;
+```
+Read a file into a named buffer without interpreting its bytes. tmux resolves `from`, including format expressions, `~/` and relative paths.
+
+<a id="libtmux-server-hpp-serverbuffers-save"></a>
+#### `ServerBuffers::save`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> save(std::string_view name, const std::filesystem::path& to) const;
+```
+Save a buffer to a literal path on this process's filesystem. POSIX only. A new file starts with mode `0600` reduced by the umask; an existing regular file keeps its mode and is truncated.
+
+<a id="libtmux-server-hpp-serverkeys"></a>
+### `ServerKeys`
+
+Key-binding operations scoped to one `Server` connection.
+
+```cpp
+class ServerKeys final;
+```
+
+<a id="libtmux-server-hpp-serverkeys-bind"></a>
+#### `ServerKeys::bind`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> bind(std::string_view table, std::string_view key, std::span<const std::string_view> command, BindKeyOptions options = {}) const;
+```
+Bind a key in a key table. Command words are passed as argv. Table names containing whitespace are refused so `list-keys` stays unambiguous.
+
+<a id="libtmux-server-hpp-serverkeys-bind-2"></a>
+#### `ServerKeys::bind`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> bind(std::string_view table, std::string_view key, std::initializer_list<std::string_view> command, BindKeyOptions options = {}) const;
+```
+
+<a id="libtmux-server-hpp-serverkeys-bind-3"></a>
+#### `ServerKeys::bind`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> bind(std::string_view table, std::string_view key, std::span<const std::string> command, BindKeyOptions options = {}) const;
+```
+
+<a id="libtmux-server-hpp-serverkeys-unbind"></a>
+#### `ServerKeys::unbind`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> unbind(std::string_view table, std::string_view key) const;
+```
+Unbind a key in a key table. Unbinding an absent key succeeds; unbinding in a table that does not exist is refused.
+
+<a id="libtmux-server-hpp-serverenvironment"></a>
+### `ServerEnvironment`
+
+Server-global environment operations scoped to one `Server` connection.
+
+```cpp
+class ServerEnvironment final;
+```
+
+<a id="libtmux-server-hpp-serverenvironment-list"></a>
+#### `ServerEnvironment::list`
+
+```cpp
+[[nodiscard]] expected<std::vector<EnvironmentEntry>, CommandFailure> list() const;
+```
+The global environment every new process on this server starts with.
+
+<a id="libtmux-server-hpp-serverenvironment-set"></a>
+#### `ServerEnvironment::set`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> set(std::string_view name, std::string_view value) const;
+```
+Bind a name. An empty value binds it to empty.
+
+<a id="libtmux-server-hpp-serverenvironment-unset"></a>
+#### `ServerEnvironment::unset`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> unset(std::string_view name) const;
+```
+Forget the name (`set-environment -g -u`).
+
+<a id="libtmux-server-hpp-serverenvironment-remove"></a>
+#### `ServerEnvironment::remove`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> remove(std::string_view name) const;
+```
+Keep the name and remove it from inherited child environments (`set-environment -g -r`).
+
+<a id="libtmux-server-hpp-serveroptions"></a>
+### `ServerOptions`
+
+Option, hook, and configuration-file operations scoped to one `Server` connection.
+
+```cpp
+class ServerOptions final;
+```
+
+<a id="libtmux-server-hpp-serveroptions-list"></a>
+#### `ServerOptions::list`
+
+```cpp
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> list(std::string_view target = {}) const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-server"></a>
+#### `ServerOptions::server`
+
+```cpp
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> server() const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-set-server"></a>
+#### `ServerOptions::set_server`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> set_server(std::string_view name, std::string_view value) const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-global"></a>
+#### `ServerOptions::global`
+
+```cpp
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global() const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-set-global"></a>
+#### `ServerOptions::set_global`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> set_global(std::string_view name, std::string_view value) const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-hooks"></a>
+#### `ServerOptions::hooks`
+
+```cpp
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> hooks(std::string_view target = {}) const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-global-hooks"></a>
+#### `ServerOptions::global_hooks`
+
+```cpp
+[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_hooks() const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-set-global-hook"></a>
+#### `ServerOptions::set_global_hook`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> set_global_hook(std::string_view name, std::string_view command) const;
+```
+
+<a id="libtmux-server-hpp-serveroptions-source-file"></a>
+#### `ServerOptions::source_file`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> source_file(const std::filesystem::path& file) const;
+```
+Run the commands in a configuration file on the server. Control-backed servers reject execution; use `check_file()` there.
+
+<a id="libtmux-server-hpp-serveroptions-check-file"></a>
+#### `ServerOptions::check_file`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> check_file(const std::filesystem::path& file) const;
+```
+Parse a configuration file and report errors without running it.
+
+<a id="libtmux-server-hpp-serversnapshot"></a>
+### `ServerSnapshot`
+
+Separate in-memory listings of sessions, windows, and panes for local navigation without per-hop tmux commands.  `Server::snapshot()` issues three separate listings (`sessions()`, `windows()`, `panes()`), so concurrent server changes between calls can leave an entity without a matching parent or child. On Windows psmux, `windows()` and `panes()` also run per-session queries.
+
+```cpp
+class ServerSnapshot final;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-serversnapshot"></a>
+#### `ServerSnapshot::ServerSnapshot`
+
+```cpp
+ServerSnapshot(std::vector<Session> sessions, std::vector<Window> windows, std::vector<Pane> panes) noexcept;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-sessions"></a>
+#### `ServerSnapshot::sessions`
+
+```cpp
+panes_{std::move(panes)} {} [[nodiscard]] std::span<const Session> sessions() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-sessions-2"></a>
+#### `ServerSnapshot::sessions`
+
+```cpp
+std::span<const Session> sessions() const&& = LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing sessions()");
+```
+
+<a id="libtmux-server-hpp-serversnapshot-windows"></a>
+#### `ServerSnapshot::windows`
+
+```cpp
+[[nodiscard]] std::span<const Window> windows() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-windows-2"></a>
+#### `ServerSnapshot::windows`
+
+```cpp
+std::span<const Window> windows() const&& = LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing windows()");
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes"></a>
+#### `ServerSnapshot::panes`
+
+```cpp
+[[nodiscard]] std::span<const Pane> panes() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes-2"></a>
+#### `ServerSnapshot::panes`
+
+```cpp
+std::span<const Pane> panes() const&& = LIBTMUX_DELETED("keep the ServerSnapshot alive while borrowing panes()");
+```
+
+<a id="libtmux-server-hpp-serversnapshot-session"></a>
+#### `ServerSnapshot::session`
+
+```cpp
+[[nodiscard]] std::optional<Session> session(const SessionId& id) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-window"></a>
+#### `ServerSnapshot::window`
+
+```cpp
+[[nodiscard]] std::optional<Window> window(const WindowId& id) const;
+```
+Returns the first matching window. A window linked into several sessions appears once per session; use `windows_of()` or `window_of()` when session scope matters.
+
+<a id="libtmux-server-hpp-serversnapshot-pane"></a>
+#### `ServerSnapshot::pane`
+
+```cpp
+[[nodiscard]] std::optional<Pane> pane(const PaneId& id) const;
+```
+Returns the first matching pane. A pane in a linked window appears once per session; use `panes_of(const Window&)` when session scope matters.
+
+<a id="libtmux-server-hpp-serversnapshot-windows-of"></a>
+#### `ServerSnapshot::windows_of`
+
+```cpp
+[[nodiscard]] std::vector<Window> windows_of(const Session& session) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-windows-of-2"></a>
+#### `ServerSnapshot::windows_of`
+
+```cpp
+[[nodiscard]] std::vector<Window> windows_of(const SessionId& session_id) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes-of"></a>
+#### `ServerSnapshot::panes_of`
+
+```cpp
+[[nodiscard]] std::vector<Pane> panes_of(const Session& session) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes-of-2"></a>
+#### `ServerSnapshot::panes_of`
+
+```cpp
+[[nodiscard]] std::vector<Pane> panes_of(const SessionId& session_id) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes-of-3"></a>
+#### `ServerSnapshot::panes_of`
+
+```cpp
+[[nodiscard]] std::vector<Pane> panes_of(const Window& window) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-panes-of-4"></a>
+#### `ServerSnapshot::panes_of`
+
+```cpp
+[[nodiscard]] std::vector<Pane> panes_of(const WindowId& window_id) const;
+```
+Matches by window id across every session; a window linked into several sessions returns one entry per link. Use `panes_of(const Window&)` to restrict to one session.
+
+<a id="libtmux-server-hpp-serversnapshot-session-of"></a>
+#### `ServerSnapshot::session_of`
+
+```cpp
+[[nodiscard]] std::optional<Session> session_of(const Window& window) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-session-of-2"></a>
+#### `ServerSnapshot::session_of`
+
+```cpp
+[[nodiscard]] std::optional<Session> session_of(const Pane& pane) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-window-of"></a>
+#### `ServerSnapshot::window_of`
+
+```cpp
+[[nodiscard]] std::optional<Window> window_of(const Pane& pane) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-active-window-of"></a>
+#### `ServerSnapshot::active_window_of`
+
+```cpp
+[[nodiscard]] std::optional<Window> active_window_of(const Session& session) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-active-pane-of"></a>
+#### `ServerSnapshot::active_pane_of`
+
+```cpp
+[[nodiscard]] std::optional<Pane> active_pane_of(const Session& session) const;
+```
+
+<a id="libtmux-server-hpp-serversnapshot-active-pane-of-2"></a>
+#### `ServerSnapshot::active_pane_of`
+
+```cpp
+[[nodiscard]] std::optional<Pane> active_pane_of(const Window& window) const;
+```
 
 <a id="libtmux-server-hpp-server"></a>
 ### `Server`
@@ -381,15 +799,15 @@ The Server supplies the socket and `session` supplies the session name; every ot
 #### `Server::over_control`
 
 ```cpp
-[[nodiscard]] expected<Server, ProtocolError> over_control(std::string_view session, std::size_t connections = 1) const;
+[[nodiscard]] expected<Server, CommandFailure> over_control(std::string_view session, std::size_t connections = 1) const;
 ```
-A Server whose commands travel over held-open control clients attached to `session`, rather than one launched process each.  Only where that gives the same answer. tmux can end a command's guarded block before the command has finished, so a command goes over the wire only if the typed surface issues it and tmux cannot defer it as sent — `split-window` without `-I` or `-W`, `display-message` without `-I`, the listings, and the other commands in the list in `server.cpp`, each checked against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from this Server: a deferring command, one that acts on the client itself, an alias or an abbreviation this cannot see through. A failure reads as the same `CommandFailure` a launch would give.  `connections` spreads commands over that many clients. One is enough for most callers — a connection already carries concurrent requests — and each extra client is attached to `session` and shows in `clients()`.  A command with no target resolves against the control client's session rather than the most recently used one. The typed surface always names a target; a caller passing raw commands through `run` should too.
+A Server whose commands travel over held-open control clients attached to `session`, rather than one launched process each.  Only where that gives the same answer. tmux can end a command's guarded block before the command has finished, so a command goes over the wire only if the typed surface issues it and tmux cannot defer it as sent — `split-window` without `-I` or `-W`, `display-message` without `-I`, the listings, and the other commands in the list in `server.cpp`, each checked against tmux's `CMD_RETURN_WAIT`. Anything else launches, as it would from this Server: a deferring command, one that acts on the client itself, an alias or an abbreviation this cannot see through. A failure reads as the same `CommandFailure` a launch would give.  `connections` spreads commands over that many clients. One is enough for most callers — a connection already carries concurrent requests — and each extra client is attached to `session` and shows in `clients()`.  A command with no target resolves against the control client's session rather than the most recently used one. The typed surface always names a target; a caller passing raw commands through `run` should too. Fails with `CommandFailure`, preserving `DeliveryStatus` from control attach and distinguishing `FailureKind::validation` from `FailureKind::unsupported`.
 
 <a id="libtmux-server-hpp-server-over-control-2"></a>
 #### `Server::over_control`
 
 ```cpp
-[[nodiscard]] expected<Server, ProtocolError> over_control(const SessionId& session, std::size_t connections = 1) const;
+[[nodiscard]] expected<Server, CommandFailure> over_control(const SessionId& session, std::size_t connections = 1) const;
 ```
 
 <a id="libtmux-server-hpp-server-tmux-version"></a>
@@ -440,6 +858,14 @@ The same question, keeping why the answer was no.
 ```
 End the server and everything in it.
 
+<a id="libtmux-server-hpp-server-kill-on-exit"></a>
+#### `Server::kill_on_exit`
+
+```cpp
+[[nodiscard]] ServerGuard kill_on_exit() const noexcept;
+```
+Move-only RAII guard that calls `kill()` on destruction unless released.
+
 <a id="libtmux-server-hpp-server-sessions"></a>
 #### `Server::sessions`
 
@@ -470,6 +896,14 @@ tmux scopes window and pane listings to the current session unless asked for eve
 [[nodiscard]] expected<std::vector<Client>, CommandFailure> clients() const;
 ```
 
+<a id="libtmux-server-hpp-server-snapshot"></a>
+#### `Server::snapshot`
+
+```cpp
+[[nodiscard]] expected<ServerSnapshot, CommandFailure> snapshot() const;
+```
+Capture sessions, windows, and panes into one snapshot for local navigation without N+1 tmux commands.
+
 <a id="libtmux-server-hpp-server-wait-for"></a>
 #### `Server::wait_for`
 
@@ -498,55 +932,33 @@ Every command this tmux understands, with its alias and usage.  Asking beats inf
 #### `Server::buffers`
 
 ```cpp
-[[nodiscard]] expected<std::vector<Buffer>, CommandFailure> buffers() const;
+[[nodiscard]] ServerBuffers buffers() const noexcept;
 ```
-The server's cut buffers, newest first as tmux orders them. A server holding none answers with an empty list rather than a failure, like every other listing here.
+Paste buffer operations sharing this handle's connection.
 
-<a id="libtmux-server-hpp-server-load-buffer"></a>
-#### `Server::load_buffer`
+<a id="libtmux-server-hpp-server-keys"></a>
+#### `Server::keys`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> load_buffer(std::string_view name, const std::filesystem::path& from) const;
+[[nodiscard]] ServerKeys keys() const noexcept;
 ```
-Read a file into a named buffer without interpreting its bytes.  tmux resolves `from`, including format expressions, `~/` and relative paths. The transport determines which tmux client or server opens it.
+Key-binding operations sharing this handle's connection.
 
-<a id="libtmux-server-hpp-server-save-buffer"></a>
-#### `Server::save_buffer`
+<a id="libtmux-server-hpp-server-environment"></a>
+#### `Server::environment`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> save_buffer(std::string_view name, const std::filesystem::path& to) const;
+[[nodiscard]] ServerEnvironment environment() const noexcept;
 ```
-Save a buffer to a literal path on this process's filesystem.  Relative paths use this process's current directory; `~` is literal. The tmux client or custom executor must see the same file, and its directory entries must remain stable during the call. POSIX only.  A new file starts with mode `0600`, reduced by the umask. An existing regular file keeps its mode and is truncated. Empty paths, `-`, embedded NULs, symlinks, non-regular destinations and local open failures return `FailureKind::validation` before dispatch.  A completed or undispatched failure removes a file this call created if it still names the same inode. After uncertain delivery the file remains private because tmux may still write it. Cleanup is best effort.
+Server-global environment operations sharing this handle's connection.
 
-<a id="libtmux-server-hpp-server-bind-key"></a>
-#### `Server::bind_key`
+<a id="libtmux-server-hpp-server-options"></a>
+#### `Server::options`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::span<const std::string_view> command, BindKeyOptions options = {}) const;
+[[nodiscard]] ServerOptions options() const noexcept;
 ```
-Bind a key in a key table, and take a binding away again.  The command is argv, not a string, so nothing here has to be quoted for tmux to take it apart again correctly.  A table name containing whitespace is refused. tmux accepts one and then prints it unquoted in `list-keys`, where `-T my table X command` cannot be told apart from the table `my` bound to the key `table` — so a name that survives being listed is required, the same way a target refuses a name that cannot survive being parsed.  Key names are tmux's to check: unlike `send-keys`, `bind-key` reports an unknown one — including an empty one — so there is nothing for this to add, and nothing here repeats it.  `repeatable` is tmux's `-r`, letting the key repeat without the prefix being pressed again.
-
-<a id="libtmux-server-hpp-server-bind-key-2"></a>
-#### `Server::bind_key`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::initializer_list<std::string_view> command, BindKeyOptions options = {}) const;
-```
-
-<a id="libtmux-server-hpp-server-bind-key-3"></a>
-#### `Server::bind_key`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> bind_key(std::string_view table, std::string_view key, std::span<const std::string> command, BindKeyOptions options = {}) const;
-```
-
-<a id="libtmux-server-hpp-server-unbind-key"></a>
-#### `Server::unbind_key`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> unbind_key(std::string_view table, std::string_view key) const;
-```
-Unbinding a key that was not bound succeeds; unbinding in a table that does not exist is refused. A table exists only while something is bound in it, so taking away the last binding takes the table with it.
+Option, hook, and configuration-file operations sharing this handle's connection.
 
 <a id="libtmux-server-hpp-server-run-shell"></a>
 #### `Server::run_shell`
@@ -555,22 +967,6 @@ Unbinding a key that was not bound succeeds; unbinding in a table that does not 
 [[nodiscard]] expected<void, CommandFailure> run_shell(std::string_view command, RunShellOptions options = {}) const;
 ```
 Run a shell command on the machine the server is on.  Reports whether it ran, not what it printed. tmux hands back the output on most versions and discards it on 3.3a and 3.4, and an answer that is empty on two versions in the middle of the range is worse than no answer at all. A caller that needs the output redirects it to a file.  What is uniform is the exit status: a command that fails is a failure here, carrying its code in `exit_code`.  `background` is tmux's `-b`, which returns as soon as the command is started. Nothing can then be said about how it ended, so a backgrounded command that fails still reports success.
-
-<a id="libtmux-server-hpp-server-source-file"></a>
-#### `Server::source_file`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> source_file(const std::filesystem::path& file) const;
-```
-Run the commands in a file, the way tmux runs a configuration file.  The server reads the file, so the path is the server's to resolve. A file it cannot read is reported rather than passed over. A control-backed Server rejects execution because the file can add an unknowable number of reply blocks; `check_file` remains available there.
-
-<a id="libtmux-server-hpp-server-check-file"></a>
-#### `Server::check_file`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> check_file(const std::filesystem::path& file) const;
-```
-Parse the same file and report what tmux would refuse in it, running none of it. This is how a program checks a configuration it is about to apply without applying half of it first.
 
 <a id="libtmux-server-hpp-server-expand"></a>
 #### `Server::expand`
@@ -587,14 +983,6 @@ Ask tmux to expand a format, against no target but the server itself.  Unguarded
 [[nodiscard]] expected<void, CommandFailure> show_message(std::string_view text) const;
 ```
 Put a message on the status line of every attached client, and send it to each control client as `%message`.  tmux expands the text as a format, so a `#{...}` in it is substituted rather than shown. Text built from data belongs in `escape_literal` first.
-
-<a id="libtmux-server-hpp-server-set-buffer"></a>
-#### `Server::set_buffer`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> set_buffer(std::string_view name, std::string_view data) const;
-```
-Put text in a named buffer, replacing what was there. An empty name lets tmux choose one, which is what a caller copying without caring about the name wants.
 
 <a id="libtmux-server-hpp-server-session"></a>
 #### `Server::session`
@@ -669,95 +1057,116 @@ Created detached, and returned, because tmux prints what it made. Windows psmux 
 [[nodiscard]] expected<Session, CommandFailure> new_session(NewSessionOptions options) const;
 ```
 
-<a id="libtmux-server-hpp-server-options"></a>
-#### `Server::options`
+<a id="libtmux-server-hpp-serverguard"></a>
+### `ServerGuard`
+
+Move-only RAII guard that kills an armed `Server` on destruction.
 
 ```cpp
-[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> options(std::string_view target = {}) const;
+class ServerGuard final;
 ```
 
-<a id="libtmux-server-hpp-server-server-options"></a>
-#### `Server::server_options`
+<a id="libtmux-server-hpp-serverguard-serverguard"></a>
+#### `ServerGuard::ServerGuard`
 
 ```cpp
-[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> server_options() const;
-```
-The server's own options, which are neither session nor window options and are the only ones a server without a session still has.
-
-<a id="libtmux-server-hpp-server-set-server-option"></a>
-#### `Server::set_server_option`
-
-```cpp
-[[nodiscard]] expected<void, CommandFailure> set_server_option(std::string_view name, std::string_view value) const;
+ServerGuard() noexcept = default;
 ```
 
-<a id="libtmux-server-hpp-server-global-options"></a>
-#### `Server::global_options`
+<a id="libtmux-server-hpp-serverguard-serverguard-2"></a>
+#### `ServerGuard::ServerGuard`
 
 ```cpp
-[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_options() const;
+explicit ServerGuard(Server server) noexcept;
 ```
 
-<a id="libtmux-server-hpp-server-set-global-option"></a>
-#### `Server::set_global_option`
+<a id="libtmux-server-hpp-serverguard-serverguard-3"></a>
+#### `ServerGuard::ServerGuard`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> set_global_option(std::string_view name, std::string_view value) const;
-```
-Sets the value every session inherits, rather than one session's own.
-
-<a id="libtmux-server-hpp-server-hooks"></a>
-#### `Server::hooks`
-
-```cpp
-[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> hooks(std::string_view target = {}) const;
+ServerGuard(const ServerGuard&) = delete;
 ```
 
-<a id="libtmux-server-hpp-server-environment"></a>
-#### `Server::environment`
+<a id="libtmux-server-hpp-serverguard-operator"></a>
+#### `ServerGuard::operator=`
 
 ```cpp
-[[nodiscard]] expected<std::vector<EnvironmentEntry>, CommandFailure> environment() const;
+ServerGuard& operator=(const ServerGuard&) = delete;
 ```
-The environment every new process on this server starts with.  Server-global here; a session has its own. tmux keeps hidden entries apart from these, and this asks for neither `-h` nor the shell form, so what comes back is the plain listing a caller means.
 
-<a id="libtmux-server-hpp-server-set-environment"></a>
-#### `Server::set_environment`
+<a id="libtmux-server-hpp-serverguard-serverguard-4"></a>
+#### `ServerGuard::ServerGuard`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> set_environment(std::string_view name, std::string_view value) const;
+ServerGuard(ServerGuard&& other) noexcept;
 ```
-Bind a name. An empty value binds it to empty, which is not the same as not binding it at all.
 
-<a id="libtmux-server-hpp-server-unset-environment"></a>
-#### `Server::unset_environment`
+<a id="libtmux-server-hpp-serverguard-operator-2"></a>
+#### `ServerGuard::operator=`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> unset_environment(std::string_view name) const;
+ServerGuard& operator=(ServerGuard&& other) noexcept;
 ```
-Forget the name, so a new process inherits whatever the tmux server itself has. This is tmux's `-u`.
 
-<a id="libtmux-server-hpp-server-remove-environment"></a>
-#### `Server::remove_environment`
+<a id="libtmux-server-hpp-serverguard-serverguard-5"></a>
+#### `ServerGuard::~ServerGuard`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> remove_environment(std::string_view name) const;
+~ServerGuard() noexcept;
 ```
-Keep the name and take it out of what a new process inherits — tmux's `-r`, which a listing then prints as `-NAME`. Different from forgetting it: this one is remembered, as an instruction to remove.
 
-<a id="libtmux-server-hpp-server-global-hooks"></a>
-#### `Server::global_hooks`
+<a id="libtmux-server-hpp-serverguard-armed"></a>
+#### `ServerGuard::armed`
 
 ```cpp
-[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_hooks() const;
+[[nodiscard]] bool armed() const noexcept;
 ```
-A hook set globally is not reported by the unscoped listing, so reading it back needs the scope it was set with.
 
-<a id="libtmux-server-hpp-server-set-global-hook"></a>
-#### `Server::set_global_hook`
+<a id="libtmux-server-hpp-serverguard-operatorbool"></a>
+#### `ServerGuard::operatorbool`
 
 ```cpp
-[[nodiscard]] expected<void, CommandFailure> set_global_hook(std::string_view name, std::string_view command) const;
+[[nodiscard]] explicit operator bool() const noexcept;
+```
+
+<a id="libtmux-server-hpp-serverguard-server"></a>
+#### `ServerGuard::server`
+
+```cpp
+[[nodiscard]] const Server& server() const& noexcept LIBTMUX_LIFETIMEBOUND;
+```
+Borrow the guarded `Server`. Precondition: `armed()` is true.
+
+<a id="libtmux-server-hpp-serverguard-server-2"></a>
+#### `ServerGuard::server`
+
+```cpp
+const Server& server() const&& = LIBTMUX_DELETED("keep the ServerGuard alive while borrowing its Server");
+```
+
+<a id="libtmux-server-hpp-serverguard-release"></a>
+#### `ServerGuard::release`
+
+```cpp
+[[nodiscard]] std::optional<Server> release() noexcept;
+```
+
+<a id="libtmux-server-hpp-serverguard-kill-now"></a>
+#### `ServerGuard::kill_now`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> kill_now();
+```
+Disarm and call `kill()` immediately. Because this disarms first, a failed `kill()` is not retried on destruction.
+
+<a id="libtmux-server-hpp-free-symbols"></a>
+### `Free symbols`
+
+<a id="libtmux-server-hpp-free-symbols-kill-on-exit"></a>
+#### `kill_on_exit`
+
+```cpp
+inline ServerGuard Server::kill_on_exit() const noexcept;
 ```
 
 <a id="libtmux-layout-hpp"></a>
@@ -886,6 +1295,9 @@ Explicit bounded ownership for asynchronous Server commands. Results and global 
   - [`CommandOperation::wait`](#libtmux-async-hpp-commandoperation-wait-2)
   - [`CommandOperation::wait_until`](#libtmux-async-hpp-commandoperation-wait-until-2)
   - [`CommandOperation::wait_for`](#libtmux-async-hpp-commandoperation-wait-for-2)
+  - [`CommandOperation::wait`](#libtmux-async-hpp-commandoperation-wait-3)
+  - [`CommandOperation::wait_until`](#libtmux-async-hpp-commandoperation-wait-until-3)
+  - [`CommandOperation::wait_for`](#libtmux-async-hpp-commandoperation-wait-for-3)
   - [`CommandOperation::detach`](#libtmux-async-hpp-commandoperation-detach)
   - [`CommandOperation::request_cancel`](#libtmux-async-hpp-commandoperation-request-cancel)
 
@@ -1229,12 +1641,34 @@ True means the result can be taken; false means only this wait expired. Neither 
 #### `CommandOperation::wait`
 
 ```cpp
+[[nodiscard]] expected<std::string, CommandFailure> wait(CancellationToken cancel) &&;
+```
+Portable cancellation overloads available on both libc++ and libstdc++.
+
+<a id="libtmux-async-hpp-commandoperation-wait-until-2"></a>
+#### `CommandOperation::wait_until`
+
+```cpp
+[[nodiscard]] expected<bool, CommandFailure> wait_until(std::chrono::steady_clock::time_point deadline, CancellationToken cancel) const;
+```
+
+<a id="libtmux-async-hpp-commandoperation-wait-for-2"></a>
+#### `CommandOperation::wait_for`
+
+```cpp
+[[nodiscard]] expected<bool, CommandFailure> wait_for(std::chrono::milliseconds timeout, CancellationToken cancel) const;
+```
+
+<a id="libtmux-async-hpp-commandoperation-wait-3"></a>
+#### `CommandOperation::wait`
+
+```cpp
 [[nodiscard]] expected<std::string, CommandFailure> wait(std::stop_token stop) &&;
 ```
 Available when `defined(__cpp_lib_jthread) && __cpp_lib_jthread >= 201911L`.
 These three overloads exist only where the standard library provides `std::stop_token`. libstdc++ does; libc++ does not without `-fexperimental-library`, and this package pins clang with libc++ — so a default build of it has no `stop_token` overload at all, and a caller reaching for one meets "no matching member function" rather than anything that explains itself. Every non-token overload below is always present, and `cancel()` is the portable way to withdraw a wait.  The token requests transport cancellation only during this wait; it cannot undo tmux work. The eventual result retains its command failure and delivery status.
 
-<a id="libtmux-async-hpp-commandoperation-wait-until-2"></a>
+<a id="libtmux-async-hpp-commandoperation-wait-until-3"></a>
 #### `CommandOperation::wait_until`
 
 ```cpp
@@ -1242,7 +1676,7 @@ These three overloads exist only where the standard library provides `std::stop_
 ```
 Available when `defined(__cpp_lib_jthread) && __cpp_lib_jthread >= 201911L`.
 
-<a id="libtmux-async-hpp-commandoperation-wait-for-2"></a>
+<a id="libtmux-async-hpp-commandoperation-wait-for-3"></a>
 #### `CommandOperation::wait_for`
 
 ```cpp
@@ -1265,6 +1699,156 @@ Releases the result obligation without cancelling the command. The Server's glob
 [[nodiscard]] bool request_cancel();
 ```
 Requests withdrawal; false means no live transport cancellation remains. The eventual result's delivery says whether tmux may have acted.
+
+<a id="libtmux-cancellation-hpp"></a>
+## `libtmux/cancellation.hpp`
+
+Portable cooperative cancellation across libc++ 18 and libstdc++.  `std::stop_token` is absent on default libc++ 18 builds without `-fexperimental-library`. Unlike `std::stop_token` (which terminates on an uncaught callback exception), `CancellationSource::request_stop()` swallows callback exceptions while inline execution during `CancellationCallback` construction lets them propagate.
+
+**Symbols:**
+
+- [`CancellationToken`](#libtmux-cancellation-hpp-cancellationtoken)
+  - [`CancellationToken::CancellationToken`](#libtmux-cancellation-hpp-cancellationtoken-cancellationtoken)
+  - [`CancellationToken::stop_possible`](#libtmux-cancellation-hpp-cancellationtoken-stop-possible)
+  - [`CancellationToken::stop_requested`](#libtmux-cancellation-hpp-cancellationtoken-stop-requested)
+  - [`CancellationToken::operatorbool`](#libtmux-cancellation-hpp-cancellationtoken-operatorbool)
+- [`CancellationSource`](#libtmux-cancellation-hpp-cancellationsource)
+  - [`CancellationSource::CancellationSource`](#libtmux-cancellation-hpp-cancellationsource-cancellationsource)
+  - [`CancellationSource::token`](#libtmux-cancellation-hpp-cancellationsource-token)
+  - [`CancellationSource::stop_requested`](#libtmux-cancellation-hpp-cancellationsource-stop-requested)
+  - [`CancellationSource::request_stop`](#libtmux-cancellation-hpp-cancellationsource-request-stop)
+- [`CancellationCallback`](#libtmux-cancellation-hpp-cancellationcallback)
+  - [`CancellationCallback::CancellationCallback`](#libtmux-cancellation-hpp-cancellationcallback-cancellationcallback)
+  - [`CancellationCallback::CancellationCallback`](#libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-2)
+  - [`CancellationCallback::operator=`](#libtmux-cancellation-hpp-cancellationcallback-operator)
+  - [`CancellationCallback::CancellationCallback`](#libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-3)
+  - [`CancellationCallback::operator=`](#libtmux-cancellation-hpp-cancellationcallback-operator-2)
+  - [`CancellationCallback::~CancellationCallback`](#libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-4)
+
+<a id="libtmux-cancellation-hpp-cancellationtoken"></a>
+### `CancellationToken`
+
+Copyable observer of a `CancellationSource`. Checking `stop_requested()` is lock-free.
+
+```cpp
+class CancellationToken final;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationtoken-cancellationtoken"></a>
+#### `CancellationToken::CancellationToken`
+
+```cpp
+CancellationToken() noexcept = default;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationtoken-stop-possible"></a>
+#### `CancellationToken::stop_possible`
+
+```cpp
+[[nodiscard]] bool stop_possible() const noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationtoken-stop-requested"></a>
+#### `CancellationToken::stop_requested`
+
+```cpp
+[[nodiscard]] bool stop_requested() const noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationtoken-operatorbool"></a>
+#### `CancellationToken::operatorbool`
+
+```cpp
+[[nodiscard]] explicit operator bool() const noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationsource"></a>
+### `CancellationSource`
+
+Copyable handle that triggers cancellation for all tokens issued from it.
+
+```cpp
+class CancellationSource final;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationsource-cancellationsource"></a>
+#### `CancellationSource::CancellationSource`
+
+```cpp
+CancellationSource();
+```
+
+<a id="libtmux-cancellation-hpp-cancellationsource-token"></a>
+#### `CancellationSource::token`
+
+```cpp
+[[nodiscard]] CancellationToken token() const noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationsource-stop-requested"></a>
+#### `CancellationSource::stop_requested`
+
+```cpp
+[[nodiscard]] bool stop_requested() const noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationsource-request-stop"></a>
+#### `CancellationSource::request_stop`
+
+```cpp
+bool request_stop() noexcept;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback"></a>
+### `CancellationCallback`
+
+RAII callback registration on a `CancellationToken`.  If the token is already stopped, the callback runs inline during construction (and exceptions propagate). When invoked by `CancellationSource::request_stop()`, exceptions are swallowed. Destruction unregisters the callback and waits for any concurrent invocation on another thread to finish without self-deadlocking when destroyed from inside its own callback.
+
+```cpp
+class CancellationCallback final;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback"></a>
+#### `CancellationCallback::CancellationCallback`
+
+```cpp
+template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::is_copy_constructible_v<std::decay_t<Callback>> CancellationCallback(CancellationToken token, Callback&& callback);
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-2"></a>
+#### `CancellationCallback::CancellationCallback`
+
+```cpp
+CancellationCallback(const CancellationCallback&) = delete;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-operator"></a>
+#### `CancellationCallback::operator=`
+
+```cpp
+CancellationCallback& operator=(const CancellationCallback&) = delete;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-3"></a>
+#### `CancellationCallback::CancellationCallback`
+
+```cpp
+CancellationCallback(CancellationCallback&&) = delete;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-operator-2"></a>
+#### `CancellationCallback::operator=`
+
+```cpp
+CancellationCallback& operator=(CancellationCallback&&) = delete;
+```
+
+<a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-4"></a>
+#### `CancellationCallback::~CancellationCallback`
+
+```cpp
+~CancellationCallback() noexcept;
+```
 
 <a id="libtmux-execution-hpp"></a>
 ## `libtmux/execution.hpp`
@@ -5030,13 +5614,7 @@ tmux format requests and the snapshots their output becomes.  A snapshot is ever
 
 **Symbols:**
 
-- [`FormatArgument`](#libtmux-snapshot-hpp-formatargument)
-  - [`FormatArgument::flag`](#libtmux-snapshot-hpp-formatargument-flag)
-  - [`FormatArgument::message`](#libtmux-snapshot-hpp-formatargument-message)
 - [`Snapshot`](#libtmux-snapshot-hpp-snapshot)
-  - [`Snapshot::take`](#libtmux-snapshot-hpp-snapshot-take)
-  - [`Snapshot::take_in_session`](#libtmux-snapshot-hpp-snapshot-take-in-session)
-  - [`Snapshot::take_in_session`](#libtmux-snapshot-hpp-snapshot-take-in-session-2)
   - [`Snapshot::from_recording`](#libtmux-snapshot-hpp-snapshot-from-recording)
   - [`Snapshot::Snapshot`](#libtmux-snapshot-hpp-snapshot-snapshot)
   - [`Snapshot::operator=`](#libtmux-snapshot-hpp-snapshot-operator)
@@ -5045,28 +5623,9 @@ tmux format requests and the snapshots their output becomes.  A snapshot is ever
   - [`Snapshot::~Snapshot`](#libtmux-snapshot-hpp-snapshot-snapshot-3)
   - [`Snapshot::index_of`](#libtmux-snapshot-hpp-snapshot-index-of)
   - [`Snapshot::rows`](#libtmux-snapshot-hpp-snapshot-rows)
-  - [`Snapshot::backend`](#libtmux-snapshot-hpp-snapshot-backend)
 - [`Free symbols`](#libtmux-snapshot-hpp-free-symbols)
   - [`kFormatSeparator`](#libtmux-snapshot-hpp-free-symbols-kformatseparator)
   - [`kFormatEscape`](#libtmux-snapshot-hpp-free-symbols-kformatescape)
-  - [`format_request`](#libtmux-snapshot-hpp-free-symbols-format-request)
-  - [`decode_value`](#libtmux-snapshot-hpp-free-symbols-decode-value)
-  - [`split_row`](#libtmux-snapshot-hpp-free-symbols-split-row)
-
-<a id="libtmux-snapshot-hpp-formatargument"></a>
-### `FormatArgument`
-
-Where a tmux subcommand wants its format string. Most take `-F`; `display-message` takes the format as its message argument instead, and passing `-F` to it addresses a different thing entirely.
-
-```cpp
-enum class FormatArgument;
-```
-
-<a id="libtmux-snapshot-hpp-formatargument-flag"></a>
-#### `FormatArgument::flag` — `flag,`
-
-<a id="libtmux-snapshot-hpp-formatargument-message"></a>
-#### `FormatArgument::message` — `message,`
 
 <a id="libtmux-snapshot-hpp-snapshot"></a>
 ### `Snapshot`
@@ -5075,28 +5634,6 @@ Owning row storage, shared by every entity taken from it.
 
 ```cpp
 class Snapshot;
-```
-
-<a id="libtmux-snapshot-hpp-snapshot-take"></a>
-#### `Snapshot::take`
-
-```cpp
-[[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure> take(std::shared_ptr<const detail::Backend> backend, std::span<const std::string_view> fields, CommandRequest request, FormatArgument placement = FormatArgument::flag);
-```
-Run `request` with this entity's fields appended and parse what came back. Rows are parsed once, here: entities hold views into them, so a second parse would invalidate every entity already handed out.
-
-<a id="libtmux-snapshot-hpp-snapshot-take-in-session"></a>
-#### `Snapshot::take_in_session`
-
-```cpp
-[[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure> take_in_session(std::shared_ptr<const detail::Backend> backend, std::span<const std::string_view> fields, CommandRequest request, FormatArgument placement, std::string_view session_id, std::string_view session_name);
-```
-
-<a id="libtmux-snapshot-hpp-snapshot-take-in-session-2"></a>
-#### `Snapshot::take_in_session`
-
-```cpp
-[[nodiscard]] static expected<std::shared_ptr<const Snapshot>, CommandFailure> take_in_session(std::shared_ptr<const detail::Backend> backend, std::span<const std::string_view> fields, CommandRequest request, FormatArgument placement, std::string_view session_id, std::string_view session_name, std::optional<std::chrono::milliseconds> timeout, std::optional<std::size_t> output_limit);
 ```
 
 <a id="libtmux-snapshot-hpp-snapshot-from-recording"></a>
@@ -5156,14 +5693,6 @@ Snapshot& operator=(Snapshot&&) = delete;
 [[nodiscard]] const std::vector<std::vector<std::string_view>>& rows() const noexcept;
 ```
 
-<a id="libtmux-snapshot-hpp-snapshot-backend"></a>
-#### `Snapshot::backend`
-
-```cpp
-[[nodiscard]] const std::shared_ptr<const detail::Backend>& backend() const noexcept;
-```
-The connection this came from, so an entity can act on what it describes.
-
 <a id="libtmux-snapshot-hpp-free-symbols"></a>
 ### `Free symbols`
 
@@ -5182,30 +5711,6 @@ tmux joins requested formats with a separator that cannot appear in a format nam
 inline constexpr std::string_view kFormatEscape = "␛";
 ```
 A separator absent from every format *name* is not absent from every format *value*, which is the whole difficulty. `tmux rename-window 'a␞b'` is accepted, and one such name used to make every window and pane listing on that server fail to split — data the caller never chose breaking reads of everything else.  So tmux escapes the separator before it can be mistaken for one. U+241B pairs with it and is escaped in turn, which is what makes the transform reversible: `␛S` is a separator that was in the value and `␛E` is an escape marker that was, and neither has a second reading.
-
-<a id="libtmux-snapshot-hpp-free-symbols-format-request"></a>
-#### `format_request`
-
-```cpp
-[[nodiscard]] inline std::string format_request(std::span<const std::string_view> fields);
-```
-Build the format argument for one entity's fields, terminating every field so a trailing empty value is still a value rather than a missing column.  The two substitutions nest rather than run in sequence, because tmux applies the inner one to the raw value and the outer one to its result. In that order a value already holding the escape marker is neutralised before the separator pass can produce one; reversed, the two become indistinguishable.  `#{s/…/…/:…}` predates every tmux this library supports, and neither character is a regular-expression metacharacter.  Unconditional, rather than applied only to the fields that could carry a separator. Expanding the substitutions costs about 0.32us per row — a 61-row listing pays 19us, against a process launch of some milliseconds — and a per-field exemption list is a thing to get wrong later, once, silently.
-
-<a id="libtmux-snapshot-hpp-free-symbols-decode-value"></a>
-#### `decode_value`
-
-```cpp
-[[nodiscard]] inline std::size_t decode_value(char* begin, std::size_t size) noexcept;
-```
-Undo that escaping, in place.  Escaping only ever lengthens, so the decoded bytes fit where the encoded ones were: the write cursor never overtakes the read cursor, nothing moves, and nothing is allocated. Answers the decoded length.  An escape marker followed by anything else is left as written. Output this library asked for contains no such sequence, and failing on one would mean a recording could not carry a literal `␛`.
-
-<a id="libtmux-snapshot-hpp-free-symbols-split-row"></a>
-#### `split_row`
-
-```cpp
-[[nodiscard]] inline bool split_row(std::string_view line, std::size_t fields, std::vector<std::string_view>& values);
-```
-Split one complete tmux record into its field values.  The trailing separator emitted by `format_request` produces one empty tail element, which is dropped; a short or long row is reported rather than padded so a format-name typo cannot masquerade as an empty field.
 
 <a id="libtmux-filter-expr-hpp"></a>
 ## `libtmux/filter_expr.hpp`
@@ -6586,6 +7091,17 @@ Why a tmux command produced no answer.  `refused` means tmux ran and said no; `m
   - [`CommandReport::argv`](#libtmux-command-hpp-commandreport-argv)
   - [`CommandReport::failure`](#libtmux-command-hpp-commandreport-failure)
   - [`CommandReport::elapsed`](#libtmux-command-hpp-commandreport-elapsed)
+- [`CommandObserver`](#libtmux-command-hpp-commandobserver)
+  - [`CommandObserver::CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver)
+  - [`CommandObserver::CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver-2)
+  - [`CommandObserver::CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver-3)
+  - [`CommandObserver::operator=`](#libtmux-command-hpp-commandobserver-operator)
+  - [`CommandObserver::CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver-4)
+  - [`CommandObserver::operator=`](#libtmux-command-hpp-commandobserver-operator-2)
+  - [`CommandObserver::~CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver-5)
+  - [`CommandObserver::CommandObserver`](#libtmux-command-hpp-commandobserver-commandobserver-6)
+  - [`CommandObserver::operatorbool`](#libtmux-command-hpp-commandobserver-operatorbool)
+  - [`CommandObserver::operator()`](#libtmux-command-hpp-commandobserver-operator-3)
 - [`ExecutionPolicy`](#libtmux-command-hpp-executionpolicy)
   - [`ExecutionPolicy::timeout`](#libtmux-command-hpp-executionpolicy-timeout)
   - [`ExecutionPolicy::output_limit`](#libtmux-command-hpp-executionpolicy-output-limit)
@@ -6603,7 +7119,6 @@ Why a tmux command produced no answer.  `refused` means tmux ran and said no; `m
 - [`Free symbols`](#libtmux-command-hpp-free-symbols)
   - [`to_string`](#libtmux-command-hpp-free-symbols-to-string)
   - [`to_string`](#libtmux-command-hpp-free-symbols-to-string-2)
-  - [`CommandObserver`](#libtmux-command-hpp-free-symbols-commandobserver)
 
 <a id="libtmux-command-hpp-failurekind"></a>
 ### `FailureKind`
@@ -6916,6 +7431,85 @@ std::optional<std::chrono::nanoseconds> elapsed;
 ```
 How long the command took, measured around its dispatch. Absent when nothing was dispatched — a request rejected before it ran took no time, and reporting zero would read as an immeasurably fast command.
 
+<a id="libtmux-command-hpp-commandobserver"></a>
+### `CommandObserver`
+
+Every member expires on return; a caller keeping any of it copies it.  Accepts both copyable and move-only callables. Copyable callables are cloned on copy so observation teardown runs when an observation is discarded, matching `std::function`; move-only callables share storage via `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy the observer handle. Null pointers and empty `std::function` values produce an empty observer.
+
+```cpp
+class CommandObserver final;
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver"></a>
+#### `CommandObserver::CommandObserver`
+
+```cpp
+CommandObserver() noexcept = default;
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver-2"></a>
+#### `CommandObserver::CommandObserver`
+
+```cpp
+CommandObserver(std::nullptr_t) noexcept;
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver-3"></a>
+#### `CommandObserver::CommandObserver`
+
+```cpp
+CommandObserver(const CommandObserver& other);
+```
+
+<a id="libtmux-command-hpp-commandobserver-operator"></a>
+#### `CommandObserver::operator=`
+
+```cpp
+CommandObserver& operator=(const CommandObserver& other);
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver-4"></a>
+#### `CommandObserver::CommandObserver`
+
+```cpp
+CommandObserver(CommandObserver&&) noexcept = default;
+```
+
+<a id="libtmux-command-hpp-commandobserver-operator-2"></a>
+#### `CommandObserver::operator=`
+
+```cpp
+CommandObserver& operator=(CommandObserver&&) noexcept = default;
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver-5"></a>
+#### `CommandObserver::~CommandObserver`
+
+```cpp
+~CommandObserver() = default;
+```
+
+<a id="libtmux-command-hpp-commandobserver-commandobserver-6"></a>
+#### `CommandObserver::CommandObserver`
+
+```cpp
+template <typename Callable> requires(!std::same_as<std::remove_cvref_t<Callable>, CommandObserver> && !std::same_as<std::remove_cvref_t<Callable>, std::nullptr_t> && std::is_constructible_v<std::decay_t<Callable>, Callable &&> && std::invocable<std::decay_t<Callable>&, const CommandReport&>) CommandObserver(Callable&& callable);
+```
+
+<a id="libtmux-command-hpp-commandobserver-operatorbool"></a>
+#### `CommandObserver::operatorbool`
+
+```cpp
+[[nodiscard]] explicit operator bool() const noexcept;
+```
+
+<a id="libtmux-command-hpp-commandobserver-operator-3"></a>
+#### `CommandObserver::operator()`
+
+```cpp
+void operator()(const CommandReport& report) const;
+```
+
 <a id="libtmux-command-hpp-executionpolicy"></a>
 ### `ExecutionPolicy`
 
@@ -7042,14 +7636,6 @@ template <typename Context> auto format(const libtmux::CommandFailure& failure, 
 ```
 One line naming what happened, what tmux said, and — through the delivery status — whether the call is safe to repeat.
 
-<a id="libtmux-command-hpp-free-symbols-commandobserver"></a>
-#### `CommandObserver`
-
-```cpp
-using CommandObserver = std::function<void(const CommandReport&)>;
-```
-Every member expires on return; a caller keeping any of it copies it.
-
 <a id="libtmux-options-hpp"></a>
 ## `libtmux/options.hpp`
 
@@ -7066,7 +7652,6 @@ Parse `show-options`-shaped output.  tmux prints one option per line as `name va
   - [`OptionEntry::value`](#libtmux-options-hpp-optionentry-value)
   - [`OptionEntry::inherited`](#libtmux-options-hpp-optionentry-inherited)
 - [`Free symbols`](#libtmux-options-hpp-free-symbols)
-  - [`unquote`](#libtmux-options-hpp-free-symbols-unquote)
   - [`parse_option`](#libtmux-options-hpp-free-symbols-parse-option)
   - [`parse_options`](#libtmux-options-hpp-free-symbols-parse-options)
 
@@ -7134,14 +7719,6 @@ True when the value comes from a wider scope rather than being set here. `show-o
 
 <a id="libtmux-options-hpp-free-symbols"></a>
 ### `Free symbols`
-
-<a id="libtmux-options-hpp-free-symbols-unquote"></a>
-#### `unquote`
-
-```cpp
-[[nodiscard]] inline std::string unquote(std::string_view value);
-```
-Undo the quoting tmux applies when it prints a value.  tmux picks one of four forms, and a reader that knows only one corrupts the rest: ``''`` for an empty value; double quotes when the value contains any of `` #';${}``; single quotes when it contains a double quote; and otherwise no quotes at all. Inside any of them the body is escaped the way `vis` does it — `\t`, `\n`, `\\`, `\ooo` for a byte with no printable form — and a leading tilde is escaped whether or not anything else is.  This is the inverse of tmux's own `args_escape`, so a value read here and written back is the value that was there.
 
 <a id="libtmux-options-hpp-free-symbols-parse-option"></a>
 #### `parse_option`
@@ -8608,6 +9185,7 @@ Wait for a pane to produce text.  Tells output apart from a command still sittin
   - [`WaitOptions::timeout`](#libtmux-wait-hpp-waitoptions-timeout)
   - [`WaitOptions::match_budget`](#libtmux-wait-hpp-waitoptions-match-budget)
   - [`WaitOptions::poll_interval`](#libtmux-wait-hpp-waitoptions-poll-interval)
+  - [`WaitOptions::cancel`](#libtmux-wait-hpp-waitoptions-cancel)
   - [`WaitOptions::hooks`](#libtmux-wait-hpp-waitoptions-hooks)
 - [`Free symbols`](#libtmux-wait-hpp-free-symbols)
   - [`to_string`](#libtmux-wait-hpp-free-symbols-to-string)
@@ -8839,6 +9417,14 @@ Maximum total bytes searched across every capture before failing.
 std::chrono::milliseconds poll_interval{50};
 ```
 Delay between polling captures and maximum wait between cancellation checks on the event path.
+
+<a id="libtmux-wait-hpp-waitoptions-cancel"></a>
+#### `WaitOptions::cancel`
+
+```cpp
+CancellationToken cancel{};
+```
+Portable cooperative cancellation token checked alongside `hooks.cancelled`.
 
 <a id="libtmux-wait-hpp-waitoptions-hooks"></a>
 #### `WaitOptions::hooks`

@@ -49,6 +49,8 @@ struct OptionEntry {
   bool inherited{};
 };
 
+namespace detail {
+
 /// Undo the quoting tmux applies when it prints a value.
 ///
 /// tmux picks one of four forms, and a reader that knows only one corrupts the
@@ -131,6 +133,8 @@ struct OptionEntry {
   return result;
 }
 
+} // namespace detail
+
 /// Parse one line. Returns nullopt for a blank line so callers can feed raw
 /// output straight in.
 [[nodiscard]] inline std::optional<OptionEntry> parse_option(std::string_view line) {
@@ -164,7 +168,7 @@ struct OptionEntry {
     }
   }
   entry.name = std::string{key};
-  entry.value = unquote(value);
+  entry.value = detail::unquote(value);
   return entry;
 }
 

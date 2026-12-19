@@ -23,9 +23,11 @@ constexpr Release kTmux36a{Version{.major = 3, .minor = 6, .revision = 1}, "3.6a
 constexpr Release kTmux37{Version{.major = 3, .minor = 7}, "3.7"};
 constexpr Release kTmux38{Version{.major = 3, .minor = 8}, "3.8"};
 
-constexpr std::array<std::string_view, 4> kControlApis{
+constexpr std::array<std::string_view, 3> kControlApis{
     "libtmux::Connection::connect", "libtmux::Server::control",
-    "libtmux::Server::control_with_options", "libtmux::Server::over_control"};
+    "libtmux::Server::control_with_options"};
+constexpr std::array<std::string_view, 1> kControlTransportApis{
+    "libtmux::Server::over_control"};
 constexpr std::array<CommandUse, 1> kControlCommands{CommandUse{"attach-session", {}}};
 
 constexpr std::array<std::string_view, 1> kBufferApis{"libtmux::Buffer::remove"};
@@ -53,6 +55,18 @@ constexpr std::array kCapabilities{
         .handling = Handling::refuse,
         .error = kProtocolError,
         .apis = kControlApis,
+        .commands = kControlCommands,
+    },
+    Capability{
+        .key = CapabilityId::control_transport,
+        .id = "control-transport",
+        .name = "Control-backed Server transport",
+        .summary =
+            "Run supported typed Server commands over held-open control clients.",
+        .since = kTmux37,
+        .handling = Handling::refuse,
+        .error = kCommandFailure,
+        .apis = kControlTransportApis,
         .commands = kControlCommands,
     },
     Capability{

@@ -683,8 +683,9 @@ TEST(BackendSeam, EntityIdentityFollowsTheServerRatherThanTheBuildPlatform) {
     auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
         pane_row("%1", "@1", "$0") + pane_row("%1", "@2", "$1")});
     backend->declared = libtmux::ServerCapabilities{.implementation = implementation};
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     EXPECT_TRUE(snapshot.has_value());
     EXPECT_EQ((*snapshot)->rows().size(), 2U);
     const libtmux::Pane first{*snapshot, 0};
@@ -706,8 +707,9 @@ TEST(BackendSeam, RawTmux37RepairsABrokenOutWindowByStableId) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1"),
       named_window_row("@9", "roomy", "$2", "3.7", "0")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -743,8 +745,9 @@ TEST(BackendSeam, RawTmux37NameRepairTreatsHashesLiterally) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1"),
       named_window_row("@9", requested, "$2", "3.7", "0")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -768,8 +771,9 @@ TEST(BackendSeam, RawTmux37RepairsACoincidentNaturalName) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1"),
       named_window_row("@9", "sh", "$2", "3.7", "0")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -785,8 +789,9 @@ TEST(BackendSeam, RawTmux37OnePaneKeepsItsNativeCleanedName) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"),
       named_window_row("@3", R"(back\\slash\t雪)", "$2", "3.7", "0")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -802,8 +807,9 @@ TEST(BackendSeam, RawTmux37RepairReturnsTmuxsCleanedName) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1"),
       named_window_row("@9", R"(back\\slash\t雪)", "$2", "3.7", "0")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -823,8 +829,9 @@ TEST(BackendSeam, RawTmux37RepairSharesOneDeadline) {
                                named_window_row("@9", "roomy", "$2", "3.7", "0")},
       libtmux::Version{.major = 3, .minor = 7}, policy);
   backend->delay = std::chrono::milliseconds{5};
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -842,8 +849,9 @@ TEST(BackendSeam, RawTmux37RepairSharesOneDeadline) {
 TEST(BackendSeam, RawTmux37NameRepairReportsTheMovedPane) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -868,8 +876,9 @@ TEST(BackendSeam, NamedBreakMismatchOnAnotherVersionIsReturnedUnchanged) {
       std::vector<std::string>{pane_row("%7", "@3", "$2"),
                                named_window_row("@9", "unexpected", "$2", "3.7a", "0")},
       libtmux::Version{.major = 3, .minor = 7, .revision = 1});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -888,8 +897,9 @@ TEST(BackendSeam, NamedBreakRejectsAReplyFromAnotherSession) {
       std::vector<std::string>{pane_row("%7", "@3", "$2"),
                                named_window_row("@3", "hooked", "$4", "3.7", "0")},
       libtmux::Version{.major = 3, .minor = 7});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -917,8 +927,9 @@ TEST(BackendSeam, EveryOtherTmuxKeepsTheNativeNamedBreakPath) {
     auto backend = std::make_shared<ScriptedBackend>(
         std::vector<std::string>{pane_row("%7", "@3", "$2"),
                                  named_window_row("@9", "roomy", "$2", version, "0")});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -944,8 +955,9 @@ TEST(BackendSeam, NamedBreakRejectsMalformedPostMutationMetadata) {
     auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
         pane_row("%7", "@3", "$2"),
         named_window_row("@9", "roomy", "$2", version, automatic_rename)});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -970,8 +982,9 @@ TEST(BackendSeam, RawTmux37RepairRequiresTheSameWindowAndDurableNamePolicy) {
     auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
         pane_row("%7", "@3", "$2"), named_window_row("@9", "sh", "$2", "3.7", "1"),
         final});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -988,8 +1001,9 @@ TEST(BackendSeam, UnnamedBreakAtomicallyGuardsOnlyRawTmux37) {
       std::vector<std::string>{pane_row("%7", "@3", "$2"),
                                window_row("@9", "sh", "$2")},
       libtmux::Version{.major = 3, .minor = 7});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -999,10 +1013,12 @@ TEST(BackendSeam, UnnamedBreakAtomicallyGuardsOnlyRawTmux37) {
   EXPECT_EQ(broken->name(), "sh");
   EXPECT_EQ(backend->version_queries, 0U);
   ASSERT_EQ(backend->issued.size(), 2U);
-  const std::string reported = "break-pane -d -s %7 -t $2: -P -F '" +
-                               libtmux::format_request(libtmux::Window::kFields) + "'";
-  const std::string current = "display-message -p -t $2:@3 '" +
-                              libtmux::format_request(libtmux::Window::kFields) + "'";
+  const std::string reported =
+      "break-pane -d -s %7 -t $2: -P -F '" +
+      libtmux::detail::format_request(libtmux::Window::kFields) + "'";
+  const std::string current =
+      "display-message -p -t $2:@3 '" +
+      libtmux::detail::format_request(libtmux::Window::kFields) + "'";
   const std::string guarded = "if-shell -F -t %7 '#{==:#{version},3.7}' { " + reported +
                               " -n libtmux } { " + reported + " }";
   EXPECT_EQ(backend->issued[1],
@@ -1014,8 +1030,9 @@ TEST(BackendSeam, AFailedInsertedBreakHasNoMaskingFollowup) {
   auto backend = std::make_shared<ScriptedBackend>(
       std::vector<std::string>{pane_row("%7", "@3", "$2")},
       libtmux::Version{.major = 3, .minor = 7});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -1038,8 +1055,9 @@ TEST(BackendSeam, UnnamedBreakRejectsMalformedOrNoncanonicalWindowRows) {
     auto backend = std::make_shared<ScriptedBackend>(
         std::vector<std::string>{pane_row("%7", "@3", "$2"), reply},
         libtmux::Version{.major = 3, .minor = 7});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -1058,8 +1076,9 @@ TEST(BackendSeam, UnnamedBreakRejectsMalformedOrNoncanonicalWindowRows) {
 TEST(BackendSeam, UnnamedBreakPreservesMissingForAReportWithoutOneWindow) {
   auto backend = std::make_shared<ScriptedBackend>(
       std::vector<std::string>{pane_row("%7", "@3", "$2"), ""});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -1079,8 +1098,9 @@ TEST(BackendSeam, UnnamedBreakDecodesItsConnectedWindowRow) {
                               std::string{libtmux::kFormatEscape} + "Eright";
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{
       pane_row("%7", "@3", "$2"), window_row("@9", encoded, "$2")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -1098,8 +1118,9 @@ TEST(BackendSeam, RawTmux37RejectsAnUnsafeIdBeforeBuildingACommandString) {
     auto backend = std::make_shared<ScriptedBackend>(
         std::vector<std::string>{pane_row(id, "@3", "$2")},
         libtmux::Version{.major = 3, .minor = 7});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -1120,8 +1141,9 @@ TEST(BackendSeam, BreakOutRejectsAnUnsafeSessionBeforeBuildingACommandString) {
     SCOPED_TRACE(name);
     auto backend = std::make_shared<ScriptedBackend>(
         std::vector<std::string>{pane_row("%7", "@3", "$2; kill-server")});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -1142,8 +1164,9 @@ TEST(BackendSeam, BreakOutRejectsAnUnsafeWindowBeforeBuildingACommandString) {
     SCOPED_TRACE(name);
     auto backend = std::make_shared<ScriptedBackend>(
         std::vector<std::string>{pane_row("%7", "@3; kill-server", "$2")});
-    const auto snapshot = libtmux::Snapshot::take(
-        backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+    const auto snapshot = libtmux::detail::SnapshotFactory::take(
+        backend, libtmux::Pane::kFields, {"list-panes"},
+        libtmux::detail::FormatArgument::flag);
     ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
     const libtmux::Pane pane{*snapshot, 0};
 
@@ -1162,8 +1185,9 @@ TEST(BackendSeam, BreakOutRejectsAnUnsafeWindowBeforeBuildingACommandString) {
 TEST(BackendSeam, NamedBreakRejectsNulBeforeBuildingACommandString) {
   auto backend = std::make_shared<ScriptedBackend>(
       std::vector<std::string>{pane_row("%7", "@3", "$2")});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
   const std::string name{"room\0y", 6U};
@@ -1183,8 +1207,9 @@ TEST(BackendSeam, Tmux37aUnnamedBreakLeavesNamingToTmux) {
       std::vector<std::string>{pane_row("%7", "@3", "$2"),
                                window_row("@9", "sh", "$2")},
       libtmux::Version{.major = 3, .minor = 7, .revision = 1});
-  const auto snapshot = libtmux::Snapshot::take(
-      backend, libtmux::Pane::kFields, {"list-panes"}, libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, libtmux::Pane::kFields, {"list-panes"},
+      libtmux::detail::FormatArgument::flag);
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const libtmux::Pane pane{*snapshot, 0};
 
@@ -1196,7 +1221,8 @@ TEST(BackendSeam, Tmux37aUnnamedBreakLeavesNamingToTmux) {
   ASSERT_EQ(backend->issued.size(), 2U);
   EXPECT_EQ(backend->issued[1].front(), "if-shell");
   const std::string native = "break-pane -d -s %7 -t $2: -P -F '" +
-                             libtmux::format_request(libtmux::Window::kFields) + "'";
+                             libtmux::detail::format_request(libtmux::Window::kFields) +
+                             "'";
   EXPECT_EQ(backend->issued[1].back(), "if-shell -F -t %7 '#{==:#{version},3.7}' { " +
                                            native + " -n libtmux } { " + native + " }");
 }
@@ -1301,9 +1327,9 @@ TEST(BackendSeam, SnapshotFormattingPrecedesTheCommandTerminator) {
   auto backend = std::make_shared<ScriptedBackend>(
       std::vector<std::string>{"$0" + std::string{libtmux::kFormatSeparator} + "\n"});
 
-  const auto snapshot =
-      libtmux::Snapshot::take(backend, fields, {"new-session", "-d", "--", "command"},
-                              libtmux::FormatArgument::flag);
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
+      backend, fields, {"new-session", "-d", "--", "command"},
+      libtmux::detail::FormatArgument::flag);
 
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const auto& command = backend->issued.front();
@@ -1320,9 +1346,9 @@ TEST(BackendSeam, SnapshotFormattingIgnoresFlagValueNamedDoubleDash) {
   auto backend = std::make_shared<ScriptedBackend>(
       std::vector<std::string>{"@0" + std::string{libtmux::kFormatSeparator} + "\n"});
 
-  const auto snapshot = libtmux::Snapshot::take(
+  const auto snapshot = libtmux::detail::SnapshotFactory::take(
       backend, fields, {"new-window", "-t", "$0", "-P", "-n", "--", "-d"},
-      libtmux::FormatArgument::flag);
+      libtmux::detail::FormatArgument::flag);
 
   ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
   const auto& command = backend->issued.front();
@@ -1558,7 +1584,7 @@ TEST(BackendSeam, UnreadableKeyTablesFailBeforeDispatch) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{});
   const Server server = libtmux::detail::server_over(backend);
 
-  const auto bound = server.bind_key("bad table", "x", {"display-message"});
+  const auto bound = server.keys().bind("bad table", "x", {"display-message"});
 
   ASSERT_FALSE(bound.has_value());
   EXPECT_EQ(bound.error().delivery, libtmux::DeliveryStatus::not_started);
@@ -1569,7 +1595,7 @@ TEST(BackendSeam, BufferLoadingNamesTheDestination) {
   auto backend = std::make_shared<ScriptedBackend>(std::vector<std::string>{""});
   const Server server = libtmux::detail::server_over(backend);
 
-  const auto loaded = server.load_buffer("named", "/tmp/libtmux-buffer");
+  const auto loaded = server.buffers().load("named", "/tmp/libtmux-buffer");
 
   ASSERT_TRUE(loaded.has_value()) << loaded.error().diagnostic;
   ASSERT_EQ(backend->issued.size(), 1U);

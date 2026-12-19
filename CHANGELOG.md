@@ -105,6 +105,79 @@ was recorded as it landed.
 
   After: `const auto target = window.checked_target();`
 
+- Move internal framing and parsing helpers (`format_request`, `decode_value`,
+  `split_row`, `FormatArgument`, and `unquote`) into `libtmux::detail`, and make
+  `Snapshot::take`, `Snapshot::take_in_session`, and `Snapshot::backend()`
+  private behind `detail::SnapshotFactory` and `detail::Row`. Keep
+  `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
+  `parse_option`, and `parse_options` public. Source- and ABI-breaking. Use
+  `Snapshot::from_recording` for offline fixtures and `parse_option` /
+  `parse_options` for option output. (#255)
+
+  Before: `libtmux::format_request(fields);`
+
+  After: `libtmux::detail::format_request(fields);`
+
+- Move 20 auxiliary `Server` methods into four owning value sub-handles:
+  `server.buffers()` (`list`, `set`, `load`, `save`), `server.keys()` (`bind`,
+  `unbind`), `server.environment()` (`list`, `set`, `unset`, `remove`), and
+  `server.options()` (`list`, `server`, `set_server`, `global`, `set_global`,
+  `hooks`, `global_hooks`, `set_global_hook`, `source_file`, `check_file`).
+  Source- and ABI-breaking. Each sub-handle shares the connection and can
+  outlive its `Server`. (#255)
+
+  Before: `server.set_global_option("status", "off"); server.bind_key("t", "x", {"display-message"});`
+
+  After: `server.options().set_global("status", "off"); server.keys().bind("t", "x", {"display-message"});`
+
+- Change `Server::over_control` to return `expected<Server, CommandFailure>`
+  instead of `expected<Server, ProtocolError>`, distinguishing
+  `FailureKind::validation` from `FailureKind::unsupported` and preserving
+  `DeliveryStatus`. Split `control-transport` (`CommandFailure`) from
+  `control-mode` (`ProtocolError`) in `capabilities.json`. Source- and
+  ABI-breaking. Read `error().diagnostic` or chain with `.and_then(...)`. (#255)
+
+  Before: `if (!controlled) std::cerr << controlled.error().message;`
+
+  After: `if (!controlled) std::cerr << controlled.error().diagnostic;`
+
+- Replace the `CommandObserver` `std::function` alias with a copyable
+  type-erased class storing `std::shared_ptr` so move-only callables work
+  without breaking `Server::over_control` or `CommandRuntime`. Null function
+  pointers and empty `std::function` values construct an empty observer.
+  ABI-breaking. (#255)
+
+  Before: `using CommandObserver = std::function<void(const CommandReport&)>;`
+
+  After: `class CommandObserver final { /* accepts move-only callables */ };`
+
+- Add `CancellationToken cancel{};` before `WaitHooks hooks{};` in
+  `WaitOptions`, changing struct layout. ABI-breaking (included in the `v4`
+  inline ABI namespace bump above). Rebuild all consumers. (#255)
+
+  Before: `struct WaitOptions { std::chrono::milliseconds timeout; std::size_t match_budget; std::chrono::milliseconds poll_interval; WaitHooks hooks; };`
+
+  After: `struct WaitOptions { std::chrono::milliseconds timeout; std::size_t match_budget; std::chrono::milliseconds poll_interval; CancellationToken cancel; WaitHooks hooks; };`
+
+### Server
+
+- Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
+  `StopOnExit` in `examples/08-quickstart.cpp`. (#255)
+
+- Add `ServerSnapshot` (`Server::snapshot()`) to run `sessions()`, `windows()`,
+  and `panes()` once each for local navigation without per-hop tmux commands
+  (non-atomic across the three calls; per-session queries still run on Windows
+  psmux). (#255)
+
+### Cancellation
+
+- Add portable `CancellationSource`, `CancellationToken`, and
+  `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
+  `CommandOperation::{wait,wait_until,wait_for}` and `WaitOptions::cancel` so
+  libc++ 18 and libstdc++ share cooperative cancellation.
+  `CancellationSource::request_stop()` swallows callback exceptions while inline
+  execution during construction lets them propagate. (#255)
+
 ### Queries and identifiers
 
 - Accept `std::span<const std::string_view>` (plus

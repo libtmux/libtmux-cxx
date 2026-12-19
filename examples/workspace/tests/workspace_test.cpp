@@ -268,7 +268,7 @@ TEST(WorkspaceBuilder, OptionsReachTheServerTheSessionAndTheWindow) {
   const auto built = workspace::build(server, description);
   ASSERT_TRUE(built.has_value()) << built.error().reason;
 
-  const auto global = server.global_options();
+  const auto global = server.options().global();
   ASSERT_TRUE(global.has_value()) << global.error().diagnostic;
   EXPECT_TRUE(std::ranges::any_of(*global, [](const libtmux::OptionEntry& entry) {
     return entry.name == "display-time" && entry.value == "1234";
@@ -453,7 +453,7 @@ TEST(WorkspaceBuilder, ABuildFailureReportsOnlyTheDiagnosisSentence) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
   // Too small for a second pane: tmux refuses the split.
-  ASSERT_TRUE(server.set_global_option("default-size", "2x2").has_value());
+  ASSERT_TRUE(server.options().set_global("default-size", "2x2").has_value());
 
   const workspace::Workspace description{
       .session_name = "toosmall", .windows = {{.name = "plain", .panes = {{}, {}}}}};

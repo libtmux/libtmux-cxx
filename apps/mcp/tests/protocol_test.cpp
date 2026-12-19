@@ -1174,7 +1174,7 @@ TEST_F(McpProtocol, RejectsForceForPaneInputButKeepsRespawnForce) {
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   libtmux::CaptureOptions capture_options;
   capture_options.whole_history = true;
-  const auto buffers_before = server.buffers();
+  const auto buffers_before = server.buffers().list();
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
 
   const auto messages = converse_ready(
@@ -1206,7 +1206,7 @@ TEST_F(McpProtocol, RejectsForceForPaneInputButKeepsRespawnForce) {
   }
 
   const auto capture_after = pane->capture(capture_options);
-  const auto buffers_after = server.buffers();
+  const auto buffers_after = server.buffers().list();
   ASSERT_TRUE(capture_after.has_value()) << capture_after.error().diagnostic;
   ASSERT_TRUE(buffers_after.has_value()) << buffers_after.error().diagnostic;
   for (const std::string_view marker :
@@ -1461,7 +1461,7 @@ TEST_F(McpProtocol, RunShellCommandRefusesProgramsAfterTheStartupGrace) {
   ASSERT_TRUE(nested.has_value()) << nested.error();
   auto nested_server = libtmux::Server::at_socket_path(nested->socket_path().string());
   ASSERT_TRUE(nested_server.has_value()) << nested_server.error().diagnostic;
-  ASSERT_TRUE(nested_server->set_global_option("status", "off").has_value());
+  ASSERT_TRUE(nested_server->options().set_global("status", "off").has_value());
   ASSERT_TRUE(nested_server->run({"respawn-pane", "-k", "-t", "nested", "cat", "-"})
                   .has_value());
   const auto created =
@@ -2038,7 +2038,7 @@ TEST_F(McpProtocol, RefusesEveryInputToolWhileTheNamedPaneIsModal) {
   auto pane = server.pane("mcp");
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   ASSERT_TRUE(pane->enter_copy_mode().has_value());
-  const auto buffers_before = server.buffers();
+  const auto buffers_before = server.buffers().list();
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
   const auto messages = converse_ready(
       socket(),
@@ -2075,7 +2075,7 @@ TEST_F(McpProtocol, RefusesEveryInputToolWhileTheNamedPaneIsModal) {
   }
   const auto mode = pane->expand("#{pane_in_mode}");
   const std::string after = captured(*pane);
-  const auto buffers_after = server.buffers();
+  const auto buffers_after = server.buffers().list();
   ASSERT_TRUE(mode.has_value()) << mode.error().diagnostic;
   ASSERT_TRUE(buffers_after.has_value()) << buffers_after.error().diagnostic;
   EXPECT_EQ(*mode, "1");
@@ -2094,7 +2094,7 @@ TEST_F(McpProtocol, KeepsEmptyPasteBufferFreeAndEnterTargetOnly) {
   const libtmux::Pane sibling = panes.back();
   ASSERT_TRUE(source.set_option("synchronize-panes", "on").has_value());
   ASSERT_TRUE(sibling.set_option("synchronize-panes", "on").has_value());
-  const auto buffers_before = server.buffers();
+  const auto buffers_before = server.buffers().list();
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
 
   const json missing =
@@ -2112,7 +2112,7 @@ TEST_F(McpProtocol, KeepsEmptyPasteBufferFreeAndEnterTargetOnly) {
   ASSERT_FALSE(empty["result"]["isError"].get<bool>()) << empty.dump();
   EXPECT_FALSE(empty["result"]["structuredContent"]["changed"].get<bool>());
   const auto mode = source.expand("#{pane_in_mode}");
-  const auto buffers_after_empty = server.buffers();
+  const auto buffers_after_empty = server.buffers().list();
   ASSERT_TRUE(mode.has_value()) << mode.error().diagnostic;
   ASSERT_TRUE(buffers_after_empty.has_value())
       << buffers_after_empty.error().diagnostic;
@@ -2127,7 +2127,7 @@ TEST_F(McpProtocol, KeepsEmptyPasteBufferFreeAndEnterTargetOnly) {
       refused["result"]["content"][0]["text"].get<std::string>().find("human-owned"),
       std::string::npos);
   const auto refused_mode = source.expand("#{pane_in_mode}");
-  const auto buffers_after_refusal = server.buffers();
+  const auto buffers_after_refusal = server.buffers().list();
   ASSERT_TRUE(refused_mode.has_value()) << refused_mode.error().diagnostic;
   ASSERT_TRUE(buffers_after_refusal.has_value())
       << buffers_after_refusal.error().diagnostic;
@@ -2155,7 +2155,7 @@ TEST_F(McpProtocol, KeepsEmptyPasteBufferFreeAndEnterTargetOnly) {
   ASSERT_TRUE(completed.has_value()) << completed.error().diagnostic;
   EXPECT_NE(captured(source).find(marker), std::string::npos);
   EXPECT_EQ(captured(sibling), sibling_before);
-  const auto buffers_after_enter = server.buffers();
+  const auto buffers_after_enter = server.buffers().list();
   ASSERT_TRUE(buffers_after_enter.has_value())
       << buffers_after_enter.error().diagnostic;
   EXPECT_EQ(buffer_names(*buffers_after_enter), buffer_names(*buffers_before));
@@ -2361,7 +2361,7 @@ TEST_F(McpProtocol, RefusesEveryInputToolForADeadConfiguredPane) {
   const auto dead = wait_for_pane_value(*pane, "#{pane_dead}", "1");
   ASSERT_TRUE(dead.has_value()) << dead.error().diagnostic;
   ASSERT_EQ(*dead, "1");
-  const auto buffers_before = server.buffers();
+  const auto buffers_before = server.buffers().list();
   ASSERT_TRUE(buffers_before.has_value()) << buffers_before.error().diagnostic;
   const auto replies = converse_ready(
       socket(),
@@ -2392,7 +2392,7 @@ TEST_F(McpProtocol, RefusesEveryInputToolForADeadConfiguredPane) {
                 .get<std::string>()
                 .find("dead"),
             std::string::npos);
-  const auto buffers_after = server.buffers();
+  const auto buffers_after = server.buffers().list();
   ASSERT_TRUE(buffers_after.has_value()) << buffers_after.error().diagnostic;
   EXPECT_EQ(buffer_names(*buffers_after), buffer_names(*buffers_before));
   const std::string after = captured(*pane);

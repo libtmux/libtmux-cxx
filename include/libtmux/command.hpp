@@ -11,16 +11,19 @@
 #include "libtmux/abi.hpp"
 #include "libtmux/delivery.hpp"
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -254,8 +257,92 @@ struct CommandReport {
   std::optional<std::chrono::nanoseconds> elapsed;
 };
 
+namespace detail {
+template <typename T> struct IsStdFunction : std::false_type {};
+template <typename Signature>
+struct IsStdFunction<std::function<Signature>> : std::true_type {};
+template <typename T> inline constexpr bool is_std_function_v = IsStdFunction<T>::value;
+} // namespace detail
+
 /// Every member expires on return; a caller keeping any of it copies it.
-using CommandObserver = std::function<void(const CommandReport&)>;
+///
+/// Accepts both copyable and move-only callables. Copyable callables are
+/// cloned on copy so observation teardown runs when an observation is
+/// discarded, matching `std::function`; move-only callables share storage via
+/// `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy
+/// the observer handle. Null pointers and empty `std::function` values produce
+/// an empty observer.
+class CommandObserver final {
+  class Target : public std::enable_shared_from_this<Target> {
+  public:
+    virtual ~Target() = default;
+    virtual void invoke(const CommandReport& report) = 0;
+    [[nodiscard]] virtual std::shared_ptr<Target> clone() = 0;
+  };
+
+  template <typename Callable> class Model final : public Target {
+  public:
+    explicit Model(Callable callable) : callable_{std::move(callable)} {}
+
+    void invoke(const CommandReport& report) override {
+      std::invoke(callable_, report);
+    }
+    [[nodiscard]] std::shared_ptr<Target> clone() override {
+      if constexpr (std::is_copy_constructible_v<Callable>) {
+        return std::make_shared<Model<Callable>>(callable_);
+      } else {
+        return this->shared_from_this();
+      }
+    }
+
+  private:
+    Callable callable_;
+  };
+
+public:
+  CommandObserver() noexcept = default;
+  CommandObserver(std::nullptr_t) noexcept {}
+  CommandObserver(const CommandObserver& other)
+      : target_{other.target_ ? other.target_->clone() : std::shared_ptr<Target>{}} {}
+  CommandObserver& operator=(const CommandObserver& other) {
+    if (this != &other) {
+      target_ = other.target_ ? other.target_->clone() : std::shared_ptr<Target>{};
+    }
+    return *this;
+  }
+  CommandObserver(CommandObserver&&) noexcept = default;
+  CommandObserver& operator=(CommandObserver&&) noexcept = default;
+  ~CommandObserver() = default;
+
+  template <typename Callable>
+    requires(!std::same_as<std::remove_cvref_t<Callable>, CommandObserver> &&
+             !std::same_as<std::remove_cvref_t<Callable>, std::nullptr_t> &&
+             std::is_constructible_v<std::decay_t<Callable>, Callable &&> &&
+             std::invocable<std::decay_t<Callable>&, const CommandReport&>)
+  CommandObserver(Callable&& callable) {
+    using Decayed = std::decay_t<Callable>;
+    if constexpr (std::is_pointer_v<Decayed> || std::is_member_pointer_v<Decayed> ||
+                  detail::is_std_function_v<Decayed>) {
+      if (!callable) {
+        return;
+      }
+    }
+    target_ = std::make_shared<Model<Decayed>>(std::forward<Callable>(callable));
+  }
+
+  [[nodiscard]] explicit operator bool() const noexcept {
+    return static_cast<bool>(target_);
+  }
+
+  void operator()(const CommandReport& report) const {
+    if (target_) {
+      target_->invoke(report);
+    }
+  }
+
+private:
+  std::shared_ptr<Target> target_{};
+};
 
 /// What a call waits and holds when the caller did not say.
 ///

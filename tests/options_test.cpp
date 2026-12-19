@@ -182,7 +182,7 @@ TEST(Options, EveryScopeListsSomething) {
   const auto window = session.active_window();
   ASSERT_TRUE(window.has_value()) << window.error().diagnostic;
 
-  const auto server_options = server.server_options();
+  const auto server_options = server.options().server();
   ASSERT_TRUE(server_options.has_value()) << server_options.error().diagnostic;
   EXPECT_FALSE(server_options->empty());
 

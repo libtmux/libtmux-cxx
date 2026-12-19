@@ -264,7 +264,7 @@ TEST_F(RejectedDaemon, EveryEntryPointIsRefusedWithNoEffect) {
   expect_refused(sessions.error());
   ASSERT_FALSE(server.windows().has_value());
   ASSERT_FALSE(server.panes().has_value());
-  ASSERT_FALSE(server.buffers().has_value());
+  ASSERT_FALSE(server.buffers().list().has_value());
 
   const auto alive = server.check_alive();
   ASSERT_FALSE(alive.has_value());

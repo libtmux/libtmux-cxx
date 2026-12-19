@@ -74,7 +74,8 @@ private:
 }
 
 [[nodiscard]] bool gave_up(const WaitOptions& options) {
-  return options.hooks.cancelled && options.hooks.cancelled();
+  return options.cancel.stop_requested() ||
+         (options.hooks.cancelled && options.hooks.cancelled());
 }
 
 // The whole wait in one place, so that the several paths below cannot drift
@@ -594,9 +595,9 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
                 .options = options,
                 .deadline = deadline,
                 .match_budget = options.match_budget};
-    auto reply =
-        run_before_deadline(lookup, {"display-message", "-p", "-t", std::string{target},
-                                     "--", std::string{format_request(fields)}});
+    auto reply = run_before_deadline(
+        lookup, {"display-message", "-p", "-t", std::string{target}, "--",
+                 std::string{detail::format_request(fields)}});
     if (!reply.has_value()) {
       return unexpected(std::move(reply.error()));
     }

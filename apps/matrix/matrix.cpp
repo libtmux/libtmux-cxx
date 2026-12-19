@@ -182,7 +182,7 @@ std::optional<Row> measure(const std::string& mode, const std::string& real_tmux
     }
     auto controlled = opened->over_control("bench", connections);
     if (!controlled.has_value()) {
-      std::fprintf(stderr, "benchmarks: %s\n", controlled.error().message.c_str());
+      std::fprintf(stderr, "benchmarks: %s\n", controlled.error().diagnostic.c_str());
       return std::nullopt;
     }
     opened = *std::move(controlled);

@@ -29,7 +29,7 @@ Server connect(const libtmux::test::ScopedTmuxServer& fixture) {
 
 // Whether the server holds a global option by this name, whatever its value.
 bool holds_option(const Server& server, std::string_view name) {
-  const auto options = server.global_options();
+  const auto options = server.options().global();
   EXPECT_TRUE(options.has_value());
   if (!options.has_value()) {
     return false;
@@ -110,7 +110,7 @@ TEST(Scripting, SourcingAFileAppliesWhatIsInIt) {
   }
   ASSERT_FALSE(holds_option(server, "@sourced"));
 
-  ASSERT_TRUE(server.source_file(config).has_value());
+  ASSERT_TRUE(server.options().source_file(config).has_value());
 
   EXPECT_TRUE(holds_option(server, "@sourced"));
 }
@@ -125,12 +125,12 @@ TEST(Scripting, CheckingAFileRunsNoneOfIt) {
     writing << "set-option -g @checked yes\n";
   }
 
-  ASSERT_TRUE(server.check_file(config).has_value());
+  ASSERT_TRUE(server.options().check_file(config).has_value());
 
   // The same file sourced would set it. That it is still absent is what
   // separates checking from applying.
   EXPECT_FALSE(holds_option(server, "@checked"));
-  ASSERT_TRUE(server.source_file(config).has_value());
+  ASSERT_TRUE(server.options().source_file(config).has_value());
   EXPECT_TRUE(holds_option(server, "@checked"));
 }
 
@@ -144,7 +144,7 @@ TEST(Scripting, AFileTmuxWouldRefuseIsReportedBeforeAnythingRuns) {
     writing << "set-option -g @first yes\nnot-a-tmux-command\n";
   }
 
-  const auto refused = server.check_file(config);
+  const auto refused = server.options().check_file(config);
   ASSERT_FALSE(refused.has_value());
   EXPECT_NE(refused.error().diagnostic.find("not-a-tmux-command"), std::string::npos);
 
@@ -159,11 +159,11 @@ TEST(Scripting, AFileTheServerCannotReadIsReported) {
   const Server server = connect(*fixture);
   const auto absent = fixture->tmux_tmpdir() / "no-such.conf";
 
-  const auto sourced = server.source_file(absent);
+  const auto sourced = server.options().source_file(absent);
   ASSERT_FALSE(sourced.has_value());
   EXPECT_NE(sourced.error().diagnostic.find(absent.string()), std::string::npos);
 
-  const auto checked = server.check_file(absent);
+  const auto checked = server.options().check_file(absent);
   EXPECT_FALSE(checked.has_value());
 }
 

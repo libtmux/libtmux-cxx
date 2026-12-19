@@ -17,7 +17,7 @@ Snapshot::~Snapshot() = default;
 expected<std::shared_ptr<const Snapshot>, CommandFailure>
 Snapshot::take(std::shared_ptr<const detail::Backend> backend,
                std::span<const std::string_view> fields, CommandRequest request,
-               FormatArgument placement) {
+               detail::FormatArgument placement) {
   return take_in_session(std::move(backend), fields, std::move(request), placement, {},
                          {});
 }
@@ -25,7 +25,7 @@ Snapshot::take(std::shared_ptr<const detail::Backend> backend,
 expected<std::shared_ptr<const Snapshot>, CommandFailure>
 Snapshot::take_in_session(std::shared_ptr<const detail::Backend> backend,
                           std::span<const std::string_view> fields,
-                          CommandRequest request, FormatArgument placement,
+                          CommandRequest request, detail::FormatArgument placement,
                           std::string_view session_id, std::string_view session_name) {
   const ExecutionPolicy& policy = backend->policy();
   return take_in_session(std::move(backend), fields, std::move(request), placement,
@@ -35,11 +35,11 @@ Snapshot::take_in_session(std::shared_ptr<const detail::Backend> backend,
 expected<std::shared_ptr<const Snapshot>, CommandFailure>
 Snapshot::take_in_session(std::shared_ptr<const detail::Backend> backend,
                           std::span<const std::string_view> fields,
-                          CommandRequest request, FormatArgument placement,
+                          CommandRequest request, detail::FormatArgument placement,
                           std::string_view session_id, std::string_view session_name,
                           std::optional<std::chrono::milliseconds> timeout,
                           std::optional<std::size_t> output_limit) {
-  if (placement == FormatArgument::flag) {
+  if (placement == detail::FormatArgument::flag) {
     // Insert after the subcommand so a flag value literally named `--` is not
     // mistaken for the end-of-flags separator.
     CommandRequest formatted;
@@ -49,13 +49,13 @@ Snapshot::take_in_session(std::shared_ptr<const detail::Backend> backend,
       formatted.push_back(arguments.front());
     }
     formatted.emplace_back("-F");
-    formatted.push_back(format_request(fields));
+    formatted.push_back(detail::format_request(fields));
     for (std::size_t index = 1U; index < arguments.size(); ++index) {
       formatted.push_back(arguments[index]);
     }
     request = std::move(formatted);
   } else {
-    request.push_back(format_request(fields));
+    request.push_back(detail::format_request(fields));
   }
 
   auto output = session_id.empty() && session_name.empty()
@@ -154,7 +154,7 @@ bool Snapshot::parse() {
     }
     for (std::string_view& value : values) {
       char* const begin = output_.data() + (value.data() - output_.data());
-      value = std::string_view{begin, decode_value(begin, value.size())};
+      value = std::string_view{begin, detail::decode_value(begin, value.size())};
     }
     rows_.push_back(values);
     if (position < output_.size()) {

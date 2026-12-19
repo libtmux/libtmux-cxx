@@ -810,13 +810,14 @@ preflight_pane_input(const Server& server, std::string_view source_pane_id,
   if (!endpoint.has_value()) {
     return libtmux::unexpected(endpoint.error());
   }
-  const auto panes =
-      server.run({"list-panes", "-a", "-F", format_request(kPaneInputFields)});
+  const auto panes = server.run(
+      {"list-panes", "-a", "-F", ::libtmux::detail::format_request(kPaneInputFields)});
   if (!panes.has_value()) {
     return libtmux::unexpected(tmux_error(panes.error()));
   }
   const auto clients =
-      server.run({"list-clients", "-F", format_request(kPaneInputClientFields)});
+      server.run({"list-clients", "-F",
+                  ::libtmux::detail::format_request(kPaneInputClientFields)});
   if (!clients.has_value()) {
     return libtmux::unexpected(tmux_error(clients.error()));
   }
@@ -1145,8 +1146,9 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
       }
       constexpr std::array<std::string_view, 4> fields{"pane_id", "pid", "start_time",
                                                        "pane_dead"};
-      const auto panes = server.run({"list-panes", "-a", "-F", format_request(fields)},
-                                    kPaneInputSettlementProofTimeout);
+      const auto panes = server.run(
+          {"list-panes", "-a", "-F", ::libtmux::detail::format_request(fields)},
+          kPaneInputSettlementProofTimeout);
       return panes.has_value() && same_endpoint() &&
              pane_identity_settled(*panes, pane_id, server_pid, server_start_time);
     };
@@ -1568,7 +1570,7 @@ pane_target_ids(const std::vector<std::string>& pane_ids) {
 
 [[nodiscard]] libtmux::expected<std::string, ToolError>
 private_paste_buffer_name(const Server& server) {
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   if (!buffers.has_value()) {
     return libtmux::unexpected(detail::tmux_error(buffers.error()));
   }
@@ -1588,7 +1590,7 @@ private_paste_buffer_name(const Server& server) {
 [[nodiscard]] std::optional<ToolError>
 remove_private_paste_buffer(const Server& server, std::string_view name) {
   const auto removed = server.run({"delete-buffer", "-b", std::string{name}});
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   if (buffers.has_value() && std::ranges::none_of(*buffers, [&](const Buffer& buffer) {
         return buffer.name() == name;
       })) {
@@ -2149,7 +2151,7 @@ resolve_session(const Server& server, std::string_view target) {
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
-        const auto options = server.options(optional(arguments, "target"));
+        const auto options = server.options().list(optional(arguments, "target"));
         if (!options.has_value()) {
           return failure(options.error());
         }
@@ -2212,7 +2214,7 @@ resolve_session(const Server& server, std::string_view target) {
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
-        const auto hooks = server.hooks(optional(arguments, "target"));
+        const auto hooks = server.options().hooks(optional(arguments, "target"));
         if (!hooks.has_value()) {
           return failure(hooks.error());
         }
@@ -2590,7 +2592,8 @@ resolve_session(const Server& server, std::string_view target) {
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
         const bool enabled = boolean(arguments, "enabled");
-        const auto answer = server.set_global_option("mouse", enabled ? "on" : "off");
+        const auto answer =
+            server.options().set_global("mouse", enabled ? "on" : "off");
         return answer.has_value() ? detail::output({{"enabled", enabled}})
                                   : failure(answer.error());
       },
@@ -3152,11 +3155,11 @@ resolve_session(const Server& server, std::string_view target) {
                   ? with_paste_cleanup_error(std::move(primary), *cleanup)
                   : std::move(primary));
         };
-        const auto staged = server.set_buffer(*name, payload);
+        const auto staged = server.buffers().set(*name, payload);
         if (!staged.has_value()) {
           return fail_after_cleanup(detail::tmux_error(staged.error()));
         }
-        const auto buffers = server.buffers();
+        const auto buffers = server.buffers().list();
         if (!buffers.has_value()) {
           return fail_after_cleanup(detail::tmux_error(buffers.error()));
         }

@@ -126,9 +126,9 @@ TEST(OptionalFeatures, WaitForTextOnlyStreamsFrom37AndPollsBefore) {
 
 TEST(OptionalFeatures, NamedBufferDeletionNeeds34) {
   Lane lane = start_lane();
-  ASSERT_TRUE(lane.server.set_buffer("keep-top", "top").has_value());
-  ASSERT_TRUE(lane.server.set_buffer("victim", "doomed").has_value());
-  auto buffers = lane.server.buffers();
+  ASSERT_TRUE(lane.server.buffers().set("keep-top", "top").has_value());
+  ASSERT_TRUE(lane.server.buffers().set("victim", "doomed").has_value());
+  auto buffers = lane.server.buffers().list();
   ASSERT_TRUE(buffers.has_value());
   std::optional<libtmux::Buffer> victim;
   for (const auto& buffer : *buffers) {
@@ -142,14 +142,14 @@ TEST(OptionalFeatures, NamedBufferDeletionNeeds34) {
   const auto removed = victim->remove();
   if (lane.running >= Version{.major = 3, .minor = 4}) {
     EXPECT_TRUE(removed.has_value()) << (removed ? "" : removed.error().diagnostic);
-    EXPECT_EQ(lane.server.buffers()->size(), before - 1U);
+    EXPECT_EQ(lane.server.buffers().list()->size(), before - 1U);
     return;
   }
   ASSERT_FALSE(removed.has_value());
   EXPECT_EQ(removed.error().kind, FailureKind::unsupported);
   EXPECT_EQ(removed.error().delivery, DeliveryStatus::not_started);
   EXPECT_NE(removed.error().diagnostic.find("3.4"), std::string::npos);
-  EXPECT_EQ(lane.server.buffers()->size(), before) << "no buffer may be deleted";
+  EXPECT_EQ(lane.server.buffers().list()->size(), before) << "no buffer may be deleted";
 }
 
 TEST(OptionalFeatures, DotsAndColonsInNamesAreRefusedOnExactly37) {
@@ -229,7 +229,7 @@ TEST(OptionalFeatures, AnAmbiguousOrUnknownRawCommandWordIsLeftToTmux) {
 
 std::vector<std::string> buffer_names(const Server& server) {
   std::vector<std::string> names;
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   EXPECT_TRUE(buffers.has_value());
   for (const auto& buffer : buffers.value_or(std::vector<libtmux::Buffer>{})) {
     names.emplace_back(buffer.name());
@@ -243,8 +243,8 @@ std::vector<std::string> buffer_names(const Server& server) {
 // act on the top buffer instead, so every buffer must still be there afterwards.
 TEST(OptionalFeatures, RawNamedBufferCommandsNeed34InEverySpelling) {
   Lane lane = start_lane();
-  ASSERT_TRUE(lane.server.set_buffer("keep-top", "top").has_value());
-  ASSERT_TRUE(lane.server.set_buffer("victim", "doomed").has_value());
+  ASSERT_TRUE(lane.server.buffers().set("keep-top", "top").has_value());
+  ASSERT_TRUE(lane.server.buffers().set("victim", "doomed").has_value());
   const auto before = buffer_names(lane.server);
   const bool gated = lane.running < Version{.major = 3, .minor = 4};
 
@@ -563,7 +563,7 @@ TEST(OptionalFeatures, EveryRawEntryPointRefusesAnUnnamedBreakPaneOnExactly37) {
   }
 
   auto controlled = lane.server.over_control(lane.fixture.session_name());
-  ASSERT_TRUE(controlled.has_value()) << controlled.error().message;
+  ASSERT_TRUE(controlled.has_value()) << controlled.error().diagnostic;
   refused("over_control", controlled->run(unnamed));
   refused("over_control batch", controlled->run_batch(batch));
 }

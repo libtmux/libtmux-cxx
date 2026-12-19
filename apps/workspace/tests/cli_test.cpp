@@ -1899,7 +1899,7 @@ TEST(WorkspaceCliTmux, CaptureReloadsExplicitLocalOptions) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const auto server = libtmux::Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(server.has_value());
-  ASSERT_TRUE(server->set_global_option("@inherited", "global only").has_value());
+  ASSERT_TRUE(server->options().set_global("@inherited", "global only").has_value());
   const auto source = server->new_session("capture-original");
   ASSERT_TRUE(source.has_value());
   const auto window = source->active_window();
@@ -1973,7 +1973,7 @@ TEST(WorkspaceCliTmux, CaptureLeavesOutTheShellTmuxStartedForThePane) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const auto server = libtmux::Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(server.has_value());
-  ASSERT_TRUE(server->set_global_option("default-shell", "/bin/sh").has_value());
+  ASSERT_TRUE(server->options().set_global("default-shell", "/bin/sh").has_value());
   const auto session = server->new_session({.name = "capture-shell",
                                             .shell_command = "exec /bin/sh -i",
                                             .environment = {{"ENV", ""}}});
@@ -2005,15 +2005,16 @@ TEST(WorkspaceCliTmux, CaptureLeavesOutTheShellTmuxStartedForThePane) {
   };
   // Reloading a named default shell builds a shell inside a shell, so the
   // key is left out rather than emitted as an empty command list.
-  ASSERT_TRUE(server->set_global_option("default-shell", (directory / running).string())
+  ASSERT_TRUE(server->options()
+                  .set_global("default-shell", (directory / running).string())
                   .has_value());
   EXPECT_FALSE(freeze().contains("shell_command"));
 
   // The same pane again, once tmux would start something else for it: a
   // command that is not the session's shell is one a reload has to run.
-  ASSERT_TRUE(
-      server->set_global_option("default-shell", (directory / "not-a-shell").string())
-          .has_value());
+  ASSERT_TRUE(server->options()
+                  .set_global("default-shell", (directory / "not-a-shell").string())
+                  .has_value());
   EXPECT_EQ(freeze().at("shell_command"), Json::array({running}));
 }
 
@@ -2024,11 +2025,10 @@ TEST(WorkspaceCliTmux, CaptureTreatsAnyOrdinaryShellAsTheDefaultOne) {
   const auto server = libtmux::Server::at_socket_path(fixture->socket_path().string());
   ASSERT_TRUE(server.has_value());
   // default-command reproduces macOS's /bin/sh-is-bash mismatch on Linux.
-  ASSERT_TRUE(server->set_global_option("default-shell", "/bin/sh").has_value());
-  ASSERT_TRUE(
-      server
-          ->set_global_option("default-command", "exec /bin/bash --noprofile --norc -i")
-          .has_value());
+  ASSERT_TRUE(server->options().set_global("default-shell", "/bin/sh").has_value());
+  ASSERT_TRUE(server->options()
+                  .set_global("default-command", "exec /bin/bash --noprofile --norc -i")
+                  .has_value());
   const auto session = server->new_session("capture-mismatch");
   ASSERT_TRUE(session.has_value());
   const auto window = session->active_window();

@@ -133,11 +133,11 @@ int main() {
 
   // A buffer is the server's clipboard: named text that outlives the pane
   // it came from.
-  if (const auto put = server.set_buffer("tour", "copied text"); !put.has_value()) {
+  if (const auto put = server.buffers().set("tour", "copied text"); !put.has_value()) {
     std::fprintf(stderr, "%s\n", put.error().diagnostic.c_str());
     return 1;
   }
-  const auto buffers = server.buffers();
+  const auto buffers = server.buffers().list();
   std::printf("buffers held: %zu\n", buffers.has_value() ? buffers->size() : 0U);
   if (buffers.has_value() && !buffers->empty()) {
     // A buffer is a thing, not a string the server hands out: it reads its
@@ -154,10 +154,11 @@ int main() {
 
   // Buffer files live beside this example's private socket.
   const auto buffer_file = scratch.socket_path().parent_path() / "libtmux-tour.txt";
-  if (const auto saved = server.save_buffer("tour", buffer_file); saved.has_value()) {
+  if (const auto saved = server.buffers().save("tour", buffer_file);
+      saved.has_value()) {
     std::printf("saved the buffer to %s\n", buffer_file.c_str());
     // And back again, into a buffer of its own.
-    if (const auto reloaded = server.load_buffer("reloaded", buffer_file);
+    if (const auto reloaded = server.buffers().load("reloaded", buffer_file);
         !reloaded.has_value()) {
       std::fprintf(stderr, "%s\n", reloaded.error().diagnostic.c_str());
       return 1;
@@ -167,7 +168,7 @@ int main() {
   }
 
   // Buffers are named, so one can be dropped without touching the others.
-  if (const auto held = server.buffers(); held.has_value()) {
+  if (const auto held = server.buffers().list(); held.has_value()) {
     for (const libtmux::Buffer& buffer : *held) {
       if (buffer.name() != "reloaded") {
         continue;
