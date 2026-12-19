@@ -126,8 +126,8 @@ public:
     LoweredExpression child;
   };
 
-  using Node =
-      std::variant<StringTest, BoolTest, NumberTest, Group, Negation, RelationTest>;
+  using Node = std::variant<StringTest, BoolTest, NumberTest, Group, Negation,
+                            std::unique_ptr<RelationTest>>;
 
   explicit FilterExpr(Node node) : node_{std::move(node)} {}
 
@@ -149,6 +149,28 @@ public:
 
   [[nodiscard]] const Node& node() const noexcept { return node_; }
 
+  [[nodiscard]] static FilterExpr combine(Combine mode, FilterExpr left,
+                                          FilterExpr right) {
+    std::vector<FilterExpr> operands;
+    if (auto* left_group = std::get_if<Group>(&left.node_);
+        left_group != nullptr && left_group->combine == mode) {
+      operands = std::move(left_group->operands);
+    } else {
+      operands.reserve(2);
+      operands.push_back(std::move(left));
+    }
+    if (auto* right_group = std::get_if<Group>(&right.node_);
+        right_group != nullptr && right_group->combine == mode) {
+      operands.reserve(operands.size() + right_group->operands.size());
+      for (FilterExpr& operand : right_group->operands) {
+        operands.push_back(std::move(operand));
+      }
+    } else {
+      operands.push_back(std::move(right));
+    }
+    return FilterExpr{Group{mode, std::move(operands)}};
+  }
+
 private:
   static Node clone(const Node& node) {
     return std::visit(
@@ -156,6 +178,10 @@ private:
           using Alternative = std::decay_t<decltype(alternative)>;
           if constexpr (std::is_same_v<Alternative, Negation>) {
             return Negation{std::make_unique<FilterExpr>(*alternative.operand)};
+          } else if constexpr (std::is_same_v<Alternative,
+                                              std::unique_ptr<RelationTest>>) {
+            return alternative ? std::make_unique<RelationTest>(*alternative)
+                               : std::unique_ptr<RelationTest>{};
           } else {
             return alternative;
           }
@@ -222,8 +248,9 @@ private:
     return !(*negation.operand)(entity);
   }
 
-  static bool evaluate(const RelationTest& test, const Entity& entity) {
-    return test.evaluate(entity);
+  static bool evaluate(const std::unique_ptr<RelationTest>& test,
+                       const Entity& entity) {
+    return test != nullptr && test->evaluate(entity);
   }
 
   static constexpr char fold(char value) noexcept {
@@ -426,23 +453,15 @@ template <typename Entity> struct BoolFieldHandle {
 template <typename Entity>
 [[nodiscard]] FilterExpr<Entity> operator&&(FilterExpr<Entity> left,
                                             FilterExpr<Entity> right) {
-  std::vector<FilterExpr<Entity>> operands;
-  operands.reserve(2);
-  operands.push_back(std::move(left));
-  operands.push_back(std::move(right));
-  return FilterExpr<Entity>{
-      typename FilterExpr<Entity>::Group{Combine::conjunction, std::move(operands)}};
+  return FilterExpr<Entity>::combine(Combine::conjunction, std::move(left),
+                                     std::move(right));
 }
 
 template <typename Entity>
 [[nodiscard]] FilterExpr<Entity> operator||(FilterExpr<Entity> left,
                                             FilterExpr<Entity> right) {
-  std::vector<FilterExpr<Entity>> operands;
-  operands.reserve(2);
-  operands.push_back(std::move(left));
-  operands.push_back(std::move(right));
-  return FilterExpr<Entity>{
-      typename FilterExpr<Entity>::Group{Combine::disjunction, std::move(operands)}};
+  return FilterExpr<Entity>::combine(Combine::disjunction, std::move(left),
+                                     std::move(right));
 }
 
 template <typename Entity>

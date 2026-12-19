@@ -111,10 +111,13 @@ void lower(const FilterExpr<Entity>& expr, Sink& sink) {
           lower(*node.operand, sink);
           sink.end_negation();
         } else {
+          if (node == nullptr) {
+            return;
+          }
           // The child was lowered when the relation was built, so it replays
           // here between markers and a sink sees one complete expression.
-          sink.begin_relation(node.relation, node.quantifier);
-          replay(node.child, sink);
+          sink.begin_relation(node->relation, node->quantifier);
+          replay(node->child, sink);
           sink.end_relation();
         }
       },
