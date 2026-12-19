@@ -117,6 +117,7 @@ public:
     state_ = std::move(token.state_);
     id_ = detail::register_cancellation_callback(state_, fn);
     if (id_ == 0U && fn) {
+      state_.reset();
       fn->invoke();
     }
   }

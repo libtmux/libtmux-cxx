@@ -143,12 +143,16 @@ ToolResult wait_for_text(const Server& server, const Arguments& arguments,
   libtmux::WaitOptions options;
   options.timeout = budget;
   // Retain submitted echoes across TTL expiry, but re-read pending input.
+  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+      budget - (std::chrono::steady_clock::now() - started));
   const auto identity_timeout =
       std::max(std::chrono::milliseconds{1},
-               std::chrono::duration_cast<std::chrono::milliseconds>(
-                   budget - (std::chrono::steady_clock::now() - started)));
+               std::min(remaining, std::chrono::milliseconds{500}));
   const std::optional<PaneServerIdentity> identity = resolve_pane_server_identity(
       server, *argument(arguments, "target"), identity_timeout);
+  if (context.cancelled()) {
+    return libtmux::unexpected(cancellation_error());
+  }
   const auto seen_recent = std::make_shared<std::set<std::string>>();
   const auto input_pending = std::make_shared<bool>(false);
   options.hooks.input_pending = [input_pending](std::string_view) {

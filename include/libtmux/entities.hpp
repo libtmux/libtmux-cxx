@@ -1057,7 +1057,7 @@ public:
   capture(CaptureOptions options) const;
 
   /// Wait until this pane produces `wanted`, rather than until it merely
-  /// appears on screen. Prefers the control stream's <code>\%output</code> and falls
+  /// appears on screen. Prefers the control stream's `%output` and falls
   /// back to re-reading the screen when no connection can be opened; `WaitOptions` says
   /// which, and `WaitResult::path` says which answered. A caller that typed the text it
   /// is waiting for names it in `WaitOptions::sent`, or the shell's echo of its own
@@ -1135,10 +1135,9 @@ public:
   /// without restarting what is running in it.
   [[nodiscard]] expected<void, CommandFailure> clear_history() const;
 
-  /// Ask tmux to expand a format against this pane. `#{pane_current_command}`
-  /// and `#{pane_current_path}` are the two most callers reach for, and
-  /// neither is a field this class carries: both change under a value that
-  /// stays still.
+  /// Ask tmux to expand a format against this pane, useful for dynamic tokens
+  /// outside the snapshot (`#{cursor_x}`, `#{cursor_y}`) or for re-reading one
+  /// pane without listing every pane on the server.
   ///
   /// Guarded like the session and window forms, because tmux answers a pane
   /// that has gone with a blank and a zero exit status.

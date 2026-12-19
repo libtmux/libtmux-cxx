@@ -10,6 +10,7 @@
 #include "libtmux/notification.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/snapshot.hpp"
+#include "libtmux/target.hpp"
 #include <array>
 
 #include <algorithm>
@@ -592,6 +593,13 @@ Pane::wait_for_text(std::string_view wanted, const WaitOptions& options) const {
 expected<WaitResult, CommandFailure>
 Server::wait_for_text(std::string_view target, std::string_view wanted,
                       const WaitOptions& options) const {
+  if (capabilities().refuses(ServerFeature::pane_io)) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::unsupported,
+        .delivery = DeliveryStatus::not_started,
+        .exit_code = 0,
+        .diagnostic = "psmux can capture the active pane for a stale target"});
+  }
   // One deadline covers the lookup and the wait, because the caller's budget is
   // for the whole question: a target that will not resolve must not be able to
   // spend it all and leave nothing for waiting.
@@ -649,8 +657,7 @@ expected<WaitResult, CommandFailure>
 Server::wait_for_text(const PaneId& id, std::string_view wanted,
                       const WaitOptions& options) const {
   const std::string_view value = id.value();
-  if (value.size() <= 1U || value.front() != '%' ||
-      value.find_first_not_of("0123456789", 1U) != std::string_view::npos) {
+  if (!detail::is_typed_id(value, '%')) {
     return unexpected(CommandFailure{.kind = FailureKind::validation,
                                      .delivery = DeliveryStatus::not_started,
                                      .exit_code = 0,

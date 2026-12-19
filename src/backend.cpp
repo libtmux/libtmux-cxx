@@ -206,6 +206,8 @@ std::vector<std::string> redacted_argv(const CommandRequest& command) {
   std::vector<std::string> argv;
   argv.reserve(command.size());
   for (const CommandArgument& argument : command.arguments()) {
+    // Structured argv keeps `[REDACTED]` even on marker-substring secrets
+    // (commit 6a34db12); free-form command/diagnostic text suppresses it.
     argv.push_back(parts.empty() ? argument.value()
                                  : replace_sensitive_parts(argument.value(), parts,
                                                            redaction_marker));
