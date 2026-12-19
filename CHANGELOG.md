@@ -202,6 +202,15 @@ was recorded as it landed.
 
   After: `chain.new_window(session, {.name = "editor", .focus = true});`
 
+- Add `-d` to `Chain::split_window(std::string_view, WindowName&&)` so it
+  creates a detached pane matching `Chain::split_window(target, SplitOptions{})`,
+  `Window::split()`, and `Pane::split()`. Behavioural-breaking. Pass
+  `SplitOptions{.focus = true}` to keep switching focus to the new pane. (#271)
+
+  Before: `chain.split_window(session, "editor");`
+
+  After: `chain.split_window("editor", {.focus = true});`
+
 ### Server
 
 - Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
@@ -211,6 +220,10 @@ was recorded as it landed.
   and `panes()` once each for local navigation without per-hop tmux commands
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
+
+- Preserve the entry cursor on both `WaitPath::capture_before_control` timeouts
+  in `stream_for_text()` and report cancellation before deadline expiry when
+  `control_with_options()` fails. (#271)
 
 - Return `WaitPath::capture_before_control` directly when `wait_for_text`'s
   control fallback fails after the deadline has expired instead of entering
@@ -286,7 +299,25 @@ was recorded as it landed.
   `Command`, `Buffer`, and `Client` with per-entity `Field` enums and
   `field_name()`. (#251)
 
+- Report `"session name is empty"` and `"window name is empty"` from
+  `Chain::new_session(NewSessionOptions)` and
+  `Chain::new_window(std::string_view, NewWindowOptions)` when `options.name`
+  is absent or empty, matching `Server::new_session` and `Session::new_window`.
+  (#271)
+
 ### Documentation
+
+- Move `CaptureOptions` from `capture.hpp` to `entities.hpp` in
+  `include/libtmux/README.md` and document that `NewWindowOptions::name` and
+  `NewSessionOptions::name` are required and non-empty. (#271)
+
+- Fix residual American spellings in `formatters.hpp`, `docs/windows.md`,
+  `docs/mcp-server.md`, `docs/workspace-cli.md`, and `CHANGELOG.md`. (#271)
+
+- Reword the uncited language-port count in `README.md`. (#271)
+
+- Clarify `snapshot_pane` wording in `apps/mcp/src/tool_catalog.cpp` and
+  `apps/mcp/README.md` ("in one tool call"). (#271)
 
 - Update `Pane::wait_for_text` documentation to reference
   `WaitOptions::hooks.sent` (`WaitHooks::sent`) and remove the stale claim that
