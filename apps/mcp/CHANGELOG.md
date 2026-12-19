@@ -21,7 +21,7 @@ was recorded as it landed.
 - `wait_for_text` returns cancellation immediately when pre-cancelled before
   running `resolve_pane_server_identity`; `tool_catalog.cpp` reuses
   `libtmux::Snapshot::format_request` instead of a duplicate encoder; and
-  `environment_value.hpp` uses `_dupenv_s` on MSVC with no warning pragma.
+  `environment_value.hpp` uses `_dupenv_s` on MSVC with no warning pragma. (#263)
 - `tmux_error()` formats failures with `libtmux::to_string(error)`, reporting
   failure kind, diagnostic, and delivery status for retry decisions. (#257)
 - `CallContext::cancel` accepts a portable `libtmux::CancellationToken` and
