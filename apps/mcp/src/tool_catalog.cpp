@@ -835,8 +835,8 @@ preflight_pane_input(const Server& server, std::string_view source_pane_id,
   if (!panes.has_value()) {
     return libtmux::unexpected(tmux_error(panes.error()));
   }
-  const auto clients =
-      server.run({"list-clients", "-F", escaped_format_request(kPaneInputClientFields)});
+  const auto clients = server.run(
+      {"list-clients", "-F", escaped_format_request(kPaneInputClientFields)});
   if (!clients.has_value()) {
     return libtmux::unexpected(tmux_error(clients.error()));
   }
@@ -1165,8 +1165,9 @@ retain_run_until_proven_complete(PaneInputLease lease, Server server, Pane pane,
       }
       constexpr std::array<std::string_view, 4> fields{"pane_id", "pid", "start_time",
                                                        "pane_dead"};
-      const auto panes = server.run({"list-panes", "-a", "-F", escaped_format_request(fields)},
-          kPaneInputSettlementProofTimeout);
+      const auto panes =
+          server.run({"list-panes", "-a", "-F", escaped_format_request(fields)},
+                     kPaneInputSettlementProofTimeout);
       return panes.has_value() && same_endpoint() &&
              pane_identity_settled(*panes, pane_id, server_pid, server_start_time);
     };
@@ -1449,7 +1450,8 @@ field(std::string name, std::string description, InputSink type, bool required =
       std::optional<std::size_t> maximum_length = {},
       NestedAuthority nested = NestedAuthority::none,
       InputControl control = InputControl::none,
-      std::vector<std::string> allowed_values = {}, bool allow_empty = false) {
+      std::vector<std::string> allowed_values = {}, bool allow_empty = false,
+      std::optional<StructuredValue> default_value = {}) {
   std::set<Sink> sinks{Sink{type, nested, control}};
   if (type == InputSink::tmux_format && control == InputControl::double_hash_once) {
     sinks.insert(
@@ -1467,7 +1469,8 @@ field(std::string name, std::string description, InputSink type, bool required =
                              .maximum = maximum,
                              .maximum_length = maximum_length,
                              .allowed_values = std::move(allowed_values),
-                             .allow_empty = allow_empty},
+                             .allow_empty = allow_empty,
+                             .default_value = std::move(default_value)},
                .sinks = std::move(sinks)};
 }
 
@@ -1926,7 +1929,9 @@ resolve_session(const Server& server, std::string_view target) {
       {field("paneId", "Stable pane ID.", InputSink::tmux_lookup, true,
              ArgumentType::string, {}, {}, detail::kTargetCharacters),
        field("history", "Capture retained history as well as the visible pane.",
-             InputSink::none, false, ArgumentType::boolean)},
+             InputSink::none, false, ArgumentType::boolean, {}, {}, {},
+             NestedAuthority::none, InputControl::none, {}, false,
+             StructuredValue{false})},
       OutputShape::pane_text,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
@@ -1948,7 +1953,8 @@ resolve_session(const Server& server, std::string_view target) {
       {field("paneId", "Stable pane ID.", InputSink::tmux_lookup, true,
              ArgumentType::string, {}, {}, detail::kTargetCharacters),
        field("cursor", "Previously returned byte cursor.", InputSink::none, false,
-             ArgumentType::integer, 0)},
+             ArgumentType::integer, 0, {}, {}, NestedAuthority::none,
+             InputControl::none, {}, false, StructuredValue{0})},
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {
@@ -2091,22 +2097,23 @@ resolve_session(const Server& server, std::string_view target) {
       },
       "Resolve coordinates using fixed tmux layout fields.");
 
-  add(make_tool("wait_for_text", "Wait for pane text", Toolset::inspect,
-                ProcessReach::none, {Effect::observe},
-                {OutputClass::tmux_metadata, OutputClass::terminal_content}, true, true,
-                kConservativeAnnotations,
-                {field("target", "Pane ID or pane target.", InputSink::tmux_lookup,
-                       true, ArgumentType::string, {}, {}, detail::kTargetCharacters),
-                 field("text", "Literal text to wait for.", InputSink::none, true,
-                       ArgumentType::string, {}, {}, detail::kSearchCharacters),
-                 field("timeout_ms", "Bounded wait in milliseconds.", InputSink::none,
-                       false, ArgumentType::integer, 1, 60000)},
-                OutputShape::wait, detail::wait_for_text,
-                "Discount this server's pending input and recent submitted echoes; "
-                "unmodelled keys stop tracking the current line. Wait for a new "
-                "shell's prompt before typing. `matched_at_entry` reports visible "
-                "text at entry; a mode ending in -unconfirmed identifies input "
-                "that was still unconfirmed at the deadline."));
+  add(make_tool(
+      "wait_for_text", "Wait for pane text", Toolset::inspect, ProcessReach::none,
+      {Effect::observe}, {OutputClass::tmux_metadata, OutputClass::terminal_content},
+      true, true, kConservativeAnnotations,
+      {field("target", "Pane ID or pane target.", InputSink::tmux_lookup, true,
+             ArgumentType::string, {}, {}, detail::kTargetCharacters),
+       field("text", "Literal text to wait for.", InputSink::none, true,
+             ArgumentType::string, {}, {}, detail::kSearchCharacters),
+       field("timeout_ms", "Bounded wait in milliseconds.", InputSink::none, false,
+             ArgumentType::integer, 1, 60000, {}, NestedAuthority::none,
+             InputControl::none, {}, false, StructuredValue{10000})},
+      OutputShape::wait, detail::wait_for_text,
+      "Discount this server's pending input and recent submitted echoes; "
+      "unmodelled keys stop tracking the current line. Wait for a new "
+      "shell's prompt before typing. `matched_at_entry` reports visible "
+      "text at entry; a mode ending in -unconfirmed identifies input "
+      "that was still unconfirmed at the deadline."));
 
   add(make_tool(
       "get_tmux_variables", "Get tmux variables", Toolset::inspect, ProcessReach::none,
@@ -2258,7 +2265,8 @@ resolve_session(const Server& server, std::string_view target) {
              NestedAuthority::controlled),
        field("onError", "Stop after the first failed operation or continue.",
              InputSink::none, false, ArgumentType::string, {}, {}, {},
-             NestedAuthority::none, InputControl::none, {"continue", "stop"})},
+             NestedAuthority::none, InputControl::none, {"continue", "stop"}, false,
+             StructuredValue{"stop"})},
       OutputShape::object,
       [](const Server&, const Arguments& arguments,
          const CallContext& context) -> ToolResult {
@@ -2758,9 +2766,12 @@ resolve_session(const Server& server, std::string_view target) {
       {Effect::observe, Effect::change, Effect::delete_}, {OutputClass::tmux_metadata},
       false, false, kConservativeAnnotations,
       {field("force", "Permit replacing a running pane process.", InputSink::none,
-             false, ArgumentType::boolean),
+             false, ArgumentType::boolean, {}, {}, {}, NestedAuthority::none,
+             InputControl::none, {}, false, StructuredValue{false}),
        field("killFirst", "Kill a running pane process before respawn.",
-             InputSink::none, false, ArgumentType::boolean),
+             InputSink::none, false, ArgumentType::boolean, {}, {}, {},
+             NestedAuthority::none, InputControl::none, {}, false,
+             StructuredValue{false}),
        field("paneId", "Stable pane ID.", InputSink::tmux_lookup, true,
              ArgumentType::string, {}, {}, detail::kTargetCharacters),
        field("startDirectory", "Literal replacement start directory.",
@@ -2794,7 +2805,8 @@ resolve_session(const Server& server, std::string_view target) {
              true, ArgumentType::string, {}, {}, 1024U * 1024U,
              NestedAuthority::unrestricted),
        field("timeoutMs", "Completion timeout in milliseconds.", InputSink::none, false,
-             ArgumentType::integer, 1, 60000)},
+             ArgumentType::integer, 1, 60000, {}, NestedAuthority::none,
+             InputControl::none, {}, false, StructuredValue{30000})},
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
          const CallContext& context) -> ToolResult {
@@ -2983,7 +2995,8 @@ resolve_session(const Server& server, std::string_view target) {
       {OutputClass::tmux_metadata}, false, true, kConservativeAnnotations,
       {field("onError", "Stop after the first failed operation or continue.",
              InputSink::none, false, ArgumentType::string, {}, {}, {},
-             NestedAuthority::none, InputControl::none, {"continue", "stop"}),
+             NestedAuthority::none, InputControl::none, {"continue", "stop"}, false,
+             StructuredValue{"stop"}),
        send_key_operations_field()},
       OutputShape::object,
       [](const Server& server, const Arguments& arguments,
@@ -3120,7 +3133,8 @@ resolve_session(const Server& server, std::string_view target) {
              InputControl::none, {}, true),
        field("enter", "Append Enter to the same private paste buffer.",
              InputSink::pane_input, false, ArgumentType::boolean, {}, {}, {},
-             NestedAuthority::unrestricted)},
+             NestedAuthority::unrestricted, InputControl::none, {}, false,
+             StructuredValue{false})},
       OutputShape::pane_id,
       [](const Server& server, const Arguments& arguments,
          const CallContext&) -> ToolResult {

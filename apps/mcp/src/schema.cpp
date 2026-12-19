@@ -18,9 +18,11 @@ namespace libtmux::mcp::server {
 namespace {
 
 const std::string kInstructions =
-    "Start with list_sessions and retain stable IDs. This process uses one pinned "
-    "tmux endpoint; read tmux://capabilities for its connection route, "
-    "configuration provenance, and effective tools. This server requires tmux " +
+    "Start with list_sessions and retain stable IDs. Use call_read_tools_batch "
+    "for multi-object reads and wait_for_text instead of polling capture_pane in "
+    "a loop. This process uses one pinned tmux endpoint; read tmux://capabilities "
+    "for its connection route, configuration provenance, and effective tools. This "
+    "server requires tmux " +
     std::string{libtmux::kMinimumSupportedText} +
     " or newer and refuses an older daemon: upgrade tmux and restart the "
     "server. Execute tools run pane processes with this user's permissions; tool "
@@ -207,10 +209,22 @@ template <typename Row, typename Fields> json row_schema(const Fields& fields) {
     }
     if (parameter.type == ArgumentType::send_key_operations) {
       const json operation = closed_object(
-          {{"paneId", {{"type", "string"}, {"maxLength", detail::kTargetCharacters}}},
-           {"keys", {{"type", "string"}, {"maxLength", detail::kSearchCharacters}}},
-           {"enter", {{"type", "boolean"}}},
-           {"literal", {{"type", "boolean"}}}},
+          {{"paneId",
+            {{"type", "string"},
+             {"description", "Stable pane ID."},
+             {"maxLength", detail::kTargetCharacters}}},
+           {"keys",
+            {{"type", "string"},
+             {"description", "Key name or literal text when literal is true."},
+             {"maxLength", detail::kSearchCharacters}}},
+           {"enter",
+            {{"type", "boolean"},
+             {"description", "Send Enter after keys."},
+             {"default", false}}},
+           {"literal",
+            {{"type", "boolean"},
+             {"description", "Send keys as literal text instead of a key name."},
+             {"default", false}}}},
           {"paneId", "keys"});
       properties[parameter.name] = {{"type", "array"},
                                     {"description", parameter.description},
@@ -258,6 +272,9 @@ template <typename Row, typename Fields> json row_schema(const Fields& fields) {
     }
     if (!parameter.allowed_values.empty()) {
       property["enum"] = parameter.allowed_values;
+    }
+    if (parameter.default_value.has_value()) {
+      property["default"] = encode(*parameter.default_value);
     }
     properties[parameter.name] = std::move(property);
   }

@@ -136,6 +136,7 @@ struct Parameter {
   std::optional<std::size_t> maximum_length{};
   std::vector<std::string> allowed_values;
   bool allow_empty{};
+  std::optional<StructuredValue> default_value{};
 };
 
 enum class OutputShape : std::uint8_t {

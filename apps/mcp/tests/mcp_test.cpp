@@ -2459,6 +2459,53 @@ TEST(McpTools, CountsUtf8CodePointsLikeThePublishedSchema) {
   }
 }
 
+TEST(McpTools, TmuxErrorIncludesKindAndDeliveryStatus) {
+  const libtmux::CommandFailure failure{
+      .kind = libtmux::FailureKind::missing,
+      .delivery = libtmux::DeliveryStatus::replied,
+      .exit_code = 0,
+      .diagnostic = {},
+  };
+  const auto error = libtmux::mcp::detail::tmux_error(failure);
+  EXPECT_FALSE(error.caller_error);
+  EXPECT_NE(error.message.find(libtmux::to_string(libtmux::FailureKind::missing)),
+            std::string::npos)
+      << error.message;
+  EXPECT_NE(error.message.find(libtmux::to_string(libtmux::DeliveryStatus::replied)),
+            std::string::npos)
+      << error.message;
+
+  const libtmux::CommandFailure validation{
+      .kind = libtmux::FailureKind::validation,
+      .delivery = libtmux::DeliveryStatus::not_started,
+      .exit_code = 0,
+      .diagnostic = "bad target",
+  };
+  const auto caller_err = libtmux::mcp::detail::tmux_error(validation);
+  EXPECT_TRUE(caller_err.caller_error);
+  EXPECT_NE(caller_err.message.find("bad target"), std::string::npos);
+  EXPECT_NE(
+      caller_err.message.find(libtmux::to_string(libtmux::DeliveryStatus::not_started)),
+      std::string::npos);
+}
+
+TEST(McpTools, CallContextCancelTokenCancelsWaitForText) {
+  auto registry = default_tools(ToolSelection::all());
+  ASSERT_TRUE(registry.has_value()) << registry.error();
+  auto server = Server::at_socket_name("mcp-cancel-token");
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  libtmux::CancellationSource source;
+  source.request_stop();
+  libtmux::mcp::CallContext context;
+  context.cancel = source.token();
+  EXPECT_TRUE(context.cancelled());
+  const auto result = registry->call(
+      *server, "wait_for_text",
+      Arguments{{"target", "%0"}, {"text", "never"}, {"timeout_ms", "5000"}}, context);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_NE(result.error().message.find("cancelled"), std::string::npos);
+}
+
 TEST(McpTools, ValidatesEveryNestedSendKeysBatchRowBeforeDispatch) {
   auto complete = default_tools(ToolSelection::all());
   ASSERT_TRUE(complete.has_value()) << complete.error();
@@ -2597,7 +2644,17 @@ TEST(McpTools, RejectsWaitWhenDeterministicMatchingWorkBudgetIsSpent) {
 
   ASSERT_FALSE(waited.has_value());
   EXPECT_FALSE(waited.error().caller_error);
-  EXPECT_EQ(waited.error().message, "wait matching work limit exceeded");
+  EXPECT_NE(
+      waited.error().message.find(libtmux::to_string(libtmux::FailureKind::truncated)),
+      std::string::npos)
+      << waited.error().message;
+  EXPECT_NE(waited.error().message.find("wait matching work limit exceeded"),
+            std::string::npos)
+      << waited.error().message;
+  EXPECT_NE(
+      waited.error().message.find(libtmux::to_string(libtmux::DeliveryStatus::replied)),
+      std::string::npos)
+      << waited.error().message;
 }
 
 // A pane that resolved and then could not be read reports why it could not be

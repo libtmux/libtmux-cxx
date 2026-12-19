@@ -178,6 +178,14 @@ was recorded as it landed.
   `CancellationSource::request_stop()` swallows callback exceptions while inline
   execution during construction lets them propagate. (#255)
 
+### MCP
+
+- Decouple `apps/mcp` from `libtmux::detail::format_request`, format
+  `tmux_error()` with `libtmux::to_string(error)`, wire portable
+  `CancellationSource` / `CancellationToken` into `Dispatcher` and
+  `CallContext`, and publish verified JSON Schema `default` values and
+  discoverability guidance in server `instructions`. (#256)
+
 ### Queries and identifiers
 
 - Accept `std::span<const std::string_view>` (plus
