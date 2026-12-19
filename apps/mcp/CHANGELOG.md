@@ -20,15 +20,15 @@ was recorded as it landed.
 
 - Replace internal `::libtmux::detail::format_request` calls in
   `tool_catalog.cpp` with a local helper built on public `kFormatSeparator` and
-  `kFormatEscape`. (#256)
+  `kFormatEscape`. (#257)
 - Format `tmux_error()` with `libtmux::to_string(error)` so failed calls report
-  failure kind, diagnostic, and delivery status for retry decisions. (#256)
+  failure kind, diagnostic, and delivery status for retry decisions. (#257)
 - Wire portable `libtmux::CancellationSource` / `CancellationToken` through
-  `CallContext`, `Dispatcher`, and `wait_for_text`. (#256)
+  `CallContext`, `Dispatcher`, and `wait_for_text`. (#257)
 - Publish JSON Schema `default` annotations on optional parameters matching
   runtime defaults, add `description` strings on `send_key_operations` item
   fields, and mention `call_read_tools_batch` and `wait_for_text` in server
-  `instructions`. (#256)
+  `instructions`. (#257)
 
 ## 0.1.2 (2026-12-18)
 

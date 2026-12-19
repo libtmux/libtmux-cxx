@@ -184,7 +184,7 @@ was recorded as it landed.
   `tmux_error()` with `libtmux::to_string(error)`, wire portable
   `CancellationSource` / `CancellationToken` into `Dispatcher` and
   `CallContext`, and publish verified JSON Schema `default` values and
-  discoverability guidance in server `instructions`. (#256)
+  discoverability guidance in server `instructions`. (#257)
 
 ### Queries and identifiers
 
