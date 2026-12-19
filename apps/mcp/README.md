@@ -149,6 +149,9 @@ keep the stable IDs they return. These are the common workflows:
 | [`search_panes`][tool-search_panes] | `pattern` | Matching pane IDs and matching lines |
 | [`call_read_tools_batch`][tool-call_read_tools_batch] | `operations`, `onError?` | Ordered nested results, counters, and explicit truncation state |
 
+`wait_for_text` keeps the snake_case `timeout_ms` parameter name as part of its
+published wire schema; newer tools use camelCase `timeoutMs`.
+
 Read `structuredContent.sessions` from `list_sessions` or
 `structuredContent.session` from `get_session_info`.
 
@@ -343,6 +346,10 @@ For Claude Desktop, the equivalent entry carries the same variables in `env`:
 | [`include/libtmux_consumers/mcp.hpp`](include/libtmux_consumers/mcp.hpp) | Small format-independent tool model and catalog API |
 | [`src/tool_model.cpp`](src/tool_model.cpp) | Strict named-argument and UTF-8 code-point validation |
 | [`src/tool_catalog.cpp`](src/tool_catalog.cpp) | Capability-aware tool declarations and handlers |
+| [`src/pane_preflight.cpp`](src/pane_preflight.cpp) | Pane-input preflight, shell-command framing, and bounded search helpers |
+| [`src/pane_input.cpp`](src/pane_input.cpp) | Per-pane input reservations and active-cohort leases |
+| [`src/pane_echo.cpp`](src/pane_echo.cpp) | Submitted/pending pane echo tracking for [`wait_for_text`][tool-wait_for_text] |
+| [`src/row_fields.hpp`](src/row_fields.hpp) | Shared MCP snapshot field lists |
 | [`src/wait_for_text.cpp`](src/wait_for_text.cpp) | Shared-deadline control-output and capture-polling wait transport |
 | [`src/schema.cpp`](src/schema.cpp) | Tool schemas and era-specific result encoding |
 | [`src/protocol_validation.cpp`](src/protocol_validation.cpp) | Request metadata and tool-argument validation |

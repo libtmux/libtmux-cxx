@@ -92,7 +92,7 @@ struct Wait {
   std::vector<std::string> sent{};
   // Empty until looked up, and only looked up when a connection is about to
   // open. The `Server` entry point already has it and fills it in.
-  std::string session_name{};
+  std::string session_id{};
   bool session_known{};
   bool matched_at_entry{};
 };
@@ -281,10 +281,16 @@ void report(const Wait& wait, WaitPath path) {
 
 // Whether the pane or its server is gone. tmux answers a format query for a
 // missing pane with success and an empty line, so the answer has to be the id.
-[[nodiscard]] bool pane_gone(const Wait& wait) {
-  const auto probe =
-      wait.server.run({"display-message", "-p", "-t", wait.pane_id, "--", "#{pane_id}"},
-                      std::chrono::milliseconds{2000});
+[[nodiscard]] bool pane_gone(const Wait& wait, bool allow_after_deadline = false) {
+  const auto remaining = wait.deadline.remaining();
+  if (!remaining.has_value() && !allow_after_deadline) {
+    return false;
+  }
+  const auto timeout = remaining.has_value()
+                           ? std::min(*remaining, std::chrono::milliseconds{2000})
+                           : std::chrono::milliseconds{200};
+  const auto probe = wait.server.run(
+      {"display-message", "-p", "-t", wait.pane_id, "--", "#{pane_id}"}, timeout);
   if (!probe.has_value()) {
     return probe.error().kind != FailureKind::timeout &&
            probe.error().kind != FailureKind::cancelled;
@@ -325,7 +331,7 @@ capture_failed(const Wait& wait, WaitPath path, CommandFailure failure,
   // A capture that says the server is gone has already answered. The probe
   // would ask the same dying server, and a probe that times out reads as "not
   // gone", which let the raw failure through.
-  if (!server_gone(failure.diagnostic) && !pane_gone(wait)) {
+  if (!server_gone(failure.diagnostic) && !pane_gone(wait, true)) {
     return unexpected(std::move(failure));
   }
   return pane_died(wait, path, std::move(last), std::move(failure.diagnostic));
@@ -373,17 +379,11 @@ poll_for_text(Wait& wait, WaitPath path, std::string last) {
 }
 
 [[nodiscard]] expected<WaitResult, CommandFailure>
-stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
+stream_for_text(Wait& wait, std::string_view session_id, std::string screen) {
   if (gave_up(wait.options)) {
     return unexpected(cancelled_failure());
   }
-  // Not `#{socket_path}`: tmux escapes non-printable bytes in the socket path
-  // when it stores it at server start, so a socket named with one comes back
-  // as its `\376` spelling and names no file. Connecting to that fails, and
-  // this would fall back to polling without ever saying why. The handle
-  // already knows the exact bytes every command here travels over.
-  const std::string_view socket = wait.server.socket_path();
-  if (socket.empty() || session_name.empty()) {
+  if (session_id.empty()) {
     return poll_for_text(wait, WaitPath::capture_polling, std::move(screen));
   }
   const auto remaining = wait.deadline.remaining();
@@ -392,13 +392,11 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
   }
 
   ConnectionOptions options;
-  options.socket_path = std::string{socket};
-  options.session_name = std::string{session_name};
   options.startup_timeout = std::min(*remaining, std::chrono::milliseconds{2000});
   options.shutdown_timeout = std::min(*remaining, std::chrono::milliseconds{500});
   options.pane_output = true;
   options.pause_after = std::chrono::seconds{2};
-  auto connected = Connection::connect(std::move(options));
+  auto connected = wait.server.control_with_options(session_id, std::move(options));
   if (!connected.has_value()) {
     return poll_for_text(wait, WaitPath::capture_polling, std::move(screen));
   }
@@ -546,26 +544,24 @@ stream_for_text(Wait& wait, std::string_view session_name, std::string screen) {
     return matched_result(wait, WaitPath::capture_at_entry, std::move(screen));
   }
 
-  // Only now, and only for the connection: `-t =name` matches a session by
-  // exact name, so a pane or session id will not do, and a wait the entry
-  // capture answers should not pay for a lookup it never needed. The `Server`
-  // entry point learned the name with the pane and has already filled it in.
+  // Query `#{session_id}` only for the control connection: a wait answered by
+  // the entry capture pays nothing, and session IDs avoid `.` / `:` splits
+  // inside `Server::control_with_options()`.
   if (!wait.session_known) {
-    if (auto owning =
-            run_before_deadline(wait, {"display-message", "-p", "-t", wait.pane_id,
-                                       "--", "#{session_name}"});
+    if (auto owning = run_before_deadline(
+            wait, {"display-message", "-p", "-t", wait.pane_id, "--", "#{session_id}"});
         owning.has_value()) {
-      if (auto owner_name = std::move(*owning); owner_name.has_value()) {
-        wait.session_name = std::move(*owner_name);
-        while (!wait.session_name.empty() &&
-               (wait.session_name.back() == '\n' || wait.session_name.back() == '\r')) {
-          wait.session_name.pop_back();
+      if (auto owner_id = std::move(*owning); owner_id.has_value()) {
+        wait.session_id = std::move(*owner_id);
+        while (!wait.session_id.empty() &&
+               (wait.session_id.back() == '\n' || wait.session_id.back() == '\r')) {
+          wait.session_id.pop_back();
         }
       }
     }
     wait.session_known = true;
   }
-  return stream_for_text(wait, wait.session_name, std::move(screen));
+  return stream_for_text(wait, wait.session_id, std::move(screen));
 }
 
 } // namespace
@@ -605,13 +601,13 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
   // spend it all and leave nothing for waiting.
   Deadline deadline{options.timeout};
   std::string pane_id;
-  std::string session_name;
+  std::string session_id;
   {
     // Both fields in one command. The pane is what gets captured; the session
     // is what the control connection attaches to, and asking separately would
     // pay a second round trip for something tmux will answer at the same time.
     constexpr std::array fields{std::string_view{"pane_id"},
-                                std::string_view{"session_name"}};
+                                std::string_view{"session_id"}};
     Wait lookup{.server = *this,
                 .pane_id = pane_id,
                 .wanted = wanted,
@@ -640,7 +636,7 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
           .diagnostic = "tmux could not resolve the pane " + std::string{target}});
     }
     pane_id = std::string{snapshot->rows().front()[0]};
-    session_name = std::string{snapshot->rows().front()[1]};
+    session_id = std::string{snapshot->rows().front()[1]};
   }
   Wait wait{.server = *this,
             .pane_id = pane_id,
@@ -648,7 +644,7 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
             .options = options,
             .deadline = deadline,
             .match_budget = options.match_budget,
-            .session_name = session_name,
+            .session_id = session_id,
             .session_known = true};
   return perform(wait);
 }

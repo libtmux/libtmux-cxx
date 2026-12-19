@@ -201,6 +201,14 @@ was recorded as it landed.
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
 
+- Route `wait_for_text` control connections through
+  `Server::control_with_options()` using `#{session_id}` so
+  `ExecutionPolicy::tmux_binary`, inode-pinned socket routes, and session names
+  containing `.` or `:` behave identically to `Server::control_with_options()`,
+  and cap `pane_gone` probes during quiet-stream liveness and capture-failure
+  checks to the remaining wait deadline (up to 2000 ms, or 200 ms on expired
+  capture-failure probes). (#267)
+
 - Enforce `ServerFeature::pane_io` on both `Server::wait_for_text` overloads
   (matching `Pane::wait_for_text`). (#265)
 
