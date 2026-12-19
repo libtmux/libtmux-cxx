@@ -446,7 +446,7 @@ private:
 /// One session as one listing saw it.
 ///
 /// Field accessors read the captured snapshot locally and never invoke tmux.
-/// Methods returning `expected` run tmux and do not throw to report tmux
+/// Methods returning `expected` may invoke tmux and do not throw to report tmux
 /// failures. Equality compares the server incarnation and session id together,
 /// so a handle kept across a server restart does not match a reused `$0`.
 class Session : private detail::Row {
@@ -553,6 +553,7 @@ public:
   [[nodiscard]] expected<Window, CommandFailure>
   new_window(NewWindowOptions options) const;
 
+  /// Refuses an empty name before tmux runs.
   [[nodiscard]] expected<void, CommandFailure> rename(std::string_view name) const;
   [[nodiscard]] expected<void, CommandFailure> kill() const;
   [[nodiscard]] expected<Session, CommandFailure> refresh() const;
@@ -607,7 +608,7 @@ public:
 /// One window as one listing saw it.
 ///
 /// Field accessors read the captured snapshot locally and never invoke tmux.
-/// Methods returning `expected` run tmux and do not throw to report tmux
+/// Methods returning `expected` may invoke tmux and do not throw to report tmux
 /// failures. A window may be linked into several sessions; this handle retains
 /// the session it was listed from so `checked_target()` qualifies commands to
 /// that home instead of letting tmux pick one.
@@ -747,6 +748,7 @@ public:
 
   [[nodiscard]] expected<Pane, CommandFailure> split() const;
   [[nodiscard]] expected<Pane, CommandFailure> split(SplitOptions options) const;
+  /// Refuses an empty name before tmux runs.
   [[nodiscard]] expected<void, CommandFailure> rename(std::string_view name) const;
 
   /// Rearrange the panes. tmux names five layouts, plus two mirrored ones on
@@ -839,7 +841,7 @@ public:
 /// One pane as one listing saw it.
 ///
 /// Field accessors read the captured snapshot locally and never invoke tmux.
-/// Methods returning `expected` run tmux and do not throw to report tmux
+/// Methods returning `expected` may invoke tmux and do not throw to report tmux
 /// failures. `pid()` is the command tmux started (for example a shell), while
 /// `command()` is what runs in the pane now.
 class Pane : private detail::Row {
@@ -1023,7 +1025,8 @@ public:
   [[nodiscard]] expected<Session, CommandFailure> session() const;
 
   /// Literal text, never interpreted as key names or formats, and never
-  /// followed by a newline the caller did not ask for.
+  /// followed by a newline the caller did not ask for. Refuses empty text
+  /// before tmux runs.
   [[nodiscard]] expected<void, CommandFailure> send_text(std::string_view text) const;
   [[nodiscard]] expected<void, CommandFailure> send_key(std::string_view key) const;
 

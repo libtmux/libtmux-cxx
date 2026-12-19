@@ -335,7 +335,7 @@ Unbind a key in a key table. Unbinding an absent key succeeds; unbinding in a ta
 <a id="libtmux-server-hpp-serverenvironment"></a>
 ### `ServerEnvironment`
 
-Server-global environment operations scoped to one `Server` connection.
+Server-global environment operations scoped to one `Server` connection. Calls are not capability-checked on psmux.
 
 ```cpp
 class ServerEnvironment final;
@@ -623,7 +623,7 @@ Matches by window id across every session; a window linked into several sessions
 <a id="libtmux-server-hpp-server"></a>
 ### `Server`
 
-Handle to one tmux server, addressed by socket or custom executor.  Copying a `Server` copies a reference count; entities and sub-handles (`buffers()`, `keys()`, `environment()`, `options()`) share the same connection and may outlive the `Server` value. The connection is fixed at construction, so `Server` values are safe to copy between threads.  Ordinary factories never start an absent daemon; only `startable_*` handles do. Except for `is_alive()`, calls that reach tmux return `expected<..., CommandFailure>` (`ProtocolError` on `control()` and `control_with_options()`) and do not throw to report tmux failures. Use `snapshot()` to capture sessions, windows, and panes once for local navigation, and `kill_on_exit()` for scoped server teardown.
+Handle to one tmux server, addressed by socket or custom executor.  Copying a `Server` copies a reference count; entities and sub-handles (`buffers()`, `keys()`, `environment()`, `options()`) share the same connection and may outlive the `Server` value. The connection is fixed at construction, so `Server` values are safe to copy between threads.  Ordinary factories never start an absent daemon; only `startable_*` handles do. Except for `is_alive()`, calls that reach tmux return `expected<..., CommandFailure>` (`ProtocolError` on `control()` and `control_with_options()`, `LayoutFailure` on `validate_layouts()`) and do not throw to report tmux failures. Use `snapshot()` to capture sessions, windows, and panes once for local navigation, and `kill_on_exit()` for scoped server teardown.
 
 ```cpp
 class Server;
@@ -2991,7 +2991,7 @@ const std::vector<std::string>& argv() const&& = LIBTMUX_DELETED("keep the Attac
 <a id="libtmux-entities-hpp-session"></a>
 ### `Session`
 
-One session as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` run tmux and do not throw to report tmux failures. Equality compares the server incarnation and session id together, so a handle kept across a server restart does not match a reused `$0`.
+One session as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` may invoke tmux and do not throw to report tmux failures. Equality compares the server incarnation and session id together, so a handle kept across a server restart does not match a reused `$0`.
 
 ```cpp
 class Session;
@@ -3205,6 +3205,7 @@ Created detached: a library call that stole the terminal would be a surprise, an
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> rename(std::string_view name) const;
 ```
+Refuses an empty name before tmux runs.
 
 <a id="libtmux-entities-hpp-session-kill"></a>
 #### `Session::kill`
@@ -3333,7 +3334,7 @@ enum class Field : std::uint8_t;
 <a id="libtmux-entities-hpp-window"></a>
 ### `Window`
 
-One window as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` run tmux and do not throw to report tmux failures. A window may be linked into several sessions; this handle retains the session it was listed from so `checked_target()` qualifies commands to that home instead of letting tmux pick one.
+One window as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` may invoke tmux and do not throw to report tmux failures. A window may be linked into several sessions; this handle retains the session it was listed from so `checked_target()` qualifies commands to that home instead of letting tmux pick one.
 
 ```cpp
 class Window;
@@ -3569,6 +3570,7 @@ How to address this window, and the reason a window id alone will not do.  The s
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> rename(std::string_view name) const;
 ```
+Refuses an empty name before tmux runs.
 
 <a id="libtmux-entities-hpp-window-select-layout"></a>
 #### `Window::select_layout`
@@ -3765,7 +3767,7 @@ enum class Field : std::uint8_t;
 <a id="libtmux-entities-hpp-pane"></a>
 ### `Pane`
 
-One pane as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` run tmux and do not throw to report tmux failures. `pid()` is the command tmux started (for example a shell), while `command()` is what runs in the pane now.
+One pane as one listing saw it.  Field accessors read the captured snapshot locally and never invoke tmux. Methods returning `expected` may invoke tmux and do not throw to report tmux failures. `pid()` is the command tmux started (for example a shell), while `command()` is what runs in the pane now.
 
 ```cpp
 class Pane;
@@ -4052,7 +4054,7 @@ Two values are the same pane when they name the same tmux object on the same con
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> send_text(std::string_view text) const;
 ```
-Literal text, never interpreted as key names or formats, and never followed by a newline the caller did not ask for.
+Literal text, never interpreted as key names or formats, and never followed by a newline the caller did not ask for. Refuses empty text before tmux runs.
 
 <a id="libtmux-entities-hpp-pane-send-key"></a>
 #### `Pane::send_key`

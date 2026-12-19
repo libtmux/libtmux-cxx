@@ -91,8 +91,11 @@ int run(const std::filesystem::path& socket) {
     return 1;
   }
   if (!answered->matched()) {
-    std::cerr << std::format("wait ended without a match: {}\n",
-                             answered->reason.value_or("timed out"));
+    const std::string_view detail =
+        answered->reason.has_value() && !answered->reason->empty()
+            ? std::string_view{*answered->reason}
+            : libtmux::to_string(answered->outcome);
+    std::cerr << std::format("wait ended without a match: {}\n", detail);
     return 1;
   }
   std::cout << "the pane answered 6 x 7 = 42\n";
@@ -665,8 +668,11 @@ if (!answered.has_value()) {
   return 1;
 }
 if (!answered->matched()) {
-  std::cerr << std::format("wait ended without a match: {}\n",
-                           answered->reason.value_or("timed out"));
+  const std::string_view detail =
+      answered->reason.has_value() && !answered->reason->empty()
+          ? std::string_view{*answered->reason}
+          : libtmux::to_string(answered->outcome);
+  std::cerr << std::format("wait ended without a match: {}\n", detail);
   return 1;
 }
 std::cout << "the pane answered 6 x 7 = 42\n";

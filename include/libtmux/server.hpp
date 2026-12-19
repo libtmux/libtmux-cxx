@@ -159,6 +159,7 @@ private:
 };
 
 /// Server-global environment operations scoped to one `Server` connection.
+/// Calls are not capability-checked on psmux.
 class ServerEnvironment final {
 public:
   /// The global environment every new process on this server starts with.
@@ -295,9 +296,10 @@ private:
 /// Ordinary factories never start an absent daemon; only `startable_*` handles
 /// do. Except for `is_alive()`, calls that reach tmux return `expected<...,
 /// CommandFailure>` (`ProtocolError` on `control()` and
-/// `control_with_options()`) and do not throw to report tmux failures. Use
-/// `snapshot()` to capture sessions, windows, and panes once for local
-/// navigation, and `kill_on_exit()` for scoped server teardown.
+/// `control_with_options()`, `LayoutFailure` on `validate_layouts()`) and do
+/// not throw to report tmux failures. Use `snapshot()` to capture sessions,
+/// windows, and panes once for local navigation, and `kill_on_exit()` for
+/// scoped server teardown.
 class Server {
 public:
   /// `-S path`: the socket file, used verbatim.
