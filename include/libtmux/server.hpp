@@ -191,6 +191,16 @@ struct ExecutorOptions {
 /// for it.
 ///
 /// `run()`, `run_batch()`, `run_chain()` and `try_submit()`
+struct BindKeyOptions {
+  /// Let the key repeat without pressing the prefix again (`bind-key -r`).
+  bool repeatable{false};
+};
+
+struct RunShellOptions {
+  /// Return once started (`run-shell -b`). Exit status is not observed.
+  bool background{false};
+};
+
 class Server {
 public:
   /// `-S path`: the socket file, used verbatim.
@@ -544,7 +554,24 @@ public:
   /// being pressed again.
   [[nodiscard]] expected<void, CommandFailure>
   bind_key(std::string_view table, std::string_view key,
-           const std::vector<std::string>& command, bool repeatable = false) const;
+           std::span<const std::string_view> command,
+           BindKeyOptions options = {}) const;
+  [[nodiscard]] expected<void, CommandFailure>
+  bind_key(std::string_view table, std::string_view key,
+           std::initializer_list<std::string_view> command,
+           BindKeyOptions options = {}) const {
+    return bind_key(table, key, std::span<const std::string_view>{command}, options);
+  }
+  [[nodiscard]] expected<void, CommandFailure>
+  bind_key(std::string_view table, std::string_view key,
+           std::span<const std::string> command, BindKeyOptions options = {}) const {
+    std::vector<std::string_view> views;
+    views.reserve(command.size());
+    for (const std::string& part : command) {
+      views.emplace_back(part);
+    }
+    return bind_key(table, key, std::span<const std::string_view>{views}, options);
+  }
 
   /// Unbinding a key that was not bound succeeds; unbinding in a table that
   /// does not exist is refused. A table exists only while something is bound
@@ -565,8 +592,8 @@ public:
   /// `background` is tmux's `-b`, which returns as soon as the command is
   /// started. Nothing can then be said about how it ended, so a backgrounded
   /// command that fails still reports success.
-  [[nodiscard]] expected<void, CommandFailure> run_shell(std::string_view command,
-                                                         bool background = false) const;
+  [[nodiscard]] expected<void, CommandFailure>
+  run_shell(std::string_view command, RunShellOptions options = {}) const;
 
   /// Run the commands in a file, the way tmux runs a configuration file.
   ///

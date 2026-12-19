@@ -67,7 +67,7 @@ TEST(PaneTopology, ATitleIsSetAndSurvivesTheProcessBeingReplaced) {
   ASSERT_TRUE(named.has_value()) << named.error().diagnostic;
   EXPECT_EQ(named->title(), "-titled");
 
-  ASSERT_TRUE(pane->respawn(/*replace_running=*/true).has_value());
+  ASSERT_TRUE(pane->respawn({.replace_running = true}).has_value());
   const auto after = pane->refresh();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
   EXPECT_EQ(after->title(), "-titled")
@@ -90,7 +90,7 @@ TEST(PaneTopology, RespawnRefusesALivePaneUnlessToldToReplaceIt) {
   EXPECT_EQ(refused.error().kind, libtmux::FailureKind::refused);
   EXPECT_FALSE(refused.error().diagnostic.empty());
 
-  EXPECT_TRUE(pane->respawn(/*replace_running=*/true).has_value());
+  EXPECT_TRUE(pane->respawn({.replace_running = true}).has_value());
 }
 
 TEST(PaneTopology, PipingCopiesOutputUntilItIsStopped) {

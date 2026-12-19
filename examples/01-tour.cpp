@@ -214,7 +214,7 @@ int main() {
 
   // Replacing what runs in a pane. tmux refuses while a process is still
   // there unless told plainly, which is why this asks.
-  if (const auto replaced = pane.respawn(/*replace_running=*/true);
+  if (const auto replaced = pane.respawn({.replace_running = true});
       !replaced.has_value()) {
     std::fprintf(stderr, "%s\n", replaced.error().diagnostic.c_str());
     return 1;

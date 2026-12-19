@@ -22,7 +22,8 @@ output_confirms(std::string_view captured, std::string_view wanted,
     return false;
   }
   if (!cursor.has_value()) {
-    return libtmux::output_confirms(captured, wanted, sent);
+    return libtmux::output_confirms(captured, wanted,
+                                    std::span<const std::string>{sent});
   }
   std::string_view active_row;
   std::string_view above;

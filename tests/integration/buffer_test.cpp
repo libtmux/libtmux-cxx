@@ -203,7 +203,7 @@ TEST(Buffers, PasteCanConsumeTheBufferItDelivered) {
   ASSERT_TRUE(held.has_value()) << held.error().diagnostic;
   ASSERT_EQ(held->size(), 1U);
 
-  ASSERT_TRUE(pane->paste(held->front(), /*consume=*/true).has_value());
+  ASSERT_TRUE(pane->paste(held->front(), {.consume = true}).has_value());
 
   const auto after = server.buffers();
   ASSERT_TRUE(after.has_value()) << after.error().diagnostic;

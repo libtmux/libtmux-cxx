@@ -136,8 +136,9 @@ static_assert(
     std::is_same_v<decltype(&libtmux::Session::attach_command),
                    libtmux::expected<libtmux::AttachCommand, libtmux::CommandFailure> (
                        libtmux::Session::*)() const>);
-static_assert(std::is_same_v<decltype(&libtmux::Window::target),
-                             std::string (libtmux::Window::*)() const>);
+static_assert(std::is_same_v<decltype(&libtmux::Window::checked_target),
+                             libtmux::expected<std::string, libtmux::CommandFailure> (
+                                 libtmux::Window::*)() const>);
 static_assert(static_cast<int>(libtmux::FailureKind::truncated) == 7);
 static_assert(static_cast<int>(libtmux::FailureKind::unsupported) == 8);
 static_assert(static_cast<int>(libtmux::SocketError::empty) == 0);
@@ -272,7 +273,8 @@ void a_pane_is_piped(const libtmux::Pane& pane) {
 void panes_are_named_and_restarted(const libtmux::Pane& pane) {
   const libtmux::expected<void, libtmux::CommandFailure> named =
       pane.set_title("title");
-  const libtmux::expected<void, libtmux::CommandFailure> restarted = pane.respawn(true);
+  const libtmux::expected<void, libtmux::CommandFailure> restarted =
+      pane.respawn({.replace_running = true});
   (void)named;
   (void)restarted;
 }
@@ -407,7 +409,7 @@ void keys_bind_and_unbind(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> bound =
       server.bind_key("mytable", "X", {"display-message", "hello"});
   const libtmux::expected<void, libtmux::CommandFailure> repeating =
-      server.bind_key("mytable", "Y", {"resize-pane", "-L"}, /*repeatable=*/true);
+      server.bind_key("mytable", "Y", {"resize-pane", "-L"}, {.repeatable = true});
   const libtmux::expected<void, libtmux::CommandFailure> gone =
       server.unbind_key("mytable", "X");
   (void)bound;
@@ -418,7 +420,7 @@ void keys_bind_and_unbind(const libtmux::Server& server) {
 // Scripting the server: a shell command, and a file of tmux commands.
 void the_server_runs_scripts(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> results[] = {
-      server.run_shell("true"), server.run_shell("true", /*background=*/true),
+      server.run_shell("true"), server.run_shell("true", {.background = true}),
       server.source_file("/tmp/conf"), server.check_file("/tmp/conf")};
   (void)results;
 }
@@ -531,4 +533,15 @@ void typed_ids_flow_through_lookups_filters_and_relations(
   (void)libtmux::children_of(windows, libtmux::window::session_id,
                              libtmux::session::id);
   (void)libtmux::parent_of(sessions, libtmux::window::session_id, libtmux::session::id);
+  const std::span<const libtmux::Window> window_span{windows};
+  const std::span<const libtmux::Session> session_span{sessions};
+  (void)libtmux::children_of(window_span, libtmux::window::session_id,
+                             libtmux::session::id);
+  (void)libtmux::parent_of(session_span, libtmux::window::session_id,
+                           libtmux::session::id);
+  const std::array<std::string_view, 1> cmd{"display-message"};
+  (void)server.bind_key("mytable", "Z", cmd);
+  const std::array<std::string_view, 1> echoes{"typed"};
+  (void)libtmux::output_confirms("typed\noutput\n", "output", echoes);
+  (void)libtmux::output_confirms("typed\noutput\n", "output", {"typed"});
 }

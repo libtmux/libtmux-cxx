@@ -32,50 +32,59 @@ enum class Quantifier { any_of, all_of, none_of, is };
 /// the caller lists both kinds once and links them here. The result borrows the
 /// rows it was given, exactly as a filtered view does, so it must not outlive
 /// the listing it reads.
-template <typename Parent, typename Child>
-[[nodiscard]] auto children_of(const std::vector<Child>& rows,
-                               StringFieldHandle<Child> foreign_key,
+template <typename Parent, typename Child, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+           std::same_as<std::ranges::range_value_t<Range>, Child>
+[[nodiscard]] auto children_of(Range&& rows, StringFieldHandle<Child> foreign_key,
                                StringFieldHandle<Parent> key) {
-  return [&rows, foreign_key, key](const Parent& parent) {
+  auto view = std::views::all(std::forward<Range>(rows));
+  return [view = std::move(view), foreign_key, key](const Parent& parent) {
     const std::string_view id = key.field.read(parent);
-    return rows | std::views::filter([foreign_key, id](const Child& child) {
+    return view | std::views::filter([foreign_key, id](const Child& child) {
              return foreign_key.field.read(child) == id;
            });
   };
 }
 
-template <typename Parent, typename Child>
-auto children_of(const std::vector<Child>&&, StringFieldHandle<Child>,
-                 StringFieldHandle<Parent>) =
+template <typename Parent, typename Child, typename Range>
+  requires(!std::ranges::borrowed_range<Range>) &&
+              std::same_as<std::ranges::range_value_t<Range>, Child>
+auto children_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) =
     LIBTMUX_DELETED("keep the child listing alive while using the relation");
 
-template <typename Parent, typename Child, typename Kind>
-[[nodiscard]] auto children_of(const std::vector<Child>& rows,
-                               IdFieldHandle<Child, Kind> foreign_key,
+template <typename Parent, typename Child, typename Kind, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+           std::same_as<std::ranges::range_value_t<Range>, Child>
+[[nodiscard]] auto children_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key,
                                IdFieldHandle<Parent, Kind> key) {
-  return children_of(rows, foreign_key.as_string_field(), key.as_string_field());
+  return children_of<Parent, Child>(
+      std::forward<Range>(rows), foreign_key.as_string_field(), key.as_string_field());
 }
 
-template <typename Parent, typename Child, typename Kind>
-auto children_of(const std::vector<Child>&&, IdFieldHandle<Child, Kind>,
-                 IdFieldHandle<Parent, Kind>) =
+template <typename Parent, typename Child, typename Kind, typename Range>
+  requires(!std::ranges::borrowed_range<Range>) &&
+              std::same_as<std::ranges::range_value_t<Range>, Child>
+auto children_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) =
     LIBTMUX_DELETED("keep the child listing alive while using the relation");
 
 /// The same join read the other way: the one row a child points at, or none.
 /// Keep `rows` alive while using the lookup or a row it returns.
-template <typename Child, typename Parent>
-[[nodiscard]] auto parent_of(const std::vector<Parent>& rows,
-                             StringFieldHandle<Child> foreign_key,
+template <typename Child, typename Parent, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+           std::same_as<std::ranges::range_value_t<Range>, Parent>
+[[nodiscard]] auto parent_of(Range&& rows, StringFieldHandle<Child> foreign_key,
                              StringFieldHandle<Parent> key) {
-  return [&rows, foreign_key, key](const Child& child) -> const Parent* {
-    const std::string_view id = foreign_key.field.read(child);
-    for (const Parent& row : rows) {
-      if (key.field.read(row) == id) {
-        return &row;
-      }
-    }
-    return nullptr;
-  };
+  auto view = std::views::all(std::forward<Range>(rows));
+  return
+      [view = std::move(view), foreign_key, key](const Child& child) -> const Parent* {
+        const std::string_view id = foreign_key.field.read(child);
+        for (const Parent& row : view) {
+          if (key.field.read(row) == id) {
+            return &row;
+          }
+        }
+        return nullptr;
+      };
 }
 
 /// The related entity is whatever the accessor yields, so a bare flag field can
@@ -149,22 +158,26 @@ template <typename Entity>
       collector.take()}};
 }
 
-template <typename Child, typename Parent, typename Kind>
-[[nodiscard]] auto parent_of(const std::vector<Parent>& rows,
-                             IdFieldHandle<Child, Kind> foreign_key,
+template <typename Child, typename Parent, typename Kind, typename Range>
+  requires std::ranges::borrowed_range<Range> &&
+           std::same_as<std::ranges::range_value_t<Range>, Parent>
+[[nodiscard]] auto parent_of(Range&& rows, IdFieldHandle<Child, Kind> foreign_key,
                              IdFieldHandle<Parent, Kind> key) {
-  return parent_of(rows, foreign_key.as_string_field(), key.as_string_field());
+  return parent_of<Child, Parent>(std::forward<Range>(rows),
+                                  foreign_key.as_string_field(), key.as_string_field());
 }
 
-template <typename Child, typename Parent, typename Kind>
-auto parent_of(const std::vector<Parent>&&, IdFieldHandle<Child, Kind>,
-               IdFieldHandle<Parent, Kind>) =
+template <typename Child, typename Parent, typename Kind, typename Range>
+  requires(!std::ranges::borrowed_range<Range>) &&
+              std::same_as<std::ranges::range_value_t<Range>, Parent>
+auto parent_of(Range&&, IdFieldHandle<Child, Kind>, IdFieldHandle<Parent, Kind>) =
     LIBTMUX_DELETED(
         "keep the parent listing alive while using the lookup or its result");
 
-template <typename Child, typename Parent>
-auto parent_of(const std::vector<Parent>&&, StringFieldHandle<Child>,
-               StringFieldHandle<Parent>) =
+template <typename Child, typename Parent, typename Range>
+  requires(!std::ranges::borrowed_range<Range>) &&
+              std::same_as<std::ranges::range_value_t<Range>, Parent>
+auto parent_of(Range&&, StringFieldHandle<Child>, StringFieldHandle<Parent>) =
     LIBTMUX_DELETED(
         "keep the parent listing alive while using the lookup or its result");
 
