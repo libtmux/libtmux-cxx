@@ -195,8 +195,8 @@ CATALOGUE: t.Final = (
             "std::error_code{errno, std::generic_category()}.message());"
         ),
         replace=(
-            '    return applied(run({"save-buffer", "-b", std::string{name}, '
-            '"--", destination.string()}));'
+            '    return applied(run_with_policy(backend_, {"save-buffer", "-b", '
+            'std::string{name}, "--", destination.string()}));'
         ),
         target="libtmux_buffer_test",
         test_regex=r"^libtmux[.]buffer[.]Buffers[.]"

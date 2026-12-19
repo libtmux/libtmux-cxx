@@ -255,15 +255,14 @@ one_entity(std::shared_ptr<const Backend> backend, CommandRequest request,
   if (backend == nullptr) {
     return unexpected(disconnected());
   }
-  auto snapshot =
-      call_policy.has_value()
-          ? SnapshotFactory::take_in_session(
-                std::move(backend), entity_fields<Entity>(), std::move(request),
-                placement, route.id, route.name, call_policy->timeout,
-                call_policy->output_limit)
-          : SnapshotFactory::take_in_session(
-                std::move(backend), entity_fields<Entity>(), std::move(request),
-                placement, route.id, route.name);
+  auto snapshot = call_policy.has_value()
+                      ? SnapshotFactory::take_in_session(
+                            std::move(backend), entity_fields<Entity>(),
+                            std::move(request), placement, route.id, route.name,
+                            call_policy->timeout, call_policy->output_limit)
+                      : SnapshotFactory::take_in_session(
+                            std::move(backend), entity_fields<Entity>(),
+                            std::move(request), placement, route.id, route.name);
   if (!snapshot.has_value()) {
     return unexpected(snapshot.error());
   }

@@ -105,6 +105,65 @@ was recorded as it landed.
 
   After: `const auto target = window.checked_target();`
 
+- Move internal framing and parsing helpers (`format_request`, `decode_value`,
+  `split_row`, `FormatArgument`, and `unquote`) into `libtmux::detail`, and make
+  `Snapshot::take`, `Snapshot::take_in_session`, and `Snapshot::backend()`
+  private behind `detail::SnapshotFactory` and `detail::Row`. Keep
+  `kFormatSeparator`, `kFormatEscape`, `Snapshot::from_recording`,
+  `parse_option`, and `parse_options` public. Source-breaking. Use
+  `Snapshot::from_recording` for offline fixtures and `parse_option` /
+  `parse_options` for option output. (#254)
+
+  Before: `libtmux::format_request(fields);`
+
+  After: `libtmux::detail::format_request(fields);`
+
+- Move 20 auxiliary `Server` methods into four owning value sub-handles:
+  `server.buffers()` (`list`, `set`, `load`, `save`), `server.keys()` (`bind`,
+  `unbind`), `server.environment()` (`list`, `set`, `unset`, `remove`), and
+  `server.options()` (`list`, `server`, `set_server`, `global`, `set_global`,
+  `hooks`, `global_hooks`, `set_global_hook`, `source_file`, `check_file`).
+  Source- and ABI-breaking. Each sub-handle shares the connection and can
+  outlive its `Server`. (#254)
+
+  Before: `server.set_global_option("status", "off"); server.bind_key("t", "x", {"display-message"});`
+
+  After: `server.options().set_global("status", "off"); server.keys().bind("t", "x", {"display-message"});`
+
+- Change `Server::over_control` to return `expected<Server, CommandFailure>`
+  instead of `expected<Server, ProtocolError>`, distinguishing
+  `FailureKind::validation` from `FailureKind::unsupported` and preserving
+  `DeliveryStatus`. Split `control-transport` (`CommandFailure`) from
+  `control-mode` (`ProtocolError`) in `capabilities.json`. Source- and
+  ABI-breaking. Read `error().diagnostic` or chain with `.and_then(...)`. (#254)
+
+  Before: `if (!controlled) std::cerr << controlled.error().message;`
+
+  After: `if (!controlled) std::cerr << controlled.error().diagnostic;`
+
+- Replace the `CommandObserver` `std::function` alias with a copyable
+  type-erased class storing `std::shared_ptr` so move-only callables work
+  without breaking `Server::over_control` or `CommandRuntime`. Null function
+  pointers and empty `std::function` values construct an empty observer.
+  ABI-breaking. (#254)
+
+  Before: `using CommandObserver = std::function<void(const CommandReport&)>;`
+
+  After: `class CommandObserver final { /* accepts move-only callables */ };`
+
+### Added
+
+- Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
+  `StopOnExit` in `examples/08-quickstart.cpp`. (#254)
+
+- Add `ServerSnapshot` (`Server::snapshot()`) to capture sessions, windows, and
+  panes once for local navigation without N+1 tmux commands. (#254)
+
+- Add portable `CancellationSource`, `CancellationToken`, and
+  `CancellationCallback` in `libtmux/cancellation.hpp`, wired into
+  `CommandOperation::{wait,wait_until,wait_for}` and `WaitOptions::cancel` so
+  libc++ 18 and libstdc++ share identical cancellation semantics. (#254)
+
 ### Queries and identifiers
 
 - Accept `std::span<const std::string_view>` (plus

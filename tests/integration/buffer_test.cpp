@@ -500,7 +500,8 @@ TEST(Buffers, LoadingSaysWhenTheFileIsNotThere) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto missing = server.buffers().load("absent", fixture->tmux_tmpdir() / "no.txt");
+  const auto missing =
+      server.buffers().load("absent", fixture->tmux_tmpdir() / "no.txt");
   ASSERT_FALSE(missing.has_value());
   EXPECT_FALSE(missing.error().diagnostic.empty());
 

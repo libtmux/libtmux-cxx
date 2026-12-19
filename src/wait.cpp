@@ -595,9 +595,9 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
                 .options = options,
                 .deadline = deadline,
                 .match_budget = options.match_budget};
-    auto reply =
-        run_before_deadline(lookup, {"display-message", "-p", "-t", std::string{target},
-                                     "--", std::string{detail::format_request(fields)}});
+    auto reply = run_before_deadline(
+        lookup, {"display-message", "-p", "-t", std::string{target}, "--",
+                 std::string{detail::format_request(fields)}});
     if (!reply.has_value()) {
       return unexpected(std::move(reply.error()));
     }

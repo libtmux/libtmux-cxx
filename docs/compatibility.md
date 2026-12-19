@@ -49,7 +49,8 @@ the client executable.
 
 | Feature | Daemon | Below it |
 |---|---|---|
-| Control mode: `Server::control`, `control_with_options`, `over_control`, `Connection::connect` | 3.7 | Refused, naming 3.7, before any client attaches ([why](#control-mode)). Attach on 3.7 and newer, idle only |
+| Control mode: `Server::control`, `control_with_options`, `Connection::connect` | 3.7 | Refused with `ProtocolError`, naming 3.7, before any client attaches ([why](#control-mode)). Attach on 3.7 and newer, idle only |
+| Control-backed Server: `Server::over_control` | 3.7 | Refused with `CommandFailure` (`FailureKind::unsupported`), naming 3.7, before any client attaches |
 | `wait_for_text` streaming | 3.7 | Polls the pane; control mode is never tried |
 | `Buffer::remove`, a literal `delete-buffer -b` or `set-buffer -b -n`, the MCP `paste_text` staging buffer | 3.4 | `FailureKind::unsupported`, before any buffer is touched ([why](#named-buffers)) |
 | `:` or `.` in session and window names, typed or literal | not exactly 3.7 | `FailureKind::validation`, before dispatch ([why](#names-with-a-colon-or-a-period)) |

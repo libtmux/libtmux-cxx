@@ -38,8 +38,9 @@ LIBTMUX_NAMESPACE_BEGIN
 
 namespace {
 
-[[nodiscard]] bool refuses_feature(const std::shared_ptr<const detail::Backend>& backend,
-                                   ServerFeature feature) noexcept {
+[[nodiscard]] bool
+refuses_feature(const std::shared_ptr<const detail::Backend>& backend,
+                ServerFeature feature) noexcept {
   return backend != nullptr && backend->capabilities().refuses(feature);
 }
 
@@ -995,7 +996,7 @@ Server::control_with_options(const SessionId& session,
 }
 
 expected<Server, CommandFailure> Server::over_control(std::string_view session,
-                                                     std::size_t connections) const {
+                                                      std::size_t connections) const {
   if (connections == 0U) {
     return unexpected(
         CommandFailure{.kind = FailureKind::validation,
@@ -1055,7 +1056,7 @@ expected<Server, CommandFailure> Server::over_control(std::string_view session,
 }
 
 expected<Server, CommandFailure> Server::over_control(const SessionId& session,
-                                                     std::size_t connections) const {
+                                                      std::size_t connections) const {
   if (!is_typed_id(session.value(), '$')) {
     return unexpected(invalid_typed_id("SessionId", session.value()));
   }
@@ -1341,9 +1342,8 @@ ServerBuffers::load(std::string_view name, const std::filesystem::path& from) co
   if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("buffers"));
   }
-  return applied(run_with_policy(
-      backend_, {"load-buffer", "-b", std::string{name}, "--",
-                 libtmux_path::command_string(from)}));
+  return applied(run_with_policy(backend_, {"load-buffer", "-b", std::string{name},
+                                            "--", libtmux_path::command_string(from)}));
 }
 
 expected<void, CommandFailure>
@@ -1413,9 +1413,9 @@ ServerBuffers::save(std::string_view name, const std::filesystem::path& to) cons
   if (!S_ISREG(metadata.st_mode)) {
     return refuse("the buffer destination is not a regular file");
   }
-  const auto saved = applied(run_with_policy(
-      backend_, {"save-buffer", "-b", std::string{name}, "--",
-                 escape_literal(destination.string())}));
+  const auto saved =
+      applied(run_with_policy(backend_, {"save-buffer", "-b", std::string{name}, "--",
+                                         escape_literal(destination.string())}));
   if (!saved.has_value() && (saved.error().delivery == DeliveryStatus::not_started ||
                              saved.error().delivery == DeliveryStatus::replied)) {
     discard_created();
@@ -1724,8 +1724,8 @@ expected<Session, CommandFailure> Server::new_session(NewSessionOptions options)
     command.emplace_back("--");
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
-  auto created = detail::one_entity<Session>(backend_, std::move(command),
-                                             detail::FormatArgument::flag, session_name);
+  auto created = detail::one_entity<Session>(
+      backend_, std::move(command), detail::FormatArgument::flag, session_name);
   return created;
 }
 
@@ -1886,8 +1886,8 @@ expected<std::vector<OptionEntry>, CommandFailure> ServerOptions::server() const
   return show_options_table(backend_, {"show-options", "-s"}, {});
 }
 
-expected<void, CommandFailure>
-ServerOptions::set_server(std::string_view name, std::string_view value) const {
+expected<void, CommandFailure> ServerOptions::set_server(std::string_view name,
+                                                         std::string_view value) const {
   if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("server options"));
   }
@@ -1903,8 +1903,8 @@ expected<std::vector<OptionEntry>, CommandFailure> ServerOptions::global() const
   return show_options_table(backend_, {"show-options", "-g"}, {});
 }
 
-expected<void, CommandFailure>
-ServerOptions::set_global(std::string_view name, std::string_view value) const {
+expected<void, CommandFailure> ServerOptions::set_global(std::string_view name,
+                                                         std::string_view value) const {
   if (refuses_feature(backend_, ServerFeature::server_state)) {
     return unexpected(unsupported_psmux_state("global options"));
   }
@@ -1977,18 +1977,18 @@ ServerEnvironment::list() const {
 
 expected<void, CommandFailure> ServerEnvironment::set(std::string_view name,
                                                       std::string_view value) const {
-  return applied(run_with_policy(
-      backend_, {"set-environment", "-g", "--", std::string{name}, std::string{value}}));
+  return applied(run_with_policy(backend_, {"set-environment", "-g", "--",
+                                            std::string{name}, std::string{value}}));
 }
 
 expected<void, CommandFailure> ServerEnvironment::unset(std::string_view name) const {
-  return applied(
-      run_with_policy(backend_, {"set-environment", "-g", "-u", "--", std::string{name}}));
+  return applied(run_with_policy(
+      backend_, {"set-environment", "-g", "-u", "--", std::string{name}}));
 }
 
 expected<void, CommandFailure> ServerEnvironment::remove(std::string_view name) const {
-  return applied(
-      run_with_policy(backend_, {"set-environment", "-g", "-r", "--", std::string{name}}));
+  return applied(run_with_policy(
+      backend_, {"set-environment", "-g", "-r", "--", std::string{name}}));
 }
 
 LIBTMUX_NAMESPACE_END

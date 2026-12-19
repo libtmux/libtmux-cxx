@@ -103,8 +103,9 @@ struct ExecutorOptions {
 /// reason when nothing is. `capabilities()` says what the handle may rely on
 /// and runs no command; on psmux that is exact inspection and namespace cleanup
 /// only. Most typed calls outside it report `FailureKind::unsupported` there;
-/// `control()` and `over_control()` report a `ProtocolError` instead, and the
-/// environment calls and raw commands are not checked. `available()` adds the
+/// `control()` and `control_with_options()` report a `ProtocolError`,
+/// `over_control()` reports a `CommandFailure`, and the environment calls and
+/// raw commands are not checked. `available()` adds the
 /// tmux release to that answer for a feature that needs one. `tmux_version()`
 /// reports the tmux release, and `socket_path()` reports the resolved socket.
 /// `control()` and `control_with_options()` open a control-mode connection to
@@ -127,9 +128,10 @@ struct ExecutorOptions {
 ///
 /// **Listing everything.** Each listing is one snapshot: iterating or filtering
 /// it never reaches tmux again, and a current view needs a fresh call. The
-/// window and pane listings span every session.
+/// window and pane listings span every session. `snapshot()` captures all
+/// three once for local navigation without N+1 commands.
 ///
-/// `sessions()`, `windows()`, `panes()` and `clients()`
+/// `sessions()`, `windows()`, `panes()`, `clients()` and `snapshot()`
 ///
 /// **Querying things and getting around.** A listing already in memory is
 /// filtered without tmux: `matching()` takes a `FilterExpr` built from an
@@ -151,41 +153,29 @@ struct ExecutorOptions {
 /// and `Window::active_pane()`
 ///
 /// **Changing things.** `new_session()` creates a session detached and returns
-/// it, and `kill()` ends the server and everything in it.
+/// it, `kill()` ends the server and everything in it, and `kill_on_exit()`
+/// returns a move-only `ServerGuard` that kills the server on scope exit.
 ///
-/// `new_session()` and `kill()`
+/// `new_session()`, `kill()` and `kill_on_exit()`
 ///
-/// **Options and hooks.** `options()`, `server_options()`, `global_options()`,
-/// `hooks()` and `global_hooks()` read them, `global_hooks()` being how a hook
-/// set globally is read back, since `hooks()` without a target does not report
-/// it; `set_server_option()`, `set_global_option()` and `set_global_hook()`
-/// write them. The environment every new process starts with is
-/// `environment()`, with `set_environment()` to bind a name,
-/// `unset_environment()` to forget it, and `remove_environment()` to keep the
-/// name but take it out of what a process inherits.
+/// **Sub-handles.** Paste buffers live on `buffers()`, key bindings on
+/// `keys()`, global environment entries on `environment()`, and server/global
+/// options, hooks, and config files on `options()`. Each returns an owning
+/// value handle that shares this connection and can outlive this `Server`.
 ///
-/// `options()`, `server_options()`, `global_options()`, `hooks()`,
-/// `global_hooks()`, `set_server_option()`, `set_global_option()`,
-/// `set_global_hook()`, `environment()`, `set_environment()`,
-/// `unset_environment()` and `remove_environment()`
+/// `buffers()`, `keys()`, `environment()` and `options()`
 ///
-/// **Everything else tmux keeps.** Paste buffers: `buffers()` lists them,
-/// `set_buffer()` fills one, and `load_buffer()` and `save_buffer()` move one
-/// to and from files. Key bindings:
-/// `bind_key()` and `unbind_key()`. `commands()` lists every command this tmux
+/// **Everything else tmux keeps.** `commands()` lists every command this tmux
 /// understands, `expand()` expands a format against the server alone,
-/// `source_file()` runs a configuration file and `check_file()` reports what
-/// tmux would refuse in it without running any, and `validate_layouts()` checks
-/// saved layouts without applying them. `run_shell()` reports whether a shell
-/// command ran, not what it printed, and `show_message()` puts a message on
-/// every attached client's status line. `wait_for()` blocks until `signal()`
-/// releases a channel, and with no timeout never gives up; `wait_for_text()`
-/// waits for the pane a target names to produce some text.
+/// `validate_layouts()` checks saved layouts without applying them,
+/// `run_shell()` reports whether a shell command ran (not what it printed),
+/// `show_message()` puts a message on every attached client's status line,
+/// `wait_for()` blocks until `signal()` releases a channel (no timeout waits
+/// indefinitely), and `wait_for_text()` waits for the pane a target names to
+/// produce some text.
 ///
-/// `buffers()`, `set_buffer()`, `load_buffer()`, `save_buffer()`, `bind_key()`,
-/// `unbind_key()`, `commands()`, `expand()`, `source_file()`, `check_file()`,
-/// `validate_layouts()`, `run_shell()`, `show_message()`, `wait_for()`,
-/// `signal()` and `wait_for_text()`
+/// `commands()`, `expand()`, `validate_layouts()`, `run_shell()`,
+/// `show_message()`, `wait_for()`, `signal()` and `wait_for_text()`
 ///
 /// **Things that need a terminal.** None are here: every command this library
 /// runs talks to tmux through pipes. `Session::attach_command()` returns the
@@ -311,11 +301,11 @@ public:
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
   list(std::string_view target = {}) const;
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> server() const;
-  [[nodiscard]] expected<void, CommandFailure>
-  set_server(std::string_view name, std::string_view value) const;
+  [[nodiscard]] expected<void, CommandFailure> set_server(std::string_view name,
+                                                          std::string_view value) const;
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global() const;
-  [[nodiscard]] expected<void, CommandFailure>
-  set_global(std::string_view name, std::string_view value) const;
+  [[nodiscard]] expected<void, CommandFailure> set_global(std::string_view name,
+                                                          std::string_view value) const;
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure>
   hooks(std::string_view target = {}) const;
   [[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> global_hooks() const;

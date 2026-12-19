@@ -259,14 +259,18 @@ struct CommandReport {
 
 /// Every member expires on return; a caller keeping any of it copies it.
 ///
-/// Accepts both copyable and move-only callables while remaining O(1) copyable
-/// across `Server::over_control()` and `CommandRuntime`. Null function pointers
-/// and empty `std::function` objects produce an empty observer.
+/// Accepts both copyable and move-only callables. Copyable callables are
+/// cloned on copy so observation teardown runs when an observation is
+/// discarded, matching `std::function`; move-only callables share storage via
+/// `std::shared_ptr` so `Server::over_control()` and `CommandRuntime` can copy
+/// the observer handle. Null function pointers and empty `std::function` values
+/// produce an empty observer.
 class CommandObserver final {
-  class Target {
+  class Target : public std::enable_shared_from_this<Target> {
   public:
     virtual ~Target() = default;
     virtual void invoke(const CommandReport& report) = 0;
+    [[nodiscard]] virtual std::shared_ptr<Target> clone() = 0;
   };
 
   template <typename Callable> class Model final : public Target {
@@ -274,6 +278,13 @@ class CommandObserver final {
     explicit Model(Callable callable) : callable_{std::move(callable)} {}
 
     void invoke(const CommandReport& report) override { callable_(report); }
+    [[nodiscard]] std::shared_ptr<Target> clone() override {
+      if constexpr (std::is_copy_constructible_v<Callable>) {
+        return std::make_shared<Model<Callable>>(callable_);
+      } else {
+        return this->shared_from_this();
+      }
+    }
 
   private:
     Callable callable_;
@@ -282,6 +293,17 @@ class CommandObserver final {
 public:
   CommandObserver() noexcept = default;
   CommandObserver(std::nullptr_t) noexcept {}
+  CommandObserver(const CommandObserver& other)
+      : target_{other.target_ ? other.target_->clone() : std::shared_ptr<Target>{}} {}
+  CommandObserver& operator=(const CommandObserver& other) {
+    if (this != &other) {
+      target_ = other.target_ ? other.target_->clone() : std::shared_ptr<Target>{};
+    }
+    return *this;
+  }
+  CommandObserver(CommandObserver&&) noexcept = default;
+  CommandObserver& operator=(CommandObserver&&) noexcept = default;
+  ~CommandObserver() = default;
 
   template <typename Callable>
     requires(!std::same_as<std::remove_cvref_t<Callable>, CommandObserver> &&

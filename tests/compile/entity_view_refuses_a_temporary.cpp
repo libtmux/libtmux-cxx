@@ -10,6 +10,8 @@ libtmux::Client make_client();
 libtmux::Buffer make_buffer();
 libtmux::Command make_command();
 libtmux::Server make_server();
+libtmux::ServerGuard make_guard();
+libtmux::ServerSnapshot make_snapshot();
 libtmux::AttachCommand make_attach();
 
 auto rejected() {
@@ -31,6 +33,10 @@ auto rejected() {
   return make_command().name();
 #elif defined(LIBTMUX_TEST_SERVER_SOCKET_PATH)
   return make_server().socket_path();
+#elif defined(LIBTMUX_TEST_SERVER_GUARD)
+  return make_guard().server();
+#elif defined(LIBTMUX_TEST_SERVER_SNAPSHOT)
+  return make_snapshot().sessions();
 #elif defined(LIBTMUX_TEST_ATTACH_ARGV)
   return make_attach().argv();
 #else

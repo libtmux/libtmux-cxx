@@ -58,12 +58,6 @@ Type a command into tmux and wait for its answer. This is the whole program:
 
 namespace {
 
-// Stops the server on every path out of `run`.
-struct StopOnExit {
-  const libtmux::Server& server;
-  ~StopOnExit() { (void)server.kill(); }
-};
-
 int run(const std::filesystem::path& socket) {
   // A server on a socket of its own, with no configuration file, so this
   // neither touches nor is changed by a tmux you already use.
@@ -73,7 +67,7 @@ int run(const std::filesystem::path& socket) {
     std::cerr << std::format("{}\n", server.error());
     return 1;
   }
-  const StopOnExit stop{*server};
+  const auto guard = server->kill_on_exit();
 
   // The first session starts the server. Its pane runs `sh`, so the prompt
   // does not depend on your login shell.
@@ -979,7 +973,7 @@ The calls stay the same:
 // starting a tmux process for each one.
 const auto controlled = server.over_control(session.id());
 if (!controlled.has_value()) {
-  std::cerr << std::format("{}\n", controlled.error().message);
+  std::cerr << std::format("{}\n", controlled.error());
   return 1;
 }
 const auto listed = controlled->sessions();

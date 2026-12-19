@@ -1089,6 +1089,8 @@ foreach(
   buffer_name_refuses_a_temporary
   command_name_refuses_a_temporary
   server_socket_path_refuses_a_temporary
+  server_guard_refuses_a_temporary
+  server_snapshot_refuses_a_temporary
   attach_argv_refuses_a_temporary
   server_session_rejects_pane_id
   server_session_rejects_window_id
@@ -1147,6 +1149,12 @@ foreach(
   elseif(probe STREQUAL "server_socket_path_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_SERVER_SOCKET_PATH)
+  elseif(probe STREQUAL "server_guard_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_SERVER_GUARD)
+  elseif(probe STREQUAL "server_snapshot_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_SERVER_SNAPSHOT)
   elseif(probe STREQUAL "attach_argv_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_ATTACH_ARGV)

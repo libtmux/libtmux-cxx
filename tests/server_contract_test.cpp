@@ -474,6 +474,98 @@ TEST(ServerContract, StopRegistrationEndsWhenATimedWaitReturns) {
 }
 #endif
 
+TEST(ServerContract, CommandObserverAcceptsMoveOnlyCallableAndIgnoresNull) {
+  void (*null_fn)(const libtmux::CommandReport&) = nullptr;
+  const libtmux::CommandObserver from_null_fn{null_fn};
+  EXPECT_FALSE(static_cast<bool>(from_null_fn));
+  const std::function<void(const libtmux::CommandReport&)> empty_fn;
+  const libtmux::CommandObserver from_empty_fn{empty_fn};
+  EXPECT_FALSE(static_cast<bool>(from_empty_fn));
+  const libtmux::CommandObserver from_nullptr{nullptr};
+  EXPECT_FALSE(static_cast<bool>(from_nullptr));
+
+  auto counter = std::make_unique<std::atomic<std::size_t>>(0U);
+  auto* raw_counter = counter.get();
+  const libtmux::CommandObserver observer{
+      [owned = std::move(counter)](const libtmux::CommandReport&) {
+        owned->fetch_add(1U, std::memory_order_relaxed);
+      }};
+  EXPECT_TRUE(static_cast<bool>(observer));
+  const libtmux::CommandObserver copy = observer;
+
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  auto server = Server::at_socket_path(fixture->socket_path().string(), copy);
+  ASSERT_TRUE(server.has_value()) << server.error().diagnostic;
+  ASSERT_TRUE(server->sessions().has_value());
+  EXPECT_GE(raw_counter->load(std::memory_order_relaxed), 1U);
+}
+
+TEST(ServerContract, PortableCancellationWorksAcrossCallbacksAndOperations) {
+  using namespace std::chrono_literals;
+  // Already-stopped registration runs inline immediately.
+  {
+    libtmux::CancellationSource source;
+    EXPECT_TRUE(source.request_stop());
+    EXPECT_FALSE(source.request_stop());
+    EXPECT_TRUE(source.stop_requested());
+    bool ran = false;
+    const libtmux::CancellationCallback cb{source.token(), [&] { ran = true; }};
+    EXPECT_TRUE(ran);
+  }
+
+  // Self-destruction inside callback must not deadlock.
+  {
+    libtmux::CancellationSource source;
+    std::optional<libtmux::CancellationCallback> cb;
+    bool ran = false;
+    cb.emplace(source.token(), [&] {
+      ran = true;
+      cb.reset();
+    });
+    EXPECT_TRUE(source.request_stop());
+    EXPECT_TRUE(ran);
+  }
+
+  // Destructor on another thread waits for an in-flight callback to finish.
+  {
+    libtmux::CancellationSource source;
+    std::atomic<bool> entered{false};
+    std::atomic<bool> finished{false};
+    std::atomic<bool> destroyed{false};
+    auto cb = std::make_optional<libtmux::CancellationCallback>(source.token(), [&] {
+      entered.store(true, std::memory_order_release);
+      std::this_thread::sleep_for(60ms);
+      finished.store(true, std::memory_order_release);
+    });
+    std::thread stopper{[&] { EXPECT_TRUE(source.request_stop()); }};
+    while (!entered.load(std::memory_order_acquire)) {
+      std::this_thread::yield();
+    }
+    cb.reset();
+    destroyed.store(true, std::memory_order_release);
+    EXPECT_TRUE(finished.load(std::memory_order_acquire));
+    EXPECT_TRUE(destroyed.load(std::memory_order_acquire));
+    stopper.join();
+  }
+
+  // CommandOperation::wait_for(timeout, CancellationToken) cancels cleanly.
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  auto runtime = start_runtime();
+  auto operation = server.try_submit(runtime, {"wait-for", "portable-stop"}, 5s);
+  ASSERT_TRUE(operation.has_value());
+  libtmux::CancellationSource source;
+  source.request_stop();
+  const auto ready = operation->wait_for(5s, source.token());
+  ASSERT_TRUE(ready.has_value());
+  ASSERT_TRUE(*ready);
+  const auto answer = std::move(*operation).wait();
+  ASSERT_FALSE(answer.has_value());
+  EXPECT_EQ(answer.error().kind, libtmux::FailureKind::cancelled);
+}
+
 // Several admitted commands may complete in parallel. Each answer must still
 // belong to the question that caller asked.
 TEST(ServerContract, SubmittedCommandsAreCollectedLater) {
@@ -1931,7 +2023,8 @@ TEST(ServerContract, AnObserverNeverSeesAnEnvironmentValue) {
   EXPECT_EQ(*shell_value, shell_secret + "\n");
 
   const std::string hook_command = "display-message '" + shell_secret + "'";
-  ASSERT_TRUE(server->options().set_global_hook("alert-bell", hook_command).has_value());
+  ASSERT_TRUE(
+      server->options().set_global_hook("alert-bell", hook_command).has_value());
   const auto pane = session->active_pane();
   ASSERT_TRUE(pane.has_value()) << pane.error().diagnostic;
   ASSERT_TRUE(pane->pipe_to("cat >/dev/null # " + shell_secret).has_value());

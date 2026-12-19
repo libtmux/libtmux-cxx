@@ -92,7 +92,8 @@ TEST(ServerHooks, SetsAGlobalHookAndReadsItBack) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto set = server.options().set_global_hook("alert-bell", "display-message 'hooked'");
+  const auto set =
+      server.options().set_global_hook("alert-bell", "display-message 'hooked'");
   ASSERT_TRUE(set.has_value()) << set.error().diagnostic;
   EXPECT_FALSE(server.options().set_global_hook("-u", "alert-bell").has_value());
 
@@ -115,7 +116,8 @@ TEST(ServerHooks, ATargetSeesOnlyItsOwnHooksNotTheGlobalOnes) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  const auto set = server.options().set_global_hook("alert-activity", "display-message 'a'");
+  const auto set =
+      server.options().set_global_hook("alert-activity", "display-message 'a'");
   ASSERT_TRUE(set.has_value()) << set.error().diagnostic;
 
   const auto global = server.options().global_hooks();

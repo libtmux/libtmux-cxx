@@ -386,8 +386,8 @@ expected<Window, CommandFailure> Session::new_window(NewWindowOptions options) c
     command.push_back(CommandArgument::sensitive(std::move(*options.shell_command)));
   }
   return detail::one_entity<Window>(backend(), std::move(command),
-                                    detail::FormatArgument::flag,
-                                    window_name, {}, session_route(*this));
+                                    detail::FormatArgument::flag, window_name, {},
+                                    session_route(*this));
 }
 
 expected<void, CommandFailure> Session::rename(std::string_view name) const {
@@ -1348,7 +1348,7 @@ namespace {
   // needs -n for a multi-pane break; both decisions stay server-side.
   const std::string native = "break-pane -d -s " + target + " -t " + owner +
                              ": -P -F '" + detail::format_request(Window::kFields) +
-                                 "'";
+                             "'";
   const std::string current = "display-message -p -t " + owner + ":" + home + " '" +
                               detail::format_request(Window::kFields) + "'";
   const std::string guarded =

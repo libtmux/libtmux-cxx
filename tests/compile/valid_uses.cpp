@@ -421,7 +421,8 @@ void keys_bind_and_unbind(const libtmux::Server& server) {
 void the_server_runs_scripts(const libtmux::Server& server) {
   const libtmux::expected<void, libtmux::CommandFailure> results[] = {
       server.run_shell("true"), server.run_shell("true", {.background = true}),
-      server.options().source_file("/tmp/conf"), server.options().check_file("/tmp/conf")};
+      server.options().source_file("/tmp/conf"),
+      server.options().check_file("/tmp/conf")};
   (void)results;
 }
 
@@ -547,4 +548,15 @@ void typed_ids_flow_through_lookups_filters_and_relations(
   libtmux::Chain chain;
   chain.new_window("s", {}).new_window(session_id, {}).split_window("s", {});
   chain.new_window("s", "editor").split_window("s", "editor");
+  const libtmux::ServerGuard guard = server.kill_on_exit();
+  (void)guard.server();
+  const libtmux::CancellationSource source;
+  const libtmux::CancellationToken token = source.token();
+  (void)token.stop_requested();
+  const auto snap = server.snapshot();
+  if (snap.has_value()) {
+    (void)snap->sessions();
+    (void)snap->windows();
+    (void)snap->panes();
+  }
 }

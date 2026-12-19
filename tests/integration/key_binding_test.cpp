@@ -111,8 +111,9 @@ TEST(KeyBindings, TheCommandIsArgvSoNothingNeedsQuoting) {
 
   // An argument with a space in it stays one argument. tmux prints it back
   // quoted, which is how the test can tell it did not become two.
-  ASSERT_TRUE(
-      server.keys().bind("spiketable", "A", {"display-message", "two words"}).has_value());
+  ASSERT_TRUE(server.keys()
+                  .bind("spiketable", "A", {"display-message", "two words"})
+                  .has_value());
 
   const std::string printed = listing(server);
   EXPECT_NE(printed.find("display-message \"two words\""), std::string::npos)
@@ -138,10 +139,10 @@ TEST(KeyBindings, ARepeatableBindingSaysSoInTheListing) {
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server server = connect(*fixture);
 
-  ASSERT_TRUE(server
-                  .keys().bind("spiketable", "B", {"display-message", "again"},
-                            {.repeatable = true})
-                  .has_value());
+  ASSERT_TRUE(
+      server.keys()
+          .bind("spiketable", "B", {"display-message", "again"}, {.repeatable = true})
+          .has_value());
 
   // tmux prints the flag it was given, which is the only place the
   // difference between the two calls shows up.
