@@ -36,12 +36,27 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="format-before-terminator",
         path="src/snapshot.cpp",
-        find='      if (!inserted && argument.value() == "--") {',
-        replace="      if (false) {",
+        find=(
+            "    if (!arguments.empty()) {\n"
+            "      formatted.push_back(arguments.front());\n"
+            "    }\n"
+            '    formatted.emplace_back("-F");\n'
+            "    formatted.push_back(format_request(fields));\n"
+            "    for (std::size_t index = 1U; index < arguments.size(); ++index) {\n"
+            "      formatted.push_back(arguments[index]);\n"
+            "    }"
+        ),
+        replace=(
+            "    for (const auto& argument : arguments) {\n"
+            "      formatted.push_back(argument);\n"
+            "    }\n"
+            '    formatted.emplace_back("-F");\n'
+            "    formatted.push_back(format_request(fields));"
+        ),
         target="libtmux_backend_seam_test",
         test_regex=r"^libtmux[.]backend_seam$",
-        guards="a creation call carrying a shell command still answers with a "
-        "readable entity",
+        guards="a creation call carrying a shell command or a '--' flag value "
+        "still places -F right after the subcommand",
     ),
     Mutation(
         mutation_id="environment-name-check",

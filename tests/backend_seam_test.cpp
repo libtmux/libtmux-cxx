@@ -1311,7 +1311,27 @@ TEST(BackendSeam, SnapshotFormattingPrecedesTheCommandTerminator) {
   const auto terminator = std::ranges::find(command, "--");
   ASSERT_NE(format, command.end());
   ASSERT_NE(terminator, command.end());
-  EXPECT_EQ(std::distance(format, terminator), 2);
+  EXPECT_EQ(std::distance(command.begin(), format), 1);
+  EXPECT_LT(format, terminator);
+}
+
+TEST(BackendSeam, SnapshotFormattingIgnoresFlagValueNamedDoubleDash) {
+  constexpr std::array<std::string_view, 1> fields{"window_id"};
+  auto backend = std::make_shared<ScriptedBackend>(
+      std::vector<std::string>{"@0" + std::string{libtmux::kFormatSeparator} + "\n"});
+
+  const auto snapshot = libtmux::Snapshot::take(
+      backend, fields, {"new-window", "-t", "$0", "-P", "-n", "--", "-d"},
+      libtmux::FormatArgument::flag);
+
+  ASSERT_TRUE(snapshot.has_value()) << snapshot.error().diagnostic;
+  const auto& command = backend->issued.front();
+  ASSERT_EQ(command.size(), 9U);
+  EXPECT_EQ(command[0], "new-window");
+  EXPECT_EQ(command[1], "-F");
+  EXPECT_EQ(command[6], "-n");
+  EXPECT_EQ(command[7], "--");
+  EXPECT_EQ(command[8], "-d");
 }
 
 TEST(BackendSeam, SelectionMutationPromotesNotStartedFollowUpFailure) {
