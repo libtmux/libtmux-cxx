@@ -62,7 +62,7 @@ namespace detail {
 /// supported tmux release, and neither marker is a regular-expression
 /// metacharacter.
 [[nodiscard]] inline std::string
-format_request_impl(std::span<const std::string_view> fields) {
+format_request(std::span<const std::string_view> fields) {
   std::string request;
   for (const std::string_view field : fields) {
     request += "#{s/";
@@ -79,11 +79,6 @@ format_request_impl(std::span<const std::string_view> fields) {
     request += kFormatSeparator;
   }
   return request;
-}
-
-[[nodiscard]] inline std::string
-format_request(std::span<const std::string_view> fields) {
-  return format_request_impl(fields);
 }
 
 /// Undo that escaping, in place.
@@ -152,7 +147,7 @@ public:
   /// field with `kFormatSeparator` so trailing empty values remain columns.
   [[nodiscard]] static std::string
   format_request(std::span<const std::string_view> fields) {
-    return detail::format_request_impl(fields);
+    return detail::format_request(fields);
   }
 
   /// Output that did not come from a live server: a recording, a fixture, a

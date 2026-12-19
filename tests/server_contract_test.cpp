@@ -560,6 +560,40 @@ TEST(ServerContract, PortableCancellationWorksAcrossCallbacksAndOperations) {
     EXPECT_TRUE(destroyed);
   }
 
+  // Move-only callback runs inline when registered on an already-stopped token.
+  {
+    libtmux::CancellationSource source;
+    EXPECT_TRUE(source.request_stop());
+    auto flag = std::make_unique<bool>(false);
+    bool ran = false;
+    const libtmux::CancellationCallback cb{source.token(),
+                                           [owned = std::move(flag), &ran] {
+                                             *owned = true;
+                                             ran = *owned;
+                                           }};
+    EXPECT_TRUE(ran);
+  }
+
+  // Copy-only callback (move constructor deleted) still compiles and runs.
+  {
+    struct CopyOnly {
+      bool* ran;
+      explicit CopyOnly(bool* target) noexcept : ran{target} {}
+      CopyOnly(const CopyOnly&) = default;
+      CopyOnly& operator=(const CopyOnly&) = delete;
+      CopyOnly(CopyOnly&&) = delete;
+      CopyOnly& operator=(CopyOnly&&) = delete;
+      ~CopyOnly() = default;
+      void operator()() const noexcept { *ran = true; }
+    };
+    bool ran = false;
+    CopyOnly callback{&ran};
+    libtmux::CancellationSource source;
+    const libtmux::CancellationCallback cb{source.token(), callback};
+    EXPECT_TRUE(source.request_stop());
+    EXPECT_TRUE(ran);
+  }
+
   // Callback destructor re-entering the same token must not deadlock during
   // either request_stop() or unregistration.
   {

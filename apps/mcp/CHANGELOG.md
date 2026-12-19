@@ -19,7 +19,7 @@ was recorded as it landed.
 ## Unreleased
 
 - `wait_for_text` returns cancellation immediately when pre-cancelled before
-  running `resolve_pane_server_identity`; `tool_catalog.cpp` reuses
+  running `resolve_pane_server_identity`; `pane_preflight.cpp` reuses
   `libtmux::Snapshot::format_request` instead of a duplicate encoder; and
   `environment_value.hpp` uses `_dupenv_s` on MSVC with no warning pragma. (#263)
 - `tmux_error()` formats failures with `libtmux::to_string(error)`, reporting

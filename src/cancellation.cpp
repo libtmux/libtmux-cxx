@@ -65,8 +65,8 @@ register_cancellation_callback(const std::shared_ptr<CancellationState>& state,
     return 0U;
   }
   const std::uint64_t id = state->next_id++;
-  state->callbacks.push_back(
-      CancellationState::Entry{.id = id, .callback = std::move(callback)});
+  state->callbacks.push_back(CancellationState::Entry{.id = id, .callback = nullptr});
+  state->callbacks.back().callback = std::move(callback);
   return id;
 }
 

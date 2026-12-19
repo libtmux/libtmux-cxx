@@ -1,4 +1,3 @@
-#include "environment_value.hpp"
 #include "libtmux_consumers/mcp.hpp"
 #include "row_fields.hpp"
 #include "tool_support.hpp"
@@ -41,10 +40,6 @@
 
 #if !defined(_WIN32)
 #include <unistd.h>
-#endif
-
-#if defined(__APPLE__)
-#include <sys/sysctl.h>
 #endif
 
 namespace libtmux::mcp {

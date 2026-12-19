@@ -406,11 +406,11 @@ struct PaneInputRow {
                           "incomplete, malformed, or inconsistent"};
 }
 
+} // namespace
+
 // The server generation a pane-echo record is keyed by. `server.socket_path()`
 // rather than `preflight.endpoint_path`: `wait_for_text` reads the same
 // record back from the socket path alone, before any pane-input preflight has
-} // namespace
-
 // resolved an endpoint, so the two sides must agree on which string names the
 // server.
 [[nodiscard]] detail::PaneServerIdentity

@@ -28,9 +28,10 @@ struct CancellationCallbackBase {
 template <typename Callback>
 class CancellationCallbackModel final : public CancellationCallbackBase {
 public:
-  explicit CancellationCallbackModel(Callback callback) noexcept(
-      std::is_nothrow_move_constructible_v<Callback>)
-      : callback_{std::move(callback)} {}
+  template <typename Source>
+  explicit CancellationCallbackModel(Source&& callback) noexcept(
+      std::is_nothrow_constructible_v<Callback, Source&&>)
+      : callback_{std::forward<Source>(callback)} {}
   void invoke() override { std::invoke(callback_); }
 
 private:
@@ -105,7 +106,7 @@ class CancellationCallback final {
 public:
   template <typename Callback>
     requires std::invocable<std::decay_t<Callback>&> &&
-             std::is_constructible_v<std::decay_t<Callback>, Callback&&>
+             std::constructible_from<std::decay_t<Callback>, Callback&&>
   CancellationCallback(CancellationToken token, Callback&& callback) {
     if (!token.stop_possible()) {
       return;

@@ -19,7 +19,10 @@ environment_value(std::string_view name) {
   if (_dupenv_s(&raw, &length, owned.c_str()) != 0 || raw == nullptr) {
     return std::nullopt;
   }
-  const std::unique_ptr<char, decltype(&std::free)> buffer{raw, &std::free};
+  struct FreeDeleter {
+    void operator()(char* pointer) const noexcept { std::free(pointer); }
+  };
+  const std::unique_ptr<char, FreeDeleter> buffer{raw};
   return std::string{buffer.get()};
 #else
   const char* const found = std::getenv(owned.c_str());

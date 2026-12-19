@@ -1817,7 +1817,7 @@ class CancellationCallback final;
 #### `CancellationCallback::CancellationCallback`
 
 ```cpp
-template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::is_constructible_v<std::decay_t<Callback>, Callback&&> CancellationCallback(CancellationToken token, Callback&& callback);
+template <typename Callback> requires std::invocable<std::decay_t<Callback>&> && std::constructible_from<std::decay_t<Callback>, Callback&&> CancellationCallback(CancellationToken token, Callback&& callback);
 ```
 
 <a id="libtmux-cancellation-hpp-cancellationcallback-cancellationcallback-2"></a>
