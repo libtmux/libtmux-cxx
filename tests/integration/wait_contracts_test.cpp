@@ -301,7 +301,14 @@ TEST(WaitContracts, WaitForTextStreamsOverDottedSessionName) {
   LIBTMUX_REQUIRES_TMUX(3, 7, "wait_for_text control output");
   Lane lane = start_lane();
   const auto created = lane.server.new_session({.name = "dot.session"});
+  if (!created.has_value() &&
+      (created.error().kind == libtmux::FailureKind::refused ||
+       created.error().kind == libtmux::FailureKind::validation)) {
+    GTEST_SKIP() << "this tmux refuses a session name holding \".\": "
+                 << created.error().diagnostic;
+  }
   ASSERT_TRUE(created.has_value()) << created.error().diagnostic;
+  ASSERT_NE(created->name().find('.'), std::string_view::npos);
   const auto panes = created->panes();
   ASSERT_TRUE(panes.has_value()) << panes.error().diagnostic;
   ASSERT_FALSE(panes->empty());

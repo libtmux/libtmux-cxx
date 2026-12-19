@@ -96,7 +96,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`notification.hpp`](notification.hpp) | Raw and parsed notifications, plus independent consumer watches |
 | [`keys.hpp`](keys.hpp) | Key names, kept apart from the text a pane is sent |
 | [`options.hpp`](options.hpp) | Options at the scope that holds them, and what "inherited" means |
-| [`wait.hpp`](wait.hpp) | `WaitOptions`, `WaitHooks`, `WaitOutcome`, `WaitResult`, `WaitPath`, and `output_confirms` |
+| [`wait.hpp`](wait.hpp) | `WaitOutcome`, `to_string(WaitOutcome)`, `WaitPath`, `WaitResult`, `WaitHooks`, and `WaitOptions` |
 
 Command senders release the scheduler worker after admission. The adapter
 needs [`execution.hpp`](execution.hpp) and the NVIDIA stdexec headers. See the

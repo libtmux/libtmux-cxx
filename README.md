@@ -1442,7 +1442,6 @@ All 19 language ports and companion APIs are indexed at
 [ref-server-check_release]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-check_release/
 [ref-server-control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-control/
 [ref-server-from_env]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-from_env/
-[ref-server-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-kill/
 [ref-server-kill_on_exit]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-kill_on_exit/
 [ref-server-new_session]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-new_session/
 [ref-server-over_control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-over_control/

@@ -281,14 +281,16 @@ void report(const Wait& wait, WaitPath path) {
 
 // Whether the pane or its server is gone. tmux answers a format query for a
 // missing pane with success and an empty line, so the answer has to be the id.
-[[nodiscard]] bool pane_gone(const Wait& wait) {
+[[nodiscard]] bool pane_gone(const Wait& wait, bool allow_after_deadline = false) {
   const auto remaining = wait.deadline.remaining();
-  if (!remaining.has_value()) {
+  if (!remaining.has_value() && !allow_after_deadline) {
     return false;
   }
-  const auto probe =
-      wait.server.run({"display-message", "-p", "-t", wait.pane_id, "--", "#{pane_id}"},
-                      std::min(*remaining, std::chrono::milliseconds{2000}));
+  const auto timeout = remaining.has_value()
+                           ? std::min(*remaining, std::chrono::milliseconds{2000})
+                           : std::chrono::milliseconds{200};
+  const auto probe = wait.server.run(
+      {"display-message", "-p", "-t", wait.pane_id, "--", "#{pane_id}"}, timeout);
   if (!probe.has_value()) {
     return probe.error().kind != FailureKind::timeout &&
            probe.error().kind != FailureKind::cancelled;
@@ -329,7 +331,7 @@ capture_failed(const Wait& wait, WaitPath path, CommandFailure failure,
   // A capture that says the server is gone has already answered. The probe
   // would ask the same dying server, and a probe that times out reads as "not
   // gone", which let the raw failure through.
-  if (!server_gone(failure.diagnostic) && !pane_gone(wait)) {
+  if (!server_gone(failure.diagnostic) && !pane_gone(wait, true)) {
     return unexpected(std::move(failure));
   }
   return pane_died(wait, path, std::move(last), std::move(failure.diagnostic));
