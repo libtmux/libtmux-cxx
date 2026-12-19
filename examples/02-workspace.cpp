@@ -76,7 +76,7 @@ int main() {
   // Going back to the previously selected pane, which only the server
   // knows: a listing does not say which one that was.
   if (const auto back = windows->front().select_last_pane(); back.has_value()) {
-    std::printf("back to pane %s\n", std::string{back->id().str()}.c_str());
+    std::printf("back to pane %s\n", back->id().str().c_str());
   }
 
   // The same window can be shown in a second session: one window, two

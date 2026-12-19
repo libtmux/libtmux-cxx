@@ -201,4 +201,18 @@ TEST(ServerSessions, TypedEntityIdsResolveLookupsFiltersAndWait) {
   const auto waited = server.wait_for_text(pane_id, "typed-id-ok", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
   EXPECT_TRUE(waited->matched);
+
+  const auto bad_session = server.session(libtmux::SessionId{"work.name"});
+  ASSERT_FALSE(bad_session.has_value());
+  EXPECT_EQ(bad_session.error().kind, libtmux::FailureKind::validation);
+  EXPECT_EQ(bad_session.error().delivery, libtmux::DeliveryStatus::not_started);
+  const auto bad_window = server.window(libtmux::WindowId{});
+  ASSERT_FALSE(bad_window.has_value());
+  EXPECT_EQ(bad_window.error().kind, libtmux::FailureKind::validation);
+  const auto bad_pane = server.pane(libtmux::PaneId{"@1"});
+  ASSERT_FALSE(bad_pane.has_value());
+  EXPECT_EQ(bad_pane.error().kind, libtmux::FailureKind::validation);
+  const auto bad_wait = server.wait_for_text(libtmux::PaneId{"$1"}, "x", options);
+  ASSERT_FALSE(bad_wait.has_value());
+  EXPECT_EQ(bad_wait.error().kind, libtmux::FailureKind::validation);
 }

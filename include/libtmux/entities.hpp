@@ -190,14 +190,17 @@ struct CaptureOptions {
 /// `pane.id() == window.id()` was a comparison that can never be true but
 /// always built.
 ///
-/// The string is reached through `value()` rather than through a conversion.
-/// A conversion is what let the mix-up through in the first place: with one,
-/// every `std::string_view` parameter accepts any id again, and this would read
-/// as type safety while providing none.
+/// The string is reached through `value()` (borrowed view, deleted on rvalues)
+/// or `str()` (owned `std::string`, safe past the snapshot's lifetime) rather
+/// than through an implicit conversion. A conversion is what let the mix-up
+/// through in the first place: with one, every `std::string_view` parameter
+/// accepts any id again, and this would read as type safety while providing
+/// none.
 ///
-/// Comparing an id to plain text still works, because that cannot confuse two
-/// kinds — `pane.id() == "%0"` asks something answerable. Comparing two ids of
-/// different kinds does not compile.
+/// An `EntityId` owns its `std::string` storage so saving `auto id = pane.id()`
+/// outlives the snapshot that produced it. Comparing an id to plain text still
+/// works, because that cannot confuse two kinds — `pane.id() == "%0"` asks
+/// something answerable. Comparing two ids of different kinds does not compile.
 template <typename Kind> class EntityId {
 public:
   EntityId() = default;
@@ -212,6 +215,7 @@ public:
     return value_;
   }
   [[nodiscard]] std::string str() && noexcept { return std::move(value_); }
+  [[nodiscard]] std::string str() const&& { return value_; }
   [[nodiscard]] bool empty() const noexcept { return value_.empty(); }
 
   [[nodiscard]] friend bool operator==(const EntityId& left,
@@ -325,7 +329,8 @@ protected:
   // recording made against an older schema — one field list shorter than the
   // entity now names — is an ordinary value a caller can hold. Indexing it
   // unchecked read past the row, which the by-name overload below never did.
-  [[nodiscard]] std::string_view value(std::size_t index) const noexcept {
+  [[nodiscard]] std::string_view
+  value(std::size_t index) const& noexcept LIBTMUX_LIFETIMEBOUND {
     const auto& rows = snapshot_->rows();
     if (row_ >= rows.size()) {
       return {};
@@ -333,20 +338,33 @@ protected:
     const auto& row = rows[row_];
     return index < row.size() ? row[index] : std::string_view{};
   }
+  std::string_view value(std::size_t) const&& =
+      LIBTMUX_DELETED("keep the entity alive while borrowing a row field");
 
-  [[nodiscard]] std::string_view value(std::string_view field) const noexcept {
+  [[nodiscard]] std::string_view
+  value(std::string_view field) const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(snapshot_->index_of(field));
   }
+  std::string_view value(std::string_view) const&& =
+      LIBTMUX_DELETED("keep the entity alive while borrowing a row field");
 
   template <typename FieldEnum>
     requires std::is_enum_v<FieldEnum>
-  [[nodiscard]] std::string_view value(FieldEnum field) const noexcept {
+  [[nodiscard]] std::string_view
+  value(FieldEnum field) const& noexcept LIBTMUX_LIFETIMEBOUND {
     return value(static_cast<std::size_t>(field));
   }
+  template <typename FieldEnum>
+    requires std::is_enum_v<FieldEnum>
+  std::string_view value(FieldEnum) const&& =
+      LIBTMUX_DELETED("keep the entity alive while borrowing a row field");
 
-  [[nodiscard]] const std::shared_ptr<const Backend>& backend() const noexcept {
+  [[nodiscard]] const std::shared_ptr<const Backend>&
+  backend() const& noexcept LIBTMUX_LIFETIMEBOUND {
     return snapshot_->backend();
   }
+  const std::shared_ptr<const Backend>& backend() const&& =
+      LIBTMUX_DELETED("keep the entity alive while borrowing its backend handle");
 
   /// Run a command for this entity. An entity read out of a recording has no
   /// server to run it against, and says so rather than doing nothing.

@@ -295,7 +295,7 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="unnamed-break-report-keeps-source-session",
         path="src/entities.cpp",
-        find="      created.session_id().value() != owner) {",
+        find="      created.session_id().str() != owner) {",
         replace="        false) {",
         target="libtmux_backend_seam_test",
         test_regex=r"^libtmux[.]backend_seam$",
@@ -308,11 +308,11 @@ CATALOGUE: t.Final = (
         find=(
             "  auto created =\n"
             "      named_break_report(executor, *std::move(broken), "
-            "pane.id().value(), {}, owner);"
+            "pane.id().str(), {}, owner);"
         ),
         replace=(
             "  auto created =\n"
-            "      named_break_report(executor, *std::move(broken), pane.id().value());"
+            "      named_break_report(executor, *std::move(broken), pane.id().str());"
         ),
         target="libtmux_backend_seam_test",
         test_regex=r"^libtmux[.]backend_seam$",

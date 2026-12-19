@@ -525,6 +525,10 @@ TEST(ValueSemantics, EntityIdOwnsItsStorageAndSupportsHashAndFormat) {
   EXPECT_EQ(std::format("{}", pane_id), "%42");
   EXPECT_EQ(std::format("{:>6}", pane_id), "   %42");
   EXPECT_EQ(std::format("{}", libtmux::PaneId{"%9"}), "%9");
+
+  const libtmux::PaneId const_id{"%77"};
+  static_assert(std::is_same_v<decltype(std::move(const_id).str()), std::string>);
+  EXPECT_EQ(std::move(const_id).str(), "%77");
 }
 
 } // namespace

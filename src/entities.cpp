@@ -1870,28 +1870,40 @@ std::size_t hash_identity(std::string_view connection,
 
 std::size_t
 std::hash<libtmux::Session>::operator()(const libtmux::Session& value) const noexcept {
-  return hash_identity<libtmux::Session>(value.connection_identity(), value.id().str());
+  return hash_identity<libtmux::Session>(
+      value.connection_identity(),
+      libtmux::detail::EntityFieldAccess::read(value, libtmux::Session::Field::id));
 }
 
 std::size_t
 std::hash<libtmux::Window>::operator()(const libtmux::Window& value) const noexcept {
 #if defined(_WIN32)
-  return hash_mix(hash_identity<libtmux::Window>(value.connection_identity(),
-                                                 value.session_id().str()),
-                  std::hash<std::string_view>{}(value.id().str()));
+  return hash_mix(
+      hash_identity<libtmux::Window>(value.connection_identity(),
+                                     libtmux::detail::EntityFieldAccess::read(
+                                         value, libtmux::Window::Field::session_id)),
+      std::hash<std::string_view>{}(
+          libtmux::detail::EntityFieldAccess::read(value, libtmux::Window::Field::id)));
 #else
-  return hash_identity<libtmux::Window>(value.connection_identity(), value.id().str());
+  return hash_identity<libtmux::Window>(
+      value.connection_identity(),
+      libtmux::detail::EntityFieldAccess::read(value, libtmux::Window::Field::id));
 #endif
 }
 
 std::size_t
 std::hash<libtmux::Pane>::operator()(const libtmux::Pane& value) const noexcept {
 #if defined(_WIN32)
-  return hash_mix(hash_identity<libtmux::Pane>(value.connection_identity(),
-                                               value.session_id().str()),
-                  std::hash<std::string_view>{}(value.id().str()));
+  return hash_mix(
+      hash_identity<libtmux::Pane>(value.connection_identity(),
+                                   libtmux::detail::EntityFieldAccess::read(
+                                       value, libtmux::Pane::Field::session_id)),
+      std::hash<std::string_view>{}(
+          libtmux::detail::EntityFieldAccess::read(value, libtmux::Pane::Field::id)));
 #else
-  return hash_identity<libtmux::Pane>(value.connection_identity(), value.id().str());
+  return hash_identity<libtmux::Pane>(
+      value.connection_identity(),
+      libtmux::detail::EntityFieldAccess::read(value, libtmux::Pane::Field::id));
 #endif
 }
 

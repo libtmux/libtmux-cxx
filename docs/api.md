@@ -1495,6 +1495,7 @@ The tmux object hierarchy.  A Session, Window, Pane or Client is one row of a sn
   - [`EntityId::value`](#libtmux-entities-hpp-entityid-value-2)
   - [`EntityId::str`](#libtmux-entities-hpp-entityid-str)
   - [`EntityId::str`](#libtmux-entities-hpp-entityid-str-2)
+  - [`EntityId::str`](#libtmux-entities-hpp-entityid-str-3)
   - [`EntityId::empty`](#libtmux-entities-hpp-entityid-empty)
   - [`EntityId::operator==`](#libtmux-entities-hpp-entityid-operator)
   - [`EntityId::operator==`](#libtmux-entities-hpp-entityid-operator-2)
@@ -2192,7 +2193,7 @@ How much of the answer this call is prepared to hold. A scrollback can be far la
 <a id="libtmux-entities-hpp-entityid"></a>
 ### `EntityId`
 
-A tmux object id, typed by what it names.  tmux spells these `$0`, `@1` and `%2`. The prefix says which kind it is, and nothing in the type did: six accessors returned `std::string_view`, so a window id compiled wherever a pane id belonged, and `pane.id() == window.id()` was a comparison that can never be true but always built.  The string is reached through `value()` rather than through a conversion. A conversion is what let the mix-up through in the first place: with one, every `std::string_view` parameter accepts any id again, and this would read as type safety while providing none.  Comparing an id to plain text still works, because that cannot confuse two kinds — `pane.id() == "%0"` asks something answerable. Comparing two ids of different kinds does not compile.
+A tmux object id, typed by what it names.  tmux spells these `$0`, `@1` and `%2`. The prefix says which kind it is, and nothing in the type did: six accessors returned `std::string_view`, so a window id compiled wherever a pane id belonged, and `pane.id() == window.id()` was a comparison that can never be true but always built.  The string is reached through `value()` (borrowed view, deleted on rvalues) or `str()` (owned `std::string`, safe past the snapshot's lifetime) rather than through an implicit conversion. A conversion is what let the mix-up through in the first place: with one, every `std::string_view` parameter accepts any id again, and this would read as type safety while providing none.  An `EntityId` owns its `std::string` storage so saving `auto id = pane.id()` outlives the snapshot that produced it. Comparing an id to plain text still works, because that cannot confuse two kinds — `pane.id() == "%0"` asks something answerable. Comparing two ids of different kinds does not compile.
 
 ```cpp
 template <typename Kind> class EntityId;
@@ -2238,6 +2239,13 @@ std::string_view value() const&& = LIBTMUX_DELETED( "keep the EntityId alive whi
 
 ```cpp
 [[nodiscard]] std::string str() && noexcept;
+```
+
+<a id="libtmux-entities-hpp-entityid-str-3"></a>
+#### `EntityId::str`
+
+```cpp
+[[nodiscard]] std::string str() const&&;
 ```
 
 <a id="libtmux-entities-hpp-entityid-empty"></a>

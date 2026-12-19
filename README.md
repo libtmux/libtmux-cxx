@@ -435,7 +435,7 @@ or `nullptr` for an empty range. This sends Escape to an active editor pane.
     std::cerr << std::format("{}\n", sent.error());
     return 1;
   }
-  std::cout << std::format("sent Escape to {}\n", pane->id().str());
+  std::cout << std::format("sent Escape to {}\n", pane->id());
 }
 ```
 
@@ -570,7 +570,7 @@ if (!selected.has_value()) {
   std::cerr << "no active pane matched\n";
   return 1;
 }
-std::cout << std::format("kept pane {}\n", selected->id().str());
+std::cout << std::format("kept pane {}\n", selected->id());
 ```
 
 This prints `kept pane` and its ID after the listing has gone out of scope.
@@ -939,7 +939,7 @@ const auto wait = std::chrono::seconds{10};
 const auto deadline = std::chrono::steady_clock::now() + wait;
 for (const auto& event : connection.events(deadline)) {
   if (event.kind == libtmux::NotificationKind::window_add &&
-      event.window == watched->id().str()) {
+      watched->id() == event.window) {
     added = std::string{event.window};
     break;
   }

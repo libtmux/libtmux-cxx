@@ -520,6 +520,7 @@ void typed_ids_flow_through_lookups_filters_and_relations(
   (void)server.window(window_id);
   (void)server.pane(pane_id);
   (void)server.control(session_id);
+  (void)server.control_with_options(session_id, {});
   (void)server.over_control(session_id);
   (void)server.wait_for_text(pane_id, "ready");
   (void)(libtmux::session::id == session_id);

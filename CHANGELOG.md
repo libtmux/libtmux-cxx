@@ -42,13 +42,16 @@ was recorded as it landed.
 - Ref-qualify (`const& noexcept LIBTMUX_LIFETIMEBOUND`) and delete `const&&`
   overloads on all `string_view`- and view-returning accessors across
   `Session`, `Window`, `Pane`, `Client`, `Buffer`, `Command`, `AttachCommand`,
-  `detail::Row`, and `Server::socket_path()`. Source-breaking. Bind the owner
-  to a variable before reading a borrowed view, and use lambdas or field
-  handles instead of taking member-function pointers to those accessors. (#251)
+  `detail::Row` (including `value()` and `backend()`), and
+  `Server::socket_path()`. Source-breaking. Bind the owner to a variable before
+  reading a borrowed view, and use lambdas or field handles instead of taking
+  member-function pointers to those accessors. Note that `expected::operator->()`
+  still yields an lvalue reference, so callers must keep the `expected` alive
+  while using a borrowed view obtained through `->`. (#251)
 
-  Before: `auto name = server.session("work")->name();`
+  Before: `auto name = server.sessions()->front().name();`
 
-  After: `auto session = server.session("work"); auto name = session->name();`
+  After: `auto sessions = server.sessions(); auto name = sessions->front().name();`
 
 - Replace the eight entity-id `StringFieldHandle` constants (`session::id`,
   `window::id`, `window::session_id`, `pane::id`, `pane::window_id`,

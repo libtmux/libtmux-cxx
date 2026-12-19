@@ -631,7 +631,15 @@ Server::wait_for_text(std::string_view target, std::string_view wanted,
 expected<WaitResult, CommandFailure>
 Server::wait_for_text(const PaneId& id, std::string_view wanted,
                       const WaitOptions& options) const {
-  return wait_for_text(id.value(), wanted, options);
+  const std::string_view value = id.value();
+  if (value.size() <= 1U || value.front() != '%' ||
+      value.find_first_not_of("0123456789", 1U) != std::string_view::npos) {
+    return unexpected(CommandFailure{.kind = FailureKind::validation,
+                                     .delivery = DeliveryStatus::not_started,
+                                     .exit_code = 0,
+                                     .diagnostic = "invalid PaneId: " + id.str()});
+  }
+  return wait_for_text(value, wanted, options);
 }
 
 LIBTMUX_NAMESPACE_END

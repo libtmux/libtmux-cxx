@@ -15,8 +15,14 @@ libtmux::AttachCommand make_attach();
 auto rejected() {
 #if defined(LIBTMUX_TEST_WINDOW_LAYOUT)
   return make_window().layout();
+#elif defined(LIBTMUX_TEST_WINDOW_SESSION_NAME)
+  return make_window().session_name();
 #elif defined(LIBTMUX_TEST_PANE_COMMAND)
   return make_pane().command();
+#elif defined(LIBTMUX_TEST_PANE_SESSION_NAME)
+  return make_pane().session_name();
+#elif defined(LIBTMUX_TEST_ROW_CONNECTION_IDENTITY)
+  return make_session().connection_identity();
 #elif defined(LIBTMUX_TEST_CLIENT_TTY)
   return make_client().tty();
 #elif defined(LIBTMUX_TEST_BUFFER_NAME)

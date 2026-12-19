@@ -12,6 +12,10 @@ void rejected(const libtmux::Server& server, const libtmux::SessionId& session_i
   (void)server.pane(session_id);
 #elif defined(LIBTMUX_TEST_WINDOW_ID_IN_CONTROL)
   (void)server.control(window_id);
+#elif defined(LIBTMUX_TEST_WINDOW_ID_IN_CONTROL_WITH_OPTIONS)
+  (void)server.control_with_options(window_id, {});
+#elif defined(LIBTMUX_TEST_WINDOW_ID_IN_OVER_CONTROL)
+  (void)server.over_control(window_id);
 #elif defined(LIBTMUX_TEST_WINDOW_ID_IN_WAIT_FOR_TEXT)
   (void)server.wait_for_text(window_id, "ready");
 #else

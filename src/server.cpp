@@ -121,9 +121,10 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
       continue;
     }
 
+    const std::string_view candidate_id =
+        detail::EntityFieldAccess::read(candidate, Session::Field::id);
     auto refreshed = detail::describe<Session>(
-        backend, ":", candidate.id().str(),
-        {.id = candidate.id().str(), .name = candidate.name()},
+        backend, ":", candidate_id, {.id = candidate_id, .name = candidate.name()},
         remaining_policy(policy, started));
     if (!refreshed.has_value()) {
       if (unavailable_candidate(refreshed.error())) {
@@ -132,7 +133,7 @@ exact_psmux_sessions(const std::shared_ptr<const detail::Backend>& backend,
       return unexpected(refreshed.error());
     }
     if (std::ranges::any_of(exact, [&](const Session& retained) {
-          return retained.id().str() == refreshed->id().value();
+          return retained.id() == refreshed->id();
         })) {
       return unexpected(
           CommandFailure{.kind = FailureKind::refused,
@@ -885,11 +886,37 @@ expected<std::string, CommandFailure> Server::run_chain(const Chain& chain) cons
   return run_batch(chain.batch());
 }
 
+namespace {
+
+[[nodiscard]] bool is_typed_id(std::string_view value, char prefix) noexcept {
+  return value.size() > 1U && value.front() == prefix &&
+         value.find_first_not_of("0123456789", 1U) == std::string_view::npos;
+}
+
+[[nodiscard]] ProtocolError invalid_session_id_protocol(std::string_view value) {
+  return ProtocolError{.message = "invalid SessionId: " + std::string{value},
+                       .delivery = DeliveryStatus::not_started};
+}
+
+[[nodiscard]] CommandFailure invalid_typed_id(std::string_view kind,
+                                              std::string_view value) {
+  return CommandFailure{.kind = FailureKind::validation,
+                        .delivery = DeliveryStatus::not_started,
+                        .exit_code = 0,
+                        .diagnostic =
+                            "invalid " + std::string{kind} + ": " + std::string{value}};
+}
+
+} // namespace
+
 expected<Connection, ProtocolError> Server::control(std::string_view session) const {
   return control_with_options(session, {});
 }
 
 expected<Connection, ProtocolError> Server::control(const SessionId& session) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
   return control_with_options(session.value(), {});
 }
 
@@ -934,6 +961,9 @@ Server::control_with_options(std::string_view session,
 expected<Connection, ProtocolError>
 Server::control_with_options(const SessionId& session,
                              ConnectionOptions options) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
   return control_with_options(session.value(), std::move(options));
 }
 
@@ -984,6 +1014,9 @@ expected<Server, ProtocolError> Server::over_control(std::string_view session,
 
 expected<Server, ProtocolError> Server::over_control(const SessionId& session,
                                                      std::size_t connections) const {
+  if (!is_typed_id(session.value(), '$')) {
+    return unexpected(invalid_session_id_protocol(session.value()));
+  }
   return over_control(session.value(), connections);
 }
 
@@ -1508,8 +1541,7 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
       exact.find_first_not_of("0123456789", 1U) == std::string_view::npos;
   std::optional<Session> found;
   for (const Session& candidate : *owned) {
-    if ((by_id && candidate.id().str() == exact) ||
-        (!by_id && candidate.name() == exact)) {
+    if ((by_id && candidate.id() == exact) || (!by_id && candidate.name() == exact)) {
       if (found.has_value()) {
         return unexpected(CommandFailure{
             .kind = FailureKind::validation,
@@ -1534,6 +1566,9 @@ expected<Session, CommandFailure> Server::session(std::string_view target) const
 }
 
 expected<Session, CommandFailure> Server::session(const SessionId& id) const {
+  if (!is_typed_id(id.value(), '$')) {
+    return unexpected(invalid_typed_id("SessionId", id.value()));
+  }
   return session(id.value());
 }
 
@@ -1550,6 +1585,9 @@ expected<Window, CommandFailure> Server::window(std::string_view target) const {
 }
 
 expected<Window, CommandFailure> Server::window(const WindowId& id) const {
+  if (!is_typed_id(id.value(), '@')) {
+    return unexpected(invalid_typed_id("WindowId", id.value()));
+  }
   return window(id.value());
 }
 
@@ -1566,6 +1604,9 @@ expected<Pane, CommandFailure> Server::pane(std::string_view target) const {
 }
 
 expected<Pane, CommandFailure> Server::pane(const PaneId& id) const {
+  if (!is_typed_id(id.value(), '%')) {
+    return unexpected(invalid_typed_id("PaneId", id.value()));
+  }
   return pane(id.value());
 }
 

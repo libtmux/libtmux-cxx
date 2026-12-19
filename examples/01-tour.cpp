@@ -47,13 +47,12 @@ int main() {
   }
   const libtmux::Pane& pane = panes->at(0);
   std::printf("made %s, holding %s\n", std::string{window->name()}.c_str(),
-              std::string{pane.id().str()}.c_str());
+              pane.id().str().c_str());
 
   // A pane is a value: it prints, compares and can be stored.
   const auto owner = pane.window();
   if (owner.has_value()) {
-    std::printf("its window is %s, the one just made: %s\n",
-                std::string{owner->id().str()}.c_str(),
+    std::printf("its window is %s, the one just made: %s\n", owner->id().str().c_str(),
                 *owner == *window ? "yes" : "no");
   }
 

@@ -1080,7 +1080,10 @@ foreach(
   entity_id_value_refuses_a_temporary
   session_name_refuses_a_temporary
   window_layout_refuses_a_temporary
+  window_session_name_refuses_a_temporary
   pane_command_refuses_a_temporary
+  pane_session_name_refuses_a_temporary
+  row_connection_identity_refuses_a_temporary
   client_tty_refuses_a_temporary
   buffer_name_refuses_a_temporary
   command_name_refuses_a_temporary
@@ -1091,6 +1094,8 @@ foreach(
   server_window_rejects_pane_id
   server_pane_rejects_session_id
   server_control_rejects_window_id
+  server_control_with_options_rejects_window_id
+  server_over_control_rejects_window_id
   server_wait_for_text_rejects_window_id
   filter_session_id_rejects_window_id
   filter_pane_id_rejects_window_id
@@ -1111,9 +1116,18 @@ foreach(
   elseif(probe STREQUAL "window_layout_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_WINDOW_LAYOUT)
+  elseif(probe STREQUAL "window_session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_WINDOW_SESSION_NAME)
   elseif(probe STREQUAL "pane_command_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_PANE_COMMAND)
+  elseif(probe STREQUAL "pane_session_name_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_PANE_SESSION_NAME)
+  elseif(probe STREQUAL "row_connection_identity_refuses_a_temporary")
+    set(probe_source entity_view_refuses_a_temporary)
+    set(probe_definition LIBTMUX_TEST_ROW_CONNECTION_IDENTITY)
   elseif(probe STREQUAL "client_tty_refuses_a_temporary")
     set(probe_source entity_view_refuses_a_temporary)
     set(probe_definition LIBTMUX_TEST_CLIENT_TTY)
@@ -1143,6 +1157,12 @@ foreach(
   elseif(probe STREQUAL "server_control_rejects_window_id")
     set(probe_source server_lookup_rejects_wrong_id_kind)
     set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_CONTROL)
+  elseif(probe STREQUAL "server_control_with_options_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_CONTROL_WITH_OPTIONS)
+  elseif(probe STREQUAL "server_over_control_rejects_window_id")
+    set(probe_source server_lookup_rejects_wrong_id_kind)
+    set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_OVER_CONTROL)
   elseif(probe STREQUAL "server_wait_for_text_rejects_window_id")
     set(probe_source server_lookup_rejects_wrong_id_kind)
     set(probe_definition LIBTMUX_TEST_WINDOW_ID_IN_WAIT_FOR_TEXT)
