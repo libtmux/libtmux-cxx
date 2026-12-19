@@ -191,6 +191,16 @@ was recorded as it landed.
 
   After: `struct WaitOptions { std::chrono::milliseconds timeout; std::size_t match_budget; std::chrono::milliseconds poll_interval; CancellationToken cancel; WaitHooks hooks; };`
 
+- Add `-d` to `Chain::new_window(std::string_view, Name&&)` so it creates a
+  detached window matching `Chain::new_window(session, NewWindowOptions)` and
+  `Session::new_window(name)`. Behavioural-breaking. Pass
+  `NewWindowOptions{.name = name, .focus = true}` to keep switching focus to the
+  new window. (#269)
+
+  Before: `chain.new_window(session, "editor");`
+
+  After: `chain.new_window(session, {.name = "editor", .focus = true});`
+
 ### Server
 
 - Add move-only RAII `ServerGuard` (`Server::kill_on_exit()`) and replace
@@ -200,6 +210,10 @@ was recorded as it landed.
   and `panes()` once each for local navigation without per-hop tmux commands
   (non-atomic across the three calls; per-session queries still run on Windows
   psmux). (#255)
+
+- Return `WaitPath::capture_before_control` directly when `wait_for_text`'s
+  control fallback fails after the deadline has expired instead of entering
+  `poll_for_text` with `WaitPath::capture_polling`. (#269)
 
 - Route `wait_for_text` control connections through
   `Server::control_with_options()` using `#{session_id}` so
@@ -249,7 +263,8 @@ was recorded as it landed.
 
 - Accept `std::span<const std::string_view>` (plus
   `std::initializer_list<std::string_view>` and `std::span<const std::string>`
-  overloads) in `Server::bind_key` and `output_confirms`, and accept any
+  overloads) in `Server::bind_key` (moved to `server.keys().bind` in #255) and
+  `output_confirms`, and accept any
   `std::ranges::borrowed_range` in `children_of` and `parent_of` while keeping
   non-borrowed rvalues deleted. (#253)
 
@@ -271,6 +286,21 @@ was recorded as it landed.
   `field_name()`. (#251)
 
 ### Documentation
+
+- Update `Pane::wait_for_text` documentation to reference
+  `WaitOptions::hooks.sent` (`WaitHooks::sent`) and remove the stale claim that
+  `WaitOptions` selects the wait path. (#269)
+
+- Point `apps/mcp/README.md` at `docs/windows.md#the-pinned-target` for the
+  audited psmux version. (#269)
+
+- List `error.hpp` and `layout.hpp` in `include/libtmux/README.md`. (#269)
+
+- Note in `CHANGELOG.md` that `Server::bind_key` moved to `server.keys().bind`
+  in #255. (#269)
+
+- Fix British spellings in `docs/compatibility.md` and `docs/windows.md`.
+  (#269)
 
 - Fix stale `Pane::expand` and misplaced `CommandReport` / `CommandObserver`
   doc comments, replace `<code>\%output</code>` with backticks, and check

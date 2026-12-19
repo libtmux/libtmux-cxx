@@ -240,4 +240,29 @@ TEST(Chain, OptionStructsAndTypedIdsRunAndEscapeLiterals) {
   EXPECT_GE(panes->size(), 3U);
 }
 
+TEST(Chain, NewWindowByNameCreatesDetachedWindowMatchingOptions) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const auto server = Server::at_socket_path(fixture->socket_path().string());
+  ASSERT_TRUE(server.has_value());
+
+  const auto session = server->session(fixture->session_name());
+  ASSERT_TRUE(session.has_value()) << session.error().diagnostic;
+  const auto initial_active = session->active_window();
+  ASSERT_TRUE(initial_active.has_value()) << initial_active.error().diagnostic;
+
+  Chain chain;
+  chain.new_window(session->name(), "background");
+  ASSERT_TRUE(chain.valid()) << chain.error();
+  const auto argv = chain.batch().argv();
+  EXPECT_NE(std::ranges::find(argv, "-d"), argv.end());
+
+  const auto applied = server->run_chain(chain);
+  ASSERT_TRUE(applied.has_value()) << applied.error().diagnostic;
+
+  const auto after_active = session->active_window();
+  ASSERT_TRUE(after_active.has_value()) << after_active.error().diagnostic;
+  EXPECT_EQ(after_active->id(), initial_active->id());
+}
+
 } // namespace

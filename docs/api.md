@@ -4100,7 +4100,7 @@ The visible contents, as tmux printed them. `capture_lines` frames it into lines
 ```cpp
 [[nodiscard]] expected<WaitResult, CommandFailure> wait_for_text(std::string_view wanted, const WaitOptions& options = {}) const;
 ```
-Wait until this pane produces `wanted`, rather than until it merely appears on screen. Prefers the control stream's `%output` and falls back to re-reading the screen when no connection can be opened; `WaitOptions` says which, and `WaitResult::path` says which answered. A caller that typed the text it is waiting for names it in `WaitOptions::sent`, or the shell's echo of its own command is credited to the pane as output.
+Wait until this pane produces `wanted`, rather than until it merely appears on screen. Prefers the control stream's `%output` and falls back to re-reading the screen when no connection can be opened; `WaitResult::path` reports which path answered. A caller that typed the text it is waiting for returns it from `WaitOptions::hooks.sent` (`WaitHooks::sent`), or the shell's echo of its own command is credited to the pane as output.
 
 <a id="libtmux-entities-hpp-pane-set-width"></a>
 #### `Pane::set_width`

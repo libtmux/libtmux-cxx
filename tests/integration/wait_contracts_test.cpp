@@ -11,6 +11,7 @@
 #include <chrono>
 #include <csignal>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -322,6 +324,41 @@ TEST(WaitContracts, WaitForTextStreamsOverDottedSessionName) {
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
   EXPECT_TRUE(waited->matched());
   EXPECT_EQ(waited->path, WaitPath::control_output);
+}
+
+TEST(WaitContracts, ExpiredControlConnectReportsCaptureBeforeControl) {
+  Lane lane = start_lane();
+  if (lane.running < k37) {
+    GTEST_SKIP() << "library-managed control mode starts at tmux 3.7";
+  }
+  const auto proxy = lane.fixture.socket_path().parent_path() / "slow-control-tmux.sh";
+  {
+    std::ofstream script{proxy};
+    ASSERT_TRUE(script.is_open());
+    script << "#!/bin/sh\n"
+              "prev=\"\"\n"
+              "for arg in \"$@\"; do\n"
+              "  if [ \"$prev\" = \"-C\" ] && [ \"$arg\" = \"attach-session\" ]; then\n"
+              "    exec sleep 5\n"
+              "  fi\n"
+              "  prev=\"$arg\"\n"
+              "done\n"
+              "exec tmux \"$@\"\n";
+  }
+  ASSERT_EQ(::chmod(proxy.c_str(), 0700), 0);
+
+  auto server =
+      Server::at_socket_path(lane.fixture.socket_path(), {}, {.tmux_binary = proxy});
+  ASSERT_TRUE(server.has_value());
+  auto pane = server->pane(lane.fixture.session_name());
+  ASSERT_TRUE(pane.has_value());
+
+  libtmux::WaitOptions options;
+  options.timeout = 1500ms;
+  const auto waited = pane->wait_for_text("never-printed-marker", options);
+  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+  EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::timed_out);
+  EXPECT_EQ(waited->path, WaitPath::capture_before_control);
 }
 
 } // namespace
