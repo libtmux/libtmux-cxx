@@ -1108,7 +1108,7 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="startable-keeps-bootstrap-selector",
         path="src/backend.cpp",
-        find="    endpoint->connection = selector;",
+        find="    endpoint->connection = connection;",
         replace='    endpoint->connection = {"-S", *resolved};',
         target="libtmux_server_identity_test",
         test_regex=(
