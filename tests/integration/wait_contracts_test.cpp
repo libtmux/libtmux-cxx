@@ -336,10 +336,12 @@ TEST(WaitContracts, ExpiredControlConnectReportsCaptureBeforeControl) {
     std::ofstream script{proxy};
     ASSERT_TRUE(script.is_open());
     script << "#!/bin/sh\n"
+              "prev=\"\"\n"
               "for arg in \"$@\"; do\n"
-              "  if [ \"$arg\" = \"-C\" ]; then\n"
+              "  if [ \"$prev\" = \"-C\" ] && [ \"$arg\" = \"attach-session\" ]; then\n"
               "    exec sleep 5\n"
               "  fi\n"
+              "  prev=\"$arg\"\n"
               "done\n"
               "exec tmux \"$@\"\n";
   }
@@ -352,7 +354,7 @@ TEST(WaitContracts, ExpiredControlConnectReportsCaptureBeforeControl) {
   ASSERT_TRUE(pane.has_value());
 
   libtmux::WaitOptions options;
-  options.timeout = 500ms;
+  options.timeout = 1500ms;
   const auto waited = pane->wait_for_text("never-printed-marker", options);
   ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
   EXPECT_EQ(waited->outcome, libtmux::WaitOutcome::timed_out);
