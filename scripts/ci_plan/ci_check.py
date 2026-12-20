@@ -40,7 +40,9 @@ SPLICED = re.compile(
     r")"
 )
 RANGE_CLAIM = re.compile(r"(\d+\.\d+[a-z]?) through (\d+\.\d+[a-z]?), plus `")
-SHARED_ACTION = re.compile(r"uses:\s*(libtmux/\.github/actions/[\w-]+)@(\S+)")
+SHARED_ACTION = re.compile(
+    r"uses:\s*(libtmux/(?:\.github/actions/[\w-]+|setup-tmux))@(\S+)"
+)
 RUN_KEY = re.compile(r"^(\s*)(?:- )?run:\s*(.*)$")
 RAW_APT = re.compile(
     r"(?:^|[;&|(`{]|\b(?:then|do|else)\b|\bsudo\b)\s*(?:-\S+\s+)*"
