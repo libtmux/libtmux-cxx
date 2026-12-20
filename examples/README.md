@@ -61,6 +61,7 @@ and error handling and can be built against an installed package.
 | [`07-windows-psmux.cpp`](07-windows-psmux.cpp) | The Windows preview | Connect to an existing session and make exact, read-only entity queries. Its [native runner](windows/README.md) also wraps the MCP server in an isolated fixture. |
 | [`08-quickstart.cpp`](08-quickstart.cpp) | The README's quick start | A whole program on a private server: start a session, type a command, wait for its answer. Its output is compared with [`08-quickstart.out`](08-quickstart.out). |
 | [`09-command-senders.cpp`](09-command-senders.cpp) | Release a pending command on one scheduler worker | A stdexec sender waits for a tmux signal. A second sender on the same worker delivers it. The [sender guide](../docs/execution.md) shows how to enable and run it. |
+| [`10-session-handoff.cpp`](10-session-handoff.cpp) | Follow a session through a rename | Look up the exact name, then check a local application token when reopening the session by ID. |
 
 If you read one, read [`04-errors.cpp`](04-errors.cpp) second. The error model
 is the part of this library least like the Python one.
