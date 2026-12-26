@@ -243,10 +243,9 @@ Json read_document(const fs::path& path, bool reject_erb = false) {
     if (path.extension() == ".json")
       result = Json::parse(contents);
     else {
-      const auto documents = YAML::LoadAll(contents);
-      if (documents.size() != 1)
+      if (!workspace::holds_one_document(contents))
         throw Failure{1, "invalid_workspace", "exactly one YAML document is required"};
-      result = from_yaml(documents.front());
+      result = from_yaml(YAML::Load(contents));
     }
   } catch (const YAML::Exception& error) {
     throw Failure{1, "invalid_workspace", error.what()};
