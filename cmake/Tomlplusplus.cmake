@@ -14,9 +14,9 @@ function(libtmux_resolve_tomlplusplus)
   endif()
   FetchContent_Declare(
     tomlplusplus
-    URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz
+    URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.5.2.tar.gz
     URL_HASH
-      SHA256=8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155
+      SHA256=d1fda591467cdf06f61ccf977cafca726c23a383445cbf3c41c1ba2457d6af17
   )
   FetchContent_MakeAvailable(tomlplusplus)
 endfunction()
