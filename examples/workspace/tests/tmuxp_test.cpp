@@ -519,6 +519,16 @@ TEST(Tmuxp, RefusesMultipleDocumentsAndUnrepresentablePauses) {
   }
 }
 
+TEST(Tmuxp, AnEmptyDocumentCountsTowardsTheOneAllowed) {
+  const std::string workspace{"session_name: a\nwindows: [{}]\n"};
+  EXPECT_TRUE(parse_tmuxp("---\n" + workspace + "...\n").has_value());
+  for (const auto& document :
+       {workspace + "---\n", workspace + "---\n~\n---\nsession_name: b\n",
+        "---\n---\n" + workspace, std::string{}, std::string{","}}) {
+    EXPECT_FALSE(parse_tmuxp(document).has_value()) << document;
+  }
+}
+
 TEST(Tmuxp, CommandsPreserveStateAcrossNullsAndHonourHistoryOverrides) {
   const auto parsed = parse_tmuxp(R"(
 session_name: state

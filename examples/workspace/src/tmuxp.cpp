@@ -6,11 +6,13 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <yaml-cpp/emitfromevents.h>
 #include <yaml-cpp/yaml.h>
 
 namespace libtmux::workspace {
@@ -386,14 +388,28 @@ libtmux::expected<Window, ParseError> read_window(const YAML::Node& node,
 
 } // namespace
 
+// Not YAML::LoadAll: yaml-cpp 0.9.0 drops everything from the first empty
+// document on, and 0.8.0 never returns for a file holding only a comma.
+bool holds_one_document(const std::string& text) {
+  std::istringstream input{text};
+  YAML::Parser parser{input};
+  YAML::Emitter discarded;
+  YAML::EmitFromEvents events{discarded};
+  int documents = 0;
+  while (documents < 2 && parser.HandleNextDocument(events)) {
+    ++documents;
+  }
+  return documents == 1;
+}
+
 libtmux::expected<Workspace, ParseError> parse_tmuxp(std::string_view document) {
   YAML::Node root;
   try {
-    const auto documents = YAML::LoadAll(std::string{document});
-    if (documents.size() != 1) {
+    const std::string text{document};
+    if (!holds_one_document(text)) {
       return fail("", "exactly one YAML document is required");
     }
-    root = documents.front();
+    root = YAML::Load(text);
   } catch (const YAML::Exception& error) {
     // The one place an exception can arrive from: turn it into the value the
     // rest of this consumer, and the library it uses, report failures with.
