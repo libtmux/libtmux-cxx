@@ -1,13 +1,12 @@
 name: docs
 
-# Publishes this port's documentation to libtmux.org: trunk as
-# /en/cxx/latest/, and each `v*` release tag as its own version, which is the
-# default. A prerelease tag also publishes `next`.
+# Publishes this port's documentation to https://libtmux.org/cxx/, which
+# describes master. A `v*` release tag builds the same pages from master
+# again, so their install commands name the new release.
 #
 # libtmux/docs builds and publishes the tree, through two reusable workflows
-# pinned to one commit: port-docs.yml decides which versions an event builds
-# and builds each from this repository's source, and reusable-deploy.yml
-# publishes them. Bump both pins together.
+# pinned to one commit: port-docs.yml builds it from this repository's source,
+# and reusable-deploy.yml publishes it. Bump both pins together.
 
 on:
   pull_request:
@@ -20,48 +19,29 @@ on:
         description: Exact source ref to build
         required: true
         default: master
-      version:
-        description: URL version slug
-        required: true
-        default: latest
-      version-kind:
-        description: Version policy
-        required: true
-        type: choice
-        options: [trunk, tag, alias]
-        default: trunk
-      is-default:
-        description: Make this version canonical
-        required: true
-        type: boolean
-        default: false
-      resolves-to:
-        description: Immutable target for an alias
-        required: false
-        default: ''
       publish:
         description: Publish after the exact build passes
         required: true
         type: boolean
         default: false
 
-# Hold the latest queue from source selection through publication.
+# Hold one queue from source selection through publication: every publication
+# writes the same folder.
 concurrency:
   group: >-
-    ${{ ((github.event_name == 'push' && github.ref_type == 'branch') ||
-         (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest'))
-        && 'docs-latest' || format('docs-build-{0}', github.run_id) }}
+    ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        && 'docs-publish' || format('docs-build-{0}', github.run_id) }}
   queue: max
 
 permissions:
   contents: read
 
 jobs:
-  # Partial reruns can reuse artifacts. Re-run all jobs to publish latest.
+  # Partial reruns can reuse artifacts. Re-run all jobs to publish again.
   latest-attempt:
     if: >-
-      ${{ (github.event_name == 'push' && github.ref_type == 'branch') ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.version == 'latest') }}
+      ${{ github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish) }}
     runs-on: ubuntu-latest
     outputs:
       attempt: ${{ steps.check.outputs.attempt }}
@@ -70,30 +50,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
             head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
             [[ "$head" == "$GITHUB_SHA" ]] || exit 0
           fi
           printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
-  # A pull request builds `latest` without publishing; this port has no
+  # A pull request builds the pages without publishing them; this port has no
   # preview role.
   build:
     needs: latest-attempt
     if: >-
       ${{ !cancelled() && (needs.latest-attempt.result == 'skipped' ||
           needs.latest-attempt.outputs.attempt == github.run_attempt) }}
-    uses: libtmux/docs/.github/workflows/port-docs.yml@a96881d4b82d9fd24ebb8c6131504ef87784903a
+    uses: libtmux/docs/.github/workflows/port-docs.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
     with:
       port: cxx
       source-ref: ${{ inputs.source-ref }}
-      version: ${{ inputs.version }}
-      version-kind: ${{ inputs.version-kind }}
-      is-default: ${{ inputs.is-default == true }}
-      resolves-to: ${{ inputs.resolves-to }}
       publish: ${{ inputs.publish == true }}
 
-  # All versions, including both legs of a prerelease, update manifest/cxx.json.
+  # Every publication replaces the same folder.
   publish:
     needs: [build, latest-attempt]
     if: >-
@@ -110,20 +86,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@a96881d4b82d9fd24ebb8c6131504ef87784903a
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
     with:
-      # Unprefixed by locale: reusable-deploy prepends <locale>/ itself when
-      # `port` is set, so this becomes en/cxx/<version>.
-      path-prefix: cxx/${{ matrix.version }}
+      path-prefix: ${{ matrix.tree }}
       artifact: docs-cxx-${{ matrix.version }}
       version-kind: ${{ matrix.kind }}
       port: cxx
       version: ${{ matrix.version }}
-      label: ${{ matrix.version }}
-      is-default: ${{ matrix.isDefault }}
-      resolves-to: ${{ matrix.resolvesTo }}
       environment: docs
     secrets:
       role-arn: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
       bucket: ${{ secrets.LIBTMUX_DOCS_BUCKET }}
-      distribution: ${{ secrets.LIBTMUX_DOCS_DISTRIBUTION }}
