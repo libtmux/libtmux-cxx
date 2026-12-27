@@ -1,0 +1,130 @@
+{
+  "repo": "libtmux/libtmux-cxx",
+  "revision": "c24483697c34613dfd66ddb390aabdca12366807",
+  "tools": {
+    "capture_pane": {
+      "call": "libtmux::Pane::capture",
+      "source": "apps/mcp/src/tool_catalog.cpp:662"
+    },
+    "capture_since": {
+      "call": "libtmux::Pane::capture",
+      "source": "apps/mcp/src/tool_catalog.cpp:685"
+    },
+    "clear_pane_scrollback": {
+      "call": "libtmux::Pane::clear_history",
+      "source": "apps/mcp/src/tool_catalog.cpp:1987"
+    },
+    "create_session": {
+      "call": "libtmux::Server::new_session",
+      "source": "apps/mcp/src/tool_catalog.cpp:1384"
+    },
+    "create_window": {
+      "call": "libtmux::Session::new_window",
+      "source": "apps/mcp/src/tool_catalog.cpp:1419"
+    },
+    "kill_pane": {
+      "call": "libtmux::Pane::kill",
+      "source": "apps/mcp/src/tool_catalog.cpp:2004"
+    },
+    "kill_session": {
+      "call": "libtmux::Session::kill",
+      "source": "apps/mcp/src/tool_catalog.cpp:2039"
+    },
+    "kill_window": {
+      "call": "libtmux::Window::kill",
+      "source": "apps/mcp/src/tool_catalog.cpp:2021"
+    },
+    "list_panes": {
+      "call": "libtmux::Server::panes",
+      "source": "apps/mcp/src/tool_catalog.cpp:440"
+    },
+    "list_sessions": {
+      "call": "libtmux::Server::sessions",
+      "source": "apps/mcp/src/tool_catalog.cpp:425"
+    },
+    "list_windows": {
+      "call": "libtmux::Session::windows",
+      "source": "apps/mcp/src/tool_catalog.cpp:516"
+    },
+    "move_window": {
+      "call": "libtmux::Window::move_to",
+      "source": "apps/mcp/src/tool_catalog.cpp:1234"
+    },
+    "paste_text": {
+      "call": "libtmux::Pane::paste",
+      "source": "apps/mcp/src/tool_catalog.cpp:1919"
+    },
+    "rename_session": {
+      "call": "libtmux::Session::rename",
+      "source": "apps/mcp/src/tool_catalog.cpp:1079"
+    },
+    "rename_window": {
+      "call": "libtmux::Window::rename",
+      "source": "apps/mcp/src/tool_catalog.cpp:1098"
+    },
+    "resize_window": {
+      "call": "libtmux::Window::resize",
+      "source": "apps/mcp/src/tool_catalog.cpp:1182"
+    },
+    "respawn_pane": {
+      "call": "libtmux::Pane::respawn",
+      "source": "apps/mcp/src/tool_catalog.cpp:1492"
+    },
+    "select_layout": {
+      "call": "libtmux::Window::select_layout",
+      "source": "apps/mcp/src/tool_catalog.cpp:1161"
+    },
+    "select_pane": {
+      "call": "libtmux::Pane::select",
+      "source": "apps/mcp/src/tool_catalog.cpp:1130"
+    },
+    "select_window": {
+      "call": "libtmux::Window::select",
+      "source": "apps/mcp/src/tool_catalog.cpp:1114"
+    },
+    "set_history_limit": {
+      "call": "libtmux::Session::set_option",
+      "source": "apps/mcp/src/tool_catalog.cpp:1341"
+    },
+    "set_mouse_enabled": {
+      "call": "libtmux::ServerOptions::set_global",
+      "source": "apps/mcp/src/tool_catalog.cpp:1323"
+    },
+    "set_pane_title": {
+      "call": "libtmux::Pane::set_title",
+      "source": "apps/mcp/src/tool_catalog.cpp:1275"
+    },
+    "set_synchronize_panes": {
+      "call": "libtmux::Window::set_option",
+      "source": "apps/mcp/src/tool_catalog.cpp:1956"
+    },
+    "show_hooks": {
+      "call": "libtmux::ServerOptions::hooks",
+      "source": "apps/mcp/src/tool_catalog.cpp:943"
+    },
+    "show_option": {
+      "call": "libtmux::ServerOptions::list",
+      "source": "apps/mcp/src/tool_catalog.cpp:880"
+    },
+    "signal_channel": {
+      "call": "libtmux::Server::signal",
+      "source": "apps/mcp/src/tool_catalog.cpp:1307"
+    },
+    "split_window": {
+      "call": "libtmux::Pane::split",
+      "source": "apps/mcp/src/tool_catalog.cpp:1455"
+    },
+    "swap_pane": {
+      "call": "libtmux::Pane::swap_with",
+      "source": "apps/mcp/src/tool_catalog.cpp:1256"
+    },
+    "wait_for_channel": {
+      "call": "libtmux::Server::wait_for",
+      "source": "apps/mcp/src/tool_catalog.cpp:1293"
+    },
+    "wait_for_text": {
+      "call": "libtmux::Server::wait_for_text",
+      "source": "apps/mcp/src/wait_for_text.cpp:198"
+    }
+  }
+}

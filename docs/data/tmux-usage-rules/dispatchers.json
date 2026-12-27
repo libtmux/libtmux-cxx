@@ -1,0 +1,525 @@
+[
+  {
+    "port": "cxx",
+    "name": "run",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "run(const"
+        ],
+        "reaches": [
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ]
+      },
+      {
+        "at": "src/backend.hpp",
+        "has": [
+          "run(const CommandRequest& command) const {"
+        ],
+        "reaches": [
+          {
+            "at": "src/backend.hpp",
+            "has": [
+              "run(command, std::nullopt, std::nullopt)"
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ]
+      },
+      {
+        "at": "src/entities.cpp",
+        "has": [
+          "run(const"
+        ],
+        "reaches": [
+          {
+            "at": "src/entities.cpp",
+            "has": [
+              "backend()->run("
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "list_entities",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/acquire.hpp",
+        "has": [
+          "list_entities"
+        ],
+        "reaches": [
+          {
+            "at": "src/acquire.hpp:222",
+            "has": [
+              "SnapshotFactory::take_in_session("
+            ],
+            "calls": "take_in_session"
+          },
+          {
+            "at": "src/acquire.hpp:62",
+            "has": [
+              "Snapshot::take_in_session("
+            ],
+            "calls": "take_in_session"
+          },
+          {
+            "at": "src/snapshot.cpp",
+            "has": [
+              "backend->run(request, timeout, output_limit)"
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "show_options_table",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/server_internal.hpp",
+        "has": [
+          "show_options_table"
+        ],
+        "reaches": [
+          {
+            "at": "src/server_internal.hpp",
+            "has": [
+              "run_with_policy(backend, request)"
+            ],
+            "calls": "run_with_policy",
+            "within": "show_options_table"
+          },
+          {
+            "at": "src/server_internal.hpp",
+            "has": [
+              "backend->run(command, policy.timeout, policy.output_limit)"
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process",
+            "within": "run_with_policy"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ],
+        "within": "show_options_table"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "run_with_policy",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/server_internal.hpp",
+        "has": [
+          "run_with_policy"
+        ],
+        "reaches": [
+          {
+            "at": "src/server_internal.hpp",
+            "has": [
+              "backend->run(command, policy.timeout, policy.output_limit)"
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process",
+            "within": "run_with_policy"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ],
+        "within": "run_with_policy"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "run_before_deadline",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/wait.cpp",
+        "has": [
+          "run_before_deadline"
+        ],
+        "reaches": [
+          {
+            "at": "src/wait.cpp",
+            "has": [
+              "wait.server.run(command, *remaining)"
+            ],
+            "calls": "run"
+          },
+          {
+            "at": "src/server.cpp",
+            "has": [
+              "backend_->run("
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ],
+        "within": "run_before_deadline"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "one_entity",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "src/acquire.hpp",
+        "has": [
+          "one_entity"
+        ],
+        "reaches": [
+          {
+            "at": "src/acquire.hpp:259",
+            "has": [
+              "SnapshotFactory::take_in_session("
+            ],
+            "calls": "take_in_session"
+          },
+          {
+            "at": "src/acquire.hpp:62",
+            "has": [
+              "Snapshot::take_in_session("
+            ],
+            "calls": "take_in_session"
+          },
+          {
+            "at": "src/snapshot.cpp",
+            "has": [
+              "backend->run(request, timeout, output_limit)"
+            ],
+            "leads": "run",
+            "why": "a virtual call: Backend::run is pure, and SubprocessBackend::run is the override that starts the process"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_scoped(command, std::nullopt, timeout, output_limit)"
+            ],
+            "calls": "run_scoped",
+            "within": "run"
+          },
+          {
+            "at": "src/backend.cpp",
+            "has": [
+              "run_process(request)"
+            ],
+            "calls": "run_process",
+            "on": "process.cpp",
+            "within": "run_scoped"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "run_process(request, {})"
+            ],
+            "calls": "run_process"
+          },
+          {
+            "at": "src/process.cpp",
+            "has": [
+              "PosixChild::launch(request)"
+            ],
+            "calls": "launch"
+          },
+          {
+            "at": "src/posix_child.cpp",
+            "has": [
+              "::posix_spawnp("
+            ]
+          }
+        ],
+        "within": "one_entity"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "name": "scoped",
+    "kind": "builder",
+    "why": "Builds the argument list of a command from the command it is given.",
+    "evidence": [
+      {
+        "at": "src/entities_internal.hpp",
+        "has": [
+          "scoped"
+        ],
+        "within": "scoped"
+      }
+    ]
+  }
+]

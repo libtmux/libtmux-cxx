@@ -1,0 +1,429 @@
+[
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Pane::break_out",
+    "command": "if-shell",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "\"if-shell\", \"-F\", \"-t\", target"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "executor->run(command"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "break_out_unnamed(*this"
+        ],
+        "in": "libtmux::Pane::break_out"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Connection::connect",
+    "command": "attach-session",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/connection_spawn.cpp",
+        "has": [
+          "\"attach-session\""
+        ]
+      },
+      {
+        "at": "src/connection_spawn.cpp",
+        "has": [
+          "::posix_spawnp("
+        ]
+      },
+      {
+        "at": "src/connection.cpp",
+        "has": [
+          "spawn_client(options)"
+        ],
+        "in": "libtmux::Connection::connect"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Connection::connect",
+    "command": "refresh-client",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/connection.cpp",
+        "has": [
+          "\"refresh-client\"",
+          "\"new-layouts\""
+        ]
+      },
+      {
+        "at": "src/connection.cpp",
+        "has": [
+          "connection.execute("
+        ],
+        "in": "libtmux::Connection::connect"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Server::validate_layouts",
+    "command": "run-shell",
+    "scope": null,
+    "when": "layouts that depend on the tmux version",
+    "evidence": [
+      {
+        "at": "src/support_versions.cpp",
+        "has": [
+          "probe.arguments.push_back(Argument{\"run-shell\"});"
+        ]
+      },
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "auto endpoint = query_endpoint(policy().tmux_binary, connection(),"
+        ],
+        "within": "version"
+      },
+      {
+        "at": "src/layout.cpp",
+        "has": [
+          "const auto running = backend.version();"
+        ]
+      },
+      {
+        "at": "src/layout.cpp",
+        "has": [
+          "if (!sensitive)"
+        ]
+      },
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "detail::validate_layouts(*backend_"
+        ],
+        "in": "libtmux::Server::validate_layouts"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Connection::set_pane_output",
+    "command": "refresh-client",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/connection.cpp",
+        "has": [
+          "execute(std::move(request), deadline)"
+        ],
+        "in": "libtmux::Connection::set_pane_output"
+      },
+      {
+        "at": "src/connection.cpp",
+        "has": [
+          "\"refresh-client\""
+        ],
+        "within": "set_pane_output"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Pane::break_out",
+    "command": "break-pane",
+    "scope": null,
+    "when": "the window has several panes",
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "executor->run(command"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "\"if-shell\", \"-F\", \"-t\", target"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "break-pane -d -s"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "break_out_unnamed(*this"
+        ],
+        "in": "libtmux::Pane::break_out"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Pane::break_out",
+    "command": "rename-window",
+    "scope": null,
+    "when": "named, and the window has one pane",
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "executor->run(command"
+        ],
+        "within": "break_out_named"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "\"if-shell\", \"-F\", \"-t\", target"
+        ],
+        "within": "break_out_named"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "rename-window -t"
+        ]
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "break_out_named(*this"
+        ],
+        "in": "libtmux::Pane::break_out"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Pane::break_out",
+    "command": "display-message",
+    "scope": null,
+    "when": "the window has one pane",
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "executor->run(command"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "\"if-shell\", \"-F\", \"-t\", target"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "display-message -p -t"
+        ],
+        "within": "break_out_unnamed"
+      },
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "break_out_unnamed(*this"
+        ],
+        "in": "libtmux::Pane::break_out"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::ServerKeys::bind",
+    "command": "bind-key",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/server_handles.cpp",
+        "has": [
+          "return applied(run_with_policy(backend, argv));"
+        ],
+        "within": "bind_key_impl"
+      },
+      {
+        "at": "src/server_handles.cpp",
+        "has": [
+          "std::vector<std::string> argv{\"bind-key\"};"
+        ],
+        "within": "bind_key_impl"
+      },
+      {
+        "at": "src/server_handles.cpp:210",
+        "has": [
+          "bind_key_impl(backend_, table, key, command, options)"
+        ],
+        "within": "bind"
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "return bind(table, key, std::span<const std::string_view>{command}, options);"
+        ],
+        "in": "libtmux::ServerKeys::bind"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::ServerGuard::kill_now",
+    "command": "kill-server",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return applied(run({\"kill-server\"}));"
+        ],
+        "within": "kill"
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "return taken->kill();"
+        ],
+        "in": "libtmux::ServerGuard::kill_now"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Server::sessions",
+    "command": "list-sessions",
+    "scope": null,
+    "why": "Server::sessions is defined in src/server.cpp. The header also defines ServerSnapshot::sessions inline, so the scan does not tie the declaration to that definition.",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return detail::list_entities<Session>(backend_, {\"list-sessions\"});"
+        ]
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "[[nodiscard]] expected<std::vector<Session>, CommandFailure> sessions() const;"
+        ],
+        "in": "libtmux::Server::sessions"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Server::windows",
+    "command": "list-windows",
+    "scope": "server",
+    "why": "Server::windows is defined in src/server.cpp. The header also defines ServerSnapshot::windows inline, so the scan does not tie the declaration to that definition.",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return detail::list_entities<Window>(backend_, {\"list-windows\", \"-a\"});"
+        ]
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "[[nodiscard]] expected<std::vector<Window>, CommandFailure> windows() const;"
+        ],
+        "in": "libtmux::Server::windows"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Server::panes",
+    "command": "list-panes",
+    "scope": "server",
+    "why": "Server::panes is defined in src/server.cpp. The header also defines ServerSnapshot::panes inline, so the scan does not tie the declaration to that definition.",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return detail::list_entities<Pane>(backend_, {\"list-panes\", \"-a\"});"
+        ]
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "[[nodiscard]] expected<std::vector<Pane>, CommandFailure> panes() const;"
+        ],
+        "in": "libtmux::Server::panes"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::ServerOptions::server",
+    "command": "show-options",
+    "scope": null,
+    "why": "ServerOptions::server is defined in src/server_handles.cpp. The header also defines ServerGuard::server inline, so the scan does not tie the declaration to that definition.",
+    "evidence": [
+      {
+        "at": "src/server_handles.cpp",
+        "has": [
+          "return show_options_table(backend_, {\"show-options\", \"-s\"}, {});"
+        ]
+      },
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "[[nodiscard]] expected<std::vector<OptionEntry>, CommandFailure> server() const;"
+        ],
+        "in": "libtmux::ServerOptions::server"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "symbol": "libtmux::Server::control_with_options",
+    "command": "list-sessions",
+    "scope": null,
+    "when": "the session name holds a dot or colon",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return detail::list_entities<Session>(backend_, {\"list-sessions\"});"
+        ]
+      },
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "if (target.find_first_of(\".:\") != std::string::npos) {"
+        ],
+        "within": "control_with_options"
+      },
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "if (const auto owned = sessions(); owned.has_value()) {"
+        ],
+        "in": "libtmux::Server::control_with_options"
+      }
+    ],
+    "incidental": true
+  }
+]

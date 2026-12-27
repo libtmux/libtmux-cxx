@@ -1,0 +1,1168 @@
+{
+  "commands": [
+    "attach-session",
+    "bind-key",
+    "break-pane",
+    "capture-pane",
+    "choose-buffer",
+    "choose-client",
+    "choose-tree",
+    "clear-history",
+    "clear-prompt-history",
+    "clock-mode",
+    "command-prompt",
+    "confirm-before",
+    "copy-mode",
+    "customize-mode",
+    "delete-buffer",
+    "detach-client",
+    "display-menu",
+    "display-message",
+    "display-panes",
+    "display-popup",
+    "find-window",
+    "has-session",
+    "if-shell",
+    "join-pane",
+    "kill-pane",
+    "kill-server",
+    "kill-session",
+    "kill-window",
+    "last-pane",
+    "last-window",
+    "link-window",
+    "list-buffers",
+    "list-clients",
+    "list-commands",
+    "list-keys",
+    "list-panes",
+    "list-sessions",
+    "list-windows",
+    "load-buffer",
+    "lock-client",
+    "lock-server",
+    "lock-session",
+    "move-pane",
+    "move-window",
+    "new-pane",
+    "new-session",
+    "new-window",
+    "next-layout",
+    "next-window",
+    "paste-buffer",
+    "pipe-pane",
+    "previous-layout",
+    "previous-window",
+    "refresh-client",
+    "rename-session",
+    "rename-window",
+    "resize-pane",
+    "resize-window",
+    "respawn-pane",
+    "respawn-window",
+    "rotate-window",
+    "run-shell",
+    "save-buffer",
+    "select-layout",
+    "select-pane",
+    "select-window",
+    "send-keys",
+    "send-prefix",
+    "server-access",
+    "set-buffer",
+    "set-environment",
+    "set-hook",
+    "set-option",
+    "set-window-option",
+    "show-buffer",
+    "show-environment",
+    "show-hooks",
+    "show-messages",
+    "show-options",
+    "show-prompt-history",
+    "show-window-options",
+    "source-file",
+    "split-window",
+    "start-server",
+    "suspend-client",
+    "swap-pane",
+    "swap-window",
+    "switch-client",
+    "unbind-key",
+    "unlink-window",
+    "wait-for"
+  ],
+  "port": "cxx",
+  "repo": "libtmux/libtmux-cxx",
+  "revision": "c24483697c34613dfd66ddb390aabdca12366807",
+  "schemaVersion": 1,
+  "symbols": {
+    "libtmux::Buffer::contents": [
+      {
+        "command": "show-buffer",
+        "evidence": [
+          "src/entities.cpp:131"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Buffer::remove": [
+      {
+        "command": "delete-buffer",
+        "evidence": [
+          "src/entities.cpp:150"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Client::detach": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "src/entities.cpp:182"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Client::refresh": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "src/entities.cpp:190"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Client::session": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/entities.cpp:160"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Client::switch_to": [
+      {
+        "command": "switch-client",
+        "evidence": [
+          "src/entities.cpp:174"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Connection::connect": [
+      {
+        "command": "attach-session",
+        "evidence": [
+          "src/connection_spawn.cpp:344",
+          "src/connection_spawn.cpp:353",
+          "src/connection.cpp:630"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "src/connection.cpp:699",
+          "src/connection.cpp:678"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::Connection::set_pane_output": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "src/connection.cpp:885",
+          "src/connection.cpp:878"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::break_out": [
+      {
+        "command": "break-pane",
+        "evidence": [
+          "src/pane.cpp:515",
+          "src/pane.cpp:513",
+          "src/pane.cpp:502",
+          "src/pane.cpp:685"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the window has several panes"
+      },
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/pane.cpp:515",
+          "src/pane.cpp:513",
+          "src/pane.cpp:505",
+          "src/pane.cpp:685"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the window has one pane"
+      },
+      {
+        "command": "if-shell",
+        "evidence": [
+          "src/pane.cpp:513",
+          "src/pane.cpp:515",
+          "src/pane.cpp:685"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "rename-window",
+        "evidence": [
+          "src/pane.cpp:599",
+          "src/pane.cpp:597",
+          "src/pane.cpp:592",
+          "src/pane.cpp:686"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "named, and the window has one pane"
+      }
+    ],
+    "libtmux::Pane::capture": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "src/pane.cpp:412"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::clear_history": [
+      {
+        "command": "clear-history",
+        "evidence": [
+          "src/pane.cpp:779"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::enter_copy_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "src/pane.cpp:706"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::join": [
+      {
+        "command": "join-pane",
+        "evidence": [
+          "src/pane.cpp:697"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::kill": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "src/pane.cpp:811"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::leave_mode": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "src/pane.cpp:716"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/pane.cpp:834"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/pane.cpp:825"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::paste": [
+      {
+        "command": "paste-buffer",
+        "evidence": [
+          "src/pane.cpp:874"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::pipe_to": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "src/pane.cpp:733"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::respawn": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "src/pane.cpp:771"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::select": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "src/pane.cpp:787"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::send_key": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "src/pane.cpp:336"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::send_line": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "src/pane.cpp:322"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::send_text": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "src/pane.cpp:304"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::set_height": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "src/pane.cpp:441"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/pane.cpp:845"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::set_title": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "src/pane.cpp:755"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::set_width": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "src/pane.cpp:429"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::show_message": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/pane.cpp:797"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "src/pane.cpp:375"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::stop_piping": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "src/pane.cpp:741"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::swap_with": [
+      {
+        "command": "swap-pane",
+        "evidence": [
+          "src/pane.cpp:461"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::toggle_zoom": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "src/pane.cpp:449"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Pane::unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/pane.cpp:854"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::check_alive": [
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "src/server.cpp:1070"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::clients": [
+      {
+        "command": "list-clients",
+        "evidence": [
+          "src/server.cpp:1242"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::commands": [
+      {
+        "command": "list-commands",
+        "evidence": [
+          "src/server.cpp:1294"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::control_with_options": [
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "src/server.cpp:1178",
+          "src/server.cpp:944",
+          "src/server.cpp:945"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null,
+        "when": "the session name holds a dot or colon"
+      }
+    ],
+    "libtmux::Server::expand": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/server.cpp:1323"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::kill": [
+      {
+        "command": "kill-server",
+        "evidence": [
+          "src/server.cpp:1169"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::new_session": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "src/server.cpp:1487"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "src/server.cpp:1234",
+          "include/libtmux/server.hpp:568"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      }
+    ],
+    "libtmux::Server::run_shell": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "src/server.cpp:1314"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::sessions": [
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "src/server.cpp:1178",
+          "include/libtmux/server.hpp:563"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::Server::show_message": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/server.cpp:1336"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::signal": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "src/server.cpp:1287"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::snapshot": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "src/server.cpp:1234",
+          "src/server_handles.cpp:402"
+        ],
+        "scope": "server"
+      },
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "src/server.cpp:1178",
+          "src/server_handles.cpp:394"
+        ],
+        "scope": null
+      },
+      {
+        "command": "list-windows",
+        "evidence": [
+          "src/server.cpp:1206",
+          "src/server_handles.cpp:398"
+        ],
+        "scope": "server"
+      }
+    ],
+    "libtmux::Server::validate_layouts": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "src/support_versions.cpp:236",
+          "src/backend.cpp:1024",
+          "src/layout.cpp:418",
+          "src/layout.cpp:413",
+          "src/server.cpp:1046"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "layouts that depend on the tmux version"
+      }
+    ],
+    "libtmux::Server::wait_for": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "src/server.cpp:1261"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::wait_for_text": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/wait.cpp:627"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Server::windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "src/server.cpp:1206",
+          "include/libtmux/server.hpp:567"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      }
+    ],
+    "libtmux::ServerBuffers::list": [
+      {
+        "command": "list-buffers",
+        "evidence": [
+          "src/server_handles.cpp:51"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerBuffers::load": [
+      {
+        "command": "load-buffer",
+        "evidence": [
+          "src/server_handles.cpp:65"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerBuffers::save": [
+      {
+        "command": "save-buffer",
+        "evidence": [
+          "src/server_handles.cpp:137"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerBuffers::set": [
+      {
+        "command": "set-buffer",
+        "evidence": [
+          "src/server_handles.cpp:270"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerEnvironment::list": [
+      {
+        "command": "show-environment",
+        "evidence": [
+          "src/server_handles.cpp:342"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerEnvironment::remove": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "src/server_handles.cpp:389"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerEnvironment::set": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "src/server_handles.cpp:379"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerEnvironment::unset": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "src/server_handles.cpp:384"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerGuard::kill_now": [
+      {
+        "command": "kill-server",
+        "evidence": [
+          "src/server.cpp:1169",
+          "include/libtmux/server.hpp:753"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::ServerKeys::bind": [
+      {
+        "command": "bind-key",
+        "evidence": [
+          "src/server_handles.cpp:201",
+          "src/server_handles.cpp:189",
+          "src/server_handles.cpp:210",
+          "include/libtmux/server.hpp:135"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::ServerKeys::unbind": [
+      {
+        "command": "unbind-key",
+        "evidence": [
+          "src/server_handles.cpp:231"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::check_file": [
+      {
+        "command": "source-file",
+        "evidence": [
+          "src/server_handles.cpp:253"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::global": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/server_handles.cpp:302"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::global_hooks": [
+      {
+        "command": "show-hooks",
+        "evidence": [
+          "src/server_handles.cpp:327"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::hooks": [
+      {
+        "command": "show-hooks",
+        "evidence": [
+          "src/server_handles.cpp:320"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::list": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/server_handles.cpp:278"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::server": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/server_handles.cpp:285",
+          "include/libtmux/server.hpp:186"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::set_global": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/server_handles.cpp:312"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::set_global_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "src/server_handles.cpp:337"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::set_server": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/server_handles.cpp:295"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::ServerOptions::source_file": [
+      {
+        "command": "source-file",
+        "evidence": [
+          "src/server_handles.cpp:239"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::detach_clients": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "src/session.cpp:266"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::hooks": [
+      {
+        "command": "show-hooks",
+        "evidence": [
+          "src/session.cpp:274"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::kill": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "src/session.cpp:184"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "src/session.cpp:151"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/session.cpp:207"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/session.cpp:198"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "src/session.cpp:48"
+        ],
+        "scope": "session"
+      }
+    ],
+    "libtmux::Session::rename": [
+      {
+        "command": "rename-session",
+        "evidence": [
+          "src/session.cpp:175"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::select_last_window": [
+      {
+        "command": "last-window",
+        "evidence": [
+          "src/session.cpp:102"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::select_next_window": [
+      {
+        "command": "next-window",
+        "evidence": [
+          "src/session.cpp:85"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::select_previous_window": [
+      {
+        "command": "previous-window",
+        "evidence": [
+          "src/session.cpp:93"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "src/session.cpp:287"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/session.cpp:219"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::show_message": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/session.cpp:244"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/session.cpp:228"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Session::windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "src/session.cpp:43"
+        ],
+        "scope": "session"
+      }
+    ],
+    "libtmux::Window::kill": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "src/window.cpp:227"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::link_to": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "src/window.cpp:304"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::move_to": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "src/window.cpp:349"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::next_layout": [
+      {
+        "command": "next-layout",
+        "evidence": [
+          "src/window.cpp:261"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/window.cpp:372"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "src/window.cpp:364"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "src/window.cpp:94"
+        ],
+        "scope": "window"
+      }
+    ],
+    "libtmux::Window::previous_layout": [
+      {
+        "command": "previous-layout",
+        "evidence": [
+          "src/window.cpp:269"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::rename": [
+      {
+        "command": "rename-window",
+        "evidence": [
+          "src/window.cpp:187"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::resize": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "src/window.cpp:252"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::rotate": [
+      {
+        "command": "rotate-window",
+        "evidence": [
+          "src/window.cpp:277"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::select": [
+      {
+        "command": "select-window",
+        "evidence": [
+          "src/window.cpp:195"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::select_last_pane": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "src/window.cpp:285"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::select_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "src/window.cpp:240"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/window.cpp:386"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::show_message": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "src/window.cpp:213"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "src/window.cpp:165"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::swap_with": [
+      {
+        "command": "swap-window",
+        "evidence": [
+          "src/window.cpp:326"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::unlink": [
+      {
+        "command": "unlink-window",
+        "evidence": [
+          "src/window.cpp:315"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux::Window::unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "src/window.cpp:394"
+        ],
+        "scope": null
+      }
+    ]
+  }
+}

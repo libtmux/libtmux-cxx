@@ -1,0 +1,40 @@
+[
+  {
+    "port": "cxx",
+    "command": "run-shell",
+    "why": "The subprocess backend checks the daemon's version with run-shell -C before the first ordinary command it sends to a daemon, and remembers the answer until a fence finds the daemon replaced, so the check is the library's own and not a send of the method that triggers it. No method is credited with it for that reason; Server::validate_layouts, which reads the version as a step of its own, carries a claim that says when.",
+    "evidence": [
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "auto prepared = prepare_request(command, session, deadline.remaining(), output_limit);"
+        ]
+      },
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "auto checked = check_command(command, deadline.remaining());"
+        ]
+      },
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "auto checked = check_version(timeout);"
+        ]
+      },
+      {
+        "at": "src/backend.cpp",
+        "has": [
+          "auto endpoint = query_endpoint(policy().tmux_binary, connection(),"
+        ],
+        "within": "check_version"
+      },
+      {
+        "at": "src/support_versions.cpp",
+        "has": [
+          "probe.arguments.push_back(Argument{\"run-shell\"});"
+        ]
+      }
+    ]
+  }
+]

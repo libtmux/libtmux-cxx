@@ -1,0 +1,373 @@
+[
+  {
+    "port": "cxx",
+    "owner": "CommandOperation",
+    "names": [
+      "wait_for"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "These wait on a future, a deadline or the control connection's notifications; none sends tmux's wait-for.",
+    "evidence": [
+      {
+        "at": "include/libtmux/async.hpp",
+        "has": [
+          "wait_for(std::chrono::milliseconds timeout) const"
+        ]
+      },
+      {
+        "at": "include/libtmux/control.hpp",
+        "has": [
+          "wait_for_notifications(std::chrono::steady_clock::time_point deadline)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "CommandRuntime",
+    "names": [
+      "wait_ready_for"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_ready_for waits on the runtime's own readiness; it sends no wait-for.",
+    "evidence": [
+      {
+        "at": "include/libtmux/async.hpp",
+        "has": [
+          "wait_ready_for(std::chrono::milliseconds timeout)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Connection",
+    "names": [
+      "wait_for_notifications"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_for_notifications blocks for the next control-mode notification; it sends no wait-for.",
+    "evidence": [
+      {
+        "at": "include/libtmux/control.hpp",
+        "has": [
+          "wait_for_notifications(std::chrono::steady_clock::time_point deadline)"
+        ]
+      },
+      {
+        "at": "include/libtmux/notification.hpp",
+        "has": [
+          "wait_for_notifications(std::chrono::steady_clock::time_point deadline)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "NotificationWatch",
+    "names": [
+      "wait_for_notifications"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_for_notifications blocks for the next control-mode notification; it sends no wait-for.",
+    "evidence": [
+      {
+        "at": "include/libtmux/notification.hpp",
+        "has": [
+          "wait_for_notifications(std::chrono::steady_clock::time_point deadline)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Pane",
+    "names": [
+      "clear_history"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clear_history sends clear-history; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "clear-history\","
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Pane",
+    "names": [
+      "show_message"
+    ],
+    "commands": [
+      "show-messages"
+    ],
+    "kind": "other-command",
+    "why": "show_message shows its text with display-message, which has its own entry; it does not send show-messages.",
+    "evidence": [
+      {
+        "at": "src/pane.cpp",
+        "has": [
+          "std::vector<std::string> command{\"display-message\", \"-t\", pane_target(*this)};"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Pane",
+    "names": [
+      "wait_for_text"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_for_text polls the pane's captured text until it matches or a deadline passes; it does not send tmux's wait-for.",
+    "evidence": [
+      {
+        "at": "src/wait.cpp",
+        "has": [
+          "\"capture-pane\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Server",
+    "names": [
+      "kill_on_exit"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "no-send",
+    "why": "kill_on_exit only arms a ServerGuard around this server; the guard sends kill-server through kill() later, from kill_now or its destructor.",
+    "evidence": [
+      {
+        "at": "include/libtmux/server.hpp",
+        "has": [
+          "inline ServerGuard Server::kill_on_exit() const noexcept { return ServerGuard{*this}; }"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "ServerEnvironment",
+    "names": [
+      "remove"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "other-command",
+    "why": "remove marks a variable for removal from the environment of new processes with set-environment -r, and sends no kill-server.",
+    "evidence": [
+      {
+        "at": "src/server_handles.cpp",
+        "has": [
+          "set-environment"
+        ],
+        "within": "remove"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Server",
+    "names": [
+      "show_message"
+    ],
+    "commands": [
+      "show-messages"
+    ],
+    "kind": "other-command",
+    "why": "show_message shows its text with display-message, which has its own entry; it does not send show-messages.",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "display-message"
+        ],
+        "within": "show_message"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Server",
+    "names": [
+      "wait_for_text"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_for_text polls the pane's captured text until it matches or a deadline passes; it does not send tmux's wait-for.",
+    "evidence": [
+      {
+        "at": "src/wait.cpp",
+        "has": [
+          "\"capture-pane\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Session",
+    "names": [
+      "attach_command"
+    ],
+    "commands": [
+      "attach-session"
+    ],
+    "kind": "builds",
+    "why": "attach_command returns the attach command for the caller to run in a terminal; it sends nothing.",
+    "evidence": [
+      {
+        "at": "include/libtmux/entities.hpp",
+        "has": [
+          "expected<AttachCommand, CommandFailure> attach_command() const"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Session",
+    "names": [
+      "select_next_window",
+      "select_previous_window",
+      "select_last_window"
+    ],
+    "commands": [
+      "select-window"
+    ],
+    "kind": "other-command",
+    "why": "These send next-window, previous-window and last-window, which have their own entries, and not select-window.",
+    "evidence": [
+      {
+        "at": "src/session.cpp",
+        "has": [
+          "run({\"next-window\", \"-t\", session_target(*this)})"
+        ]
+      },
+      {
+        "at": "src/session.cpp",
+        "has": [
+          "run({\"previous-window\", \"-t\", session_target(*this)})"
+        ]
+      },
+      {
+        "at": "src/session.cpp",
+        "has": [
+          "run({\"last-window\", \"-t\", session_target(*this)})"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Session",
+    "names": [
+      "show_message"
+    ],
+    "commands": [
+      "show-messages"
+    ],
+    "kind": "other-command",
+    "why": "show_message shows its text with display-message, which has its own entry; it does not send show-messages.",
+    "evidence": [
+      {
+        "at": "src/session.cpp",
+        "has": [
+          "std::vector<std::string> command{\"display-message\", \"-t\", session_target(*this)};"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Window",
+    "names": [
+      "select_last_pane"
+    ],
+    "commands": [
+      "last-pane",
+      "last-window"
+    ],
+    "kind": "other-command",
+    "why": "select_last_pane sends select-pane -l, which has its own entry; there is no last-pane or last-window in it.",
+    "evidence": [
+      {
+        "at": "src/window.cpp",
+        "has": [
+          "run({\"select-pane\", \"-l\""
+        ],
+        "within": "select_last_pane"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Window",
+    "names": [
+      "show_message"
+    ],
+    "commands": [
+      "show-messages"
+    ],
+    "kind": "other-command",
+    "why": "show_message shows its text with display-message, which has its own entry; it does not send show-messages.",
+    "evidence": [
+      {
+        "at": "src/window.cpp",
+        "has": [
+          "display-message"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Chain",
+    "in": "include/libtmux/chain.hpp",
+    "kind": "builds",
+    "why": "A Chain adds each command to a batch that a later call sends.",
+    "evidence": [
+      {
+        "at": "include/libtmux/chain.hpp",
+        "has": [
+          "Chain& add(CommandRequest command)"
+        ]
+      },
+      {
+        "at": "include/libtmux/chain.hpp",
+        "has": [
+          "batch_.add("
+        ]
+      }
+    ]
+  }
+]
