@@ -428,4 +428,4 @@ $ uv run scripts/workspace_cli/verify_process.py \
     --output /tmp/cxx-workspace-process.json
 ```
 
-[ws-cli]: https://libtmux.org/en/cxx/latest/workspace/cli/
+[ws-cli]: https://libtmux.org/cxx/workspace/cli/

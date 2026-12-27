@@ -6,6 +6,6 @@ authors:
   orcid: "https://orcid.org/0000-0002-2568-415X"
 title: "libtmux-cxx"
 type: software
-url: "https://libtmux.org/en/cxx/"
+url: "https://libtmux.org/cxx/"
 repository-code: "https://github.com/libtmux/libtmux-cxx"
 license: MIT

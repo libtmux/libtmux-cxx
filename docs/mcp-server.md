@@ -724,4 +724,4 @@ an empty success: the first failed pane capture is surfaced as a tool error.
 No exception crosses the protocol boundary. Unexpected C++ failures become a
 generic internal JSON-RPC error while the detailed diagnostic stays on stderr.
 
-[mcp-tools]: https://libtmux.org/en/cxx/latest/mcp/tools/
+[mcp-tools]: https://libtmux.org/cxx/mcp/tools/

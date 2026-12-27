@@ -25,7 +25,7 @@ from pathlib import Path
 BEGIN = "<!-- BEGIN GENERATED TOOL INVENTORY -->"
 END = "<!-- END GENERATED TOOL INVENTORY -->"
 TOOLSETS = ("inspect", "manage", "execute", "teardown")
-TOOL_PAGE = "https://libtmux.org/en/cxx/latest/mcp/tools/{name}/"
+TOOL_PAGE = "https://libtmux.org/cxx/mcp/tools/{name}/"
 
 
 def capability_document(server: Path) -> dict[str, t.Any]:

@@ -48,7 +48,7 @@ The root `README.md` and each package README follow one scannable shape:
   its job in plain words:
 
   ```markdown
-  ### [`Server::run_chain`](https://libtmux.org/en/cxx/latest/reference/libtmux-server-run_chain/): several commands, one process
+  ### [`Server::run_chain`](https://libtmux.org/cxx/reference/libtmux-server-run_chain/): several commands, one process
   ```
 
 - **Under a heading.** Link sibling APIs on first mention, show the compiled

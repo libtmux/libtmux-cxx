@@ -15,7 +15,7 @@ pinned compatibility cells from 3.3a through 3.8, plus `master`.
 tmux release candidates are not supported: a feature can require one only until
 its release ships, and a candidate such as `X.Y-rcN` parses and ranks below
 `X.Y`. See
-[Release candidates](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates).
+[Release candidates](https://libtmux.org/tmux/guides/tmux-support/#release-candidates).
 
 ## How a release is refused
 
@@ -165,4 +165,4 @@ The library does not refuse a raw `split-window -p`; typed splits send
 3.7a. The [default `prefix !` binding](https://github.com/tmux/tmux/blob/3.7/key-bindings.c#L358)
 is itself a nameless `break-pane`, which no library check can reach.
 
-[ref-version]: https://libtmux.org/en/cxx/latest/reference/libtmux-version/
+[ref-version]: https://libtmux.org/cxx/reference/libtmux-version/

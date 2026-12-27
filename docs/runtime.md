@@ -219,10 +219,10 @@ Linux builds use numeric close actions; that fallback assumes no concurrent
 privileged increase of the hard descriptor limit. Ordinary concurrent
 allocation and soft-limit changes remain covered.
 
-[ref-commandoperation]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation/
-[ref-commandruntime]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandruntime/
-[ref-commandruntime-start]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandruntime-start/
-[ref-deliverystatus]: https://libtmux.org/en/cxx/latest/reference/libtmux-deliverystatus/
-[ref-failurekind]: https://libtmux.org/en/cxx/latest/reference/libtmux-failurekind/
-[ref-index]: https://libtmux.org/en/cxx/latest/reference/
-[ref-readystatus]: https://libtmux.org/en/cxx/latest/reference/libtmux-readystatus/
+[ref-commandoperation]: https://libtmux.org/cxx/reference/libtmux-commandoperation/
+[ref-commandruntime]: https://libtmux.org/cxx/reference/libtmux-commandruntime/
+[ref-commandruntime-start]: https://libtmux.org/cxx/reference/libtmux-commandruntime-start/
+[ref-deliverystatus]: https://libtmux.org/cxx/reference/libtmux-deliverystatus/
+[ref-failurekind]: https://libtmux.org/cxx/reference/libtmux-failurekind/
+[ref-index]: https://libtmux.org/cxx/reference/
+[ref-readystatus]: https://libtmux.org/cxx/reference/libtmux-readystatus/
