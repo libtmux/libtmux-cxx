@@ -1,99 +1,113 @@
 name: docs
 
-# Publishes this port's documentation to https://libtmux.org/cxx/, which
-# describes master. A `v*` release tag builds the same pages from master
-# again, so their install commands name the new release.
-#
-# libtmux/docs builds and publishes the tree, through two reusable workflows
-# pinned to one commit: port-docs.yml builds it from this repository's source,
-# and reusable-deploy.yml publishes it. Bump both pins together.
+# A trial of libtmux/docs' action: a push to the docs-action branch publishes to
+# the test sites, dev.libtmux.org and cf-dev.libtmux.org. A pull request is only
+# built and checked. A maintainer can put it online for three days:
+# gh workflow run docs.yml --ref docs-action -f pr=NUMBER
+# Not for the default branch.
 
 on:
-  pull_request:
   push:
-    branches: [master]
-    tags: ['v*']
+    branches: [docs-action]
+  pull_request:
   workflow_dispatch:
     inputs:
-      source-ref:
-        description: Exact source ref to build
-        required: true
-        default: master
-      publish:
-        description: Publish after the exact build passes
-        required: true
-        type: boolean
-        default: false
-
-# Hold one queue from source selection through publication: every publication
-# writes the same folder.
-concurrency:
-  group: >-
-    ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
-        && 'docs-publish' || format('docs-build-{0}', github.run_id) }}
-  queue: max
+      pr:
+        description: Pull request to preview. Empty builds and checks this branch.
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: docs-action-${{ inputs.pr || github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # Partial reruns can reuse artifacts. Re-run all jobs to publish again.
-  latest-attempt:
-    if: >-
-      ${{ github.event_name == 'push' ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish) }}
-    runs-on: ubuntu-latest
-    outputs:
-      attempt: ${{ steps.check.outputs.attempt }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
-            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
-            [[ "$head" == "$GITHUB_SHA" ]] || exit 0
-          fi
-          printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-
-  # A pull request builds the pages without publishing them; this port has no
-  # preview role.
-  build:
-    needs: latest-attempt
-    if: >-
-      ${{ !cancelled() && (needs.latest-attempt.result == 'skipped' ||
-          needs.latest-attempt.outputs.attempt == github.run_attempt) }}
-    uses: libtmux/docs/.github/workflows/port-docs.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
-    with:
-      port: cxx
-      source-ref: ${{ inputs.source-ref }}
-      publish: ${{ inputs.publish == true }}
-
-  # Every publication replaces the same folder.
-  publish:
-    needs: [build, latest-attempt]
-    if: >-
-      ${{ !cancelled() && needs.build.result == 'success' &&
-          needs.build.outputs.should-publish == 'true' &&
-          (needs.latest-attempt.result == 'skipped' ||
-           needs.latest-attempt.outputs.attempt == github.run_attempt) }}
-    concurrency:
-      group: docs-deploy-${{ github.repository }}
-      queue: max
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
+  docs:
+    if: ${{ !inputs.pr }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
-    with:
-      path-prefix: ${{ matrix.tree }}
-      artifact: docs-cxx-${{ matrix.version }}
-      version-kind: ${{ matrix.kind }}
-      port: cxx
-      version: ${{ matrix.version }}
-      environment: docs
-    secrets:
-      role-arn: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
-      bucket: ${{ secrets.LIBTMUX_DOCS_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
+        with:
+          version: 3.7c
+
+      - name: Install the C++ library the headers are read with
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --no-install-recommends --yes clang-18 clang-format-18 libc++-18-dev libc++abi-18-dev ninja-build
+      - name: Make that compiler the default
+        run: |
+          sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
+          sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
+          sudo update-alternatives --install /usr/bin/clang-format clang-format /usr/bin/clang-format-18 100
+      # The version libtmux/docs reads; see DOXYGEN_VERSION there.
+      - name: Install Doxygen
+        env:
+          VERSION: 1.18.0
+          SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+        run: |
+          archive=$RUNNER_TEMP/doxygen.tar.gz
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/doxygen/doxygen/releases/download/Release_${VERSION//./_}/doxygen-$VERSION.linux.bin.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "doxygen-$VERSION/bin/doxygen"
+          echo "$RUNNER_TEMP/doxygen-$VERSION/bin" >> "$GITHUB_PATH"
+      # The test site's role, in the account that production's role names.
+      - id: test-site
+        if: github.event_name == 'push'
+        env:
+          PRODUCTION_ROLE: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
+        run: |
+          account=${PRODUCTION_ROLE%%:role/*}
+          echo "::add-mask::${account##*:}"
+          echo "role-arn=$account:role/libtmux-org-dev-cxx-publisher" >> "$GITHUB_OUTPUT"
+      - id: docs
+        uses: libtmux/docs@c3340c3fb6754d513e8f0f83995a2c9d429b27c1
+        with:
+          port: cxx
+          prepare: |
+            OUTPUT_DIRECTORY=. doxygen Doxyfile
+          publish: ${{ github.event_name == 'push' }}
+          site: https://dev.libtmux.org
+          role-arn: ${{ steps.test-site.outputs.role-arn }}
+          bucket: s3.dev.libtmux.org
+          cloudflare-worker: libtmux-org-cf-dev-cxx
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Runs none of the pull request's code: it publishes what the job above built.
+  preview:
+    if: inputs.pr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - id: test-site
+        env:
+          PRODUCTION_ROLE: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
+        run: |
+          account=${PRODUCTION_ROLE%%:role/*}
+          echo "::add-mask::${account##*:}"
+          echo "role-arn=$account:role/libtmux-org-dev-cxx-preview-publisher" >> "$GITHUB_OUTPUT"
+      - uses: libtmux/docs/preview@c3340c3fb6754d513e8f0f83995a2c9d429b27c1
+        with:
+          port: cxx
+          pull-request: ${{ inputs.pr }}
+          site: https://dev.libtmux.org
+          role-arn: ${{ steps.test-site.outputs.role-arn }}
+          bucket: s3.dev.libtmux.org
