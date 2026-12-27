@@ -11,7 +11,7 @@
 
 # tmux-workspace
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/cxx/latest/workspace/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/cxx/workspace/)
 
 Load, capture and convert tmuxp-style workspace files from the command line.
 
@@ -265,24 +265,24 @@ $ cmake --build --preset cxx-dev \
 $ build/cxx-dev/apps/workspace/tmux-workspace --command-tree
 ```
 
-[ws-cli]: https://libtmux.org/en/cxx/latest/workspace/cli/
-[ws-guides]: https://libtmux.org/en/cxx/latest/workspace/guides/
-[ws-configuration]: https://libtmux.org/en/cxx/latest/workspace/configuration/
-[ws-ls]: https://libtmux.org/en/cxx/latest/workspace/cli/ls/
-[ws-search]: https://libtmux.org/en/cxx/latest/workspace/cli/search/
-[ws-load]: https://libtmux.org/en/cxx/latest/workspace/cli/load/
-[ws-freeze]: https://libtmux.org/en/cxx/latest/workspace/cli/freeze/
-[ws-convert]: https://libtmux.org/en/cxx/latest/workspace/cli/convert/
-[ws-import]: https://libtmux.org/en/cxx/latest/workspace/cli/import/
-[ws-edit]: https://libtmux.org/en/cxx/latest/workspace/cli/edit/
-[ws-debug-info]: https://libtmux.org/en/cxx/latest/workspace/cli/debug-info/
-[ws-shell]: https://libtmux.org/en/cxx/latest/workspace/cli/shell/
-[ws-completion]: https://libtmux.org/en/cxx/latest/workspace/cli/completion/
-[ws-inspect-guide]: https://libtmux.org/en/cxx/latest/workspace/guides/inspect-with-mcp/
+[ws-cli]: https://libtmux.org/cxx/workspace/cli/
+[ws-guides]: https://libtmux.org/cxx/workspace/guides/
+[ws-configuration]: https://libtmux.org/cxx/workspace/configuration/
+[ws-ls]: https://libtmux.org/cxx/workspace/cli/ls/
+[ws-search]: https://libtmux.org/cxx/workspace/cli/search/
+[ws-load]: https://libtmux.org/cxx/workspace/cli/load/
+[ws-freeze]: https://libtmux.org/cxx/workspace/cli/freeze/
+[ws-convert]: https://libtmux.org/cxx/workspace/cli/convert/
+[ws-import]: https://libtmux.org/cxx/workspace/cli/import/
+[ws-edit]: https://libtmux.org/cxx/workspace/cli/edit/
+[ws-debug-info]: https://libtmux.org/cxx/workspace/cli/debug-info/
+[ws-shell]: https://libtmux.org/cxx/workspace/cli/shell/
+[ws-completion]: https://libtmux.org/cxx/workspace/cli/completion/
+[ws-inspect-guide]: https://libtmux.org/cxx/workspace/guides/inspect-with-mcp/
 [docs-current]: ../../docs/workspace-cli.md#current-commands
 [docs-import]: ../../docs/workspace-cli.md#importing-workspaces
-[tool-list_sessions]: https://libtmux.org/en/cxx/latest/mcp/tools/list_sessions/
-[tool-list_windows]: https://libtmux.org/en/cxx/latest/mcp/tools/list_windows/
-[tool-list_panes]: https://libtmux.org/en/cxx/latest/mcp/tools/list_panes/
-[tool-capture_pane]: https://libtmux.org/en/cxx/latest/mcp/tools/capture_pane/
-[tool-wait_for_text]: https://libtmux.org/en/cxx/latest/mcp/tools/wait_for_text/
+[tool-list_sessions]: https://libtmux.org/cxx/mcp/tools/list_sessions/
+[tool-list_windows]: https://libtmux.org/cxx/mcp/tools/list_windows/
+[tool-list_panes]: https://libtmux.org/cxx/mcp/tools/list_panes/
+[tool-capture_pane]: https://libtmux.org/cxx/mcp/tools/capture_pane/
+[tool-wait_for_text]: https://libtmux.org/cxx/mcp/tools/wait_for_text/

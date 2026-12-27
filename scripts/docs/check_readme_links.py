@@ -16,13 +16,13 @@ reader. This checks the part that can be checked from a checkout:
 - no paragraph or list item renders past 240 characters, so a page stays
   scannable;
 - a tool name in a table row or list item of the MCP README links to its page
-  at `libtmux.org/en/cxx/latest/mcp/tools/<name>/`;
+  at `libtmux.org/cxx/mcp/tools/<name>/`;
 - each package README opens with the shared logo header, in a centred `div`,
   over art that exists.
 
 Public symbols come from the generated API pages, so a new declaration joins
 the rule without anyone editing a list here. A page for a symbol lives at
-`libtmux.org/en/cxx/latest/reference/libtmux-<name>/`; `--online` fetches every
+`libtmux.org/cxx/reference/libtmux-<name>/`; `--online` fetches every
 external link to prove the page exists, which a checkout cannot.
 
     uv run scripts/docs/check_readme_links.py
@@ -43,7 +43,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
 
-SITE = "https://libtmux.org/en/cxx/latest/"
+SITE = "https://libtmux.org/cxx/"
 REFERENCE = SITE + "reference/"
 REPOSITORY = "https://github.com/libtmux/libtmux-cxx"
 

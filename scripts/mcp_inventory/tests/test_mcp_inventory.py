@@ -83,7 +83,7 @@ def test_every_tool_links_to_its_page() -> None:
     block = mcp_inventory.inventory({"tools": TOOLS})
     definitions = [line for line in block.splitlines() if line.startswith("[tool-")]
     assert definitions[0] == (
-        "[tool-list_panes]: https://libtmux.org/en/cxx/latest/mcp/tools/list_panes/"
+        "[tool-list_panes]: https://libtmux.org/cxx/mcp/tools/list_panes/"
     )
     assert len(definitions) == len(TOOLS)
 

@@ -29,4 +29,4 @@ out of installed headers. Contract tests substitute a scripted executor to pin
 the argv an operation sends; integration tests check behaviour against real tmux.
 
 
-[ref-protocolerror]: https://libtmux.org/en/cxx/latest/reference/libtmux-protocolerror/
+[ref-protocolerror]: https://libtmux.org/cxx/reference/libtmux-protocolerror/

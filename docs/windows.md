@@ -202,5 +202,5 @@ or security boundary from other local psmux users.
 [psmux]: https://github.com/psmux/psmux
 [psmux-compatibility]: https://github.com/psmux/psmux/blob/master/docs/compatibility.md
 [psmux-integration]: https://github.com/psmux/psmux/blob/master/docs/integration.md
-[ref-executionpolicy]: https://libtmux.org/en/cxx/latest/reference/libtmux-executionpolicy/
-[ref-serverfeature]: https://libtmux.org/en/cxx/latest/reference/libtmux-serverfeature/
+[ref-executionpolicy]: https://libtmux.org/cxx/reference/libtmux-executionpolicy/
+[ref-serverfeature]: https://libtmux.org/cxx/reference/libtmux-serverfeature/

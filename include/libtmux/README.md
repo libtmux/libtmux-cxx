@@ -15,7 +15,7 @@ If it is not in this directory, it is not the contract. Everything under
 [`src/`](../../src/README.md) is free to change without notice; everything here
 is what a consumer may depend on.
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/cxx/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/cxx/)
 
 </div>
 
@@ -303,33 +303,33 @@ $ claude mcp add tmux \
 - [`src/`](../../src/README.md) — what implements this, and may change freely
 - [`tests/`](../../tests/README.md) — where each promise above is pinned
 
-[ref-index]: https://libtmux.org/en/cxx/latest/reference/
-[ref-server]: https://libtmux.org/en/cxx/latest/reference/libtmux-server/
-[ref-server-available]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-available/
-[ref-server-capabilities]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-capabilities/
-[ref-server-control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-control/
-[ref-servercapabilities]: https://libtmux.org/en/cxx/latest/reference/libtmux-servercapabilities/
-[ref-serverfeature]: https://libtmux.org/en/cxx/latest/reference/libtmux-serverfeature/
-[ref-test-scopedtmuxserver]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver/
-[ref-test-scopedtmuxserver-start]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver-start/
-[ref-test-teardownreport]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-teardownreport/
-[guide-start]: https://libtmux.org/en/cxx/latest/guides/getting-started/
-[guide-concepts]: https://libtmux.org/en/cxx/latest/concepts/
-[guide-testing]: https://libtmux.org/en/cxx/latest/guides/testing-with-libtmux/
-[ws-cli]: https://libtmux.org/en/cxx/latest/workspace/cli/
-[ws-load]: https://libtmux.org/en/cxx/latest/workspace/cli/load/
-[ws-configuration]: https://libtmux.org/en/cxx/latest/workspace/configuration/
-[mcp-index]: https://libtmux.org/en/cxx/latest/mcp/
-[mcp-tools]: https://libtmux.org/en/cxx/latest/mcp/tools/
-[mcp-guide]: https://libtmux.org/en/cxx/latest/mcp/guides/
-[mcp-toolset-inspect]: https://libtmux.org/en/cxx/latest/mcp/reference/libtmux-mcp-toolset-inspect/
-[ref-server-sessions]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-sessions/
-[ref-server-windows]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-windows/
-[ref-server-panes]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-panes/
-[ref-server-at_socket_path]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_socket_path/
-[ref-commandfailure]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandfailure/
-[ref-commandobserver]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandobserver/
-[ref-commandexecutor]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandexecutor/
-[ref-filterexpr]: https://libtmux.org/en/cxx/latest/reference/libtmux-filterexpr/
-[ref-expected]: https://libtmux.org/en/cxx/latest/reference/libtmux-expected/
+[ref-index]: https://libtmux.org/cxx/reference/
+[ref-server]: https://libtmux.org/cxx/reference/libtmux-server/
+[ref-server-available]: https://libtmux.org/cxx/reference/libtmux-server-available/
+[ref-server-capabilities]: https://libtmux.org/cxx/reference/libtmux-server-capabilities/
+[ref-server-control]: https://libtmux.org/cxx/reference/libtmux-server-control/
+[ref-servercapabilities]: https://libtmux.org/cxx/reference/libtmux-servercapabilities/
+[ref-serverfeature]: https://libtmux.org/cxx/reference/libtmux-serverfeature/
+[ref-test-scopedtmuxserver]: https://libtmux.org/cxx/reference/libtmux-test-scopedtmuxserver/
+[ref-test-scopedtmuxserver-start]: https://libtmux.org/cxx/reference/libtmux-test-scopedtmuxserver-start/
+[ref-test-teardownreport]: https://libtmux.org/cxx/reference/libtmux-test-teardownreport/
+[guide-start]: https://libtmux.org/cxx/guides/getting-started/
+[guide-concepts]: https://libtmux.org/cxx/concepts/
+[guide-testing]: https://libtmux.org/cxx/guides/testing-with-libtmux/
+[ws-cli]: https://libtmux.org/cxx/workspace/cli/
+[ws-load]: https://libtmux.org/cxx/workspace/cli/load/
+[ws-configuration]: https://libtmux.org/cxx/workspace/configuration/
+[mcp-index]: https://libtmux.org/cxx/mcp/
+[mcp-tools]: https://libtmux.org/cxx/mcp/tools/
+[mcp-guide]: https://libtmux.org/cxx/mcp/guides/
+[mcp-toolset-inspect]: https://libtmux.org/cxx/mcp/reference/libtmux-mcp-toolset-inspect/
+[ref-server-sessions]: https://libtmux.org/cxx/reference/libtmux-server-sessions/
+[ref-server-windows]: https://libtmux.org/cxx/reference/libtmux-server-windows/
+[ref-server-panes]: https://libtmux.org/cxx/reference/libtmux-server-panes/
+[ref-server-at_socket_path]: https://libtmux.org/cxx/reference/libtmux-server-at_socket_path/
+[ref-commandfailure]: https://libtmux.org/cxx/reference/libtmux-commandfailure/
+[ref-commandobserver]: https://libtmux.org/cxx/reference/libtmux-commandobserver/
+[ref-commandexecutor]: https://libtmux.org/cxx/reference/libtmux-commandexecutor/
+[ref-filterexpr]: https://libtmux.org/cxx/reference/libtmux-filterexpr/
+[ref-expected]: https://libtmux.org/cxx/reference/libtmux-expected/
 [windows-boundary]: https://github.com/libtmux/libtmux-cxx#windows-through-psmux

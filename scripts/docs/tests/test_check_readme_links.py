@@ -403,7 +403,7 @@ class LogoHeaderTest(unittest.TestCase):
 class ToolLinkTest(unittest.TestCase):
     """A tool name in a table row or list item links to its page."""
 
-    page = "https://libtmux.org/en/cxx/latest/mcp/tools/list_panes/"
+    page = "https://libtmux.org/cxx/mcp/tools/list_panes/"
     definition = f"[tool-list_panes]: {page}\n"
 
     def check(self, text: str) -> list[str]:
@@ -440,7 +440,7 @@ class ToolLinkTest(unittest.TestCase):
     def test_refuses_a_definition_that_points_elsewhere(self) -> None:
         """A `[tool-NAME]` label must name that tool's page."""
         found = self.check(
-            "[tool-list_panes]: https://libtmux.org/en/cxx/latest/mcp/tools/other/\n"
+            "[tool-list_panes]: https://libtmux.org/cxx/mcp/tools/other/\n"
         )
         self.assertEqual(len(found), 1)
         self.assertIn("not " + self.page, found[0])

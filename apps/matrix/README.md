@@ -77,6 +77,6 @@ The three connection lanes run the same build through
   [`ExecutionPolicy::tmux_binary`][ref-executionpolicy], so every measured
   command does too. The fixture alone would leave the commands uncounted.
 
-[ref-server]: https://libtmux.org/en/cxx/latest/reference/libtmux-server/
-[ref-server-over_control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-over_control/
-[ref-executionpolicy]: https://libtmux.org/en/cxx/latest/reference/libtmux-executionpolicy/
+[ref-server]: https://libtmux.org/cxx/reference/libtmux-server/
+[ref-server-over_control]: https://libtmux.org/cxx/reference/libtmux-server-over_control/
+[ref-executionpolicy]: https://libtmux.org/cxx/reference/libtmux-executionpolicy/

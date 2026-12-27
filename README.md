@@ -12,7 +12,7 @@
   <p><strong>Drive tmux from C++: typed, value-semantic control over servers, sessions, windows, and panes.</strong></p>
   <p>
     <a href="https://github.com/libtmux/libtmux-cxx/actions/workflows/ci.yml"><img src="https://github.com/libtmux/libtmux-cxx/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-    <a href="https://libtmux.org/en/cxx/"><img src="https://img.shields.io/badge/docs-libtmux.org-0b7285" alt="libtmux.org"></a>
+    <a href="https://libtmux.org/cxx/"><img src="https://img.shields.io/badge/docs-libtmux.org-0b7285" alt="libtmux.org"></a>
     <a href="https://github.com/libtmux/libtmux-cxx/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
     <a href="#support-and-status"><img src="https://img.shields.io/badge/C%2B%2B-23%20%7C%2020-blue.svg" alt="C++23 or C++20"></a>
   </p>
@@ -1297,7 +1297,7 @@ $ claude mcp add tmux \
 - **Pre-1.0.** The public API can change without a deprecation period.
   Each release's [changelog](CHANGELOG.md) lists breaking changes.
 - **tmux 3.3a or newer.** `tmux 3.3` and
-  [release candidates](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates)
+  [release candidates](https://libtmux.org/tmux/guides/tmux-support/#release-candidates)
   are below the floor ([`Version`][ref-version] orders `3.7 < 3.7a < 3.7b`).
   Older daemons fail with [`FailureKind::unsupported`][ref-failurekind] before
   dispatch ([`Server::check_release()`][ref-server-check_release]).
@@ -1363,7 +1363,7 @@ $ ctest --preset windows-psmux --no-tests=error
 
 Use these packages with AI tools as you like. When contributing, check what you
 submit and wait for a maintainer's invitation before preparing a pull request.
-See the [AI policy](https://libtmux.org/en/meta/ai-policy/), also kept as
+See the [AI policy](https://libtmux.org/meta/ai-policy/), also kept as
 [AI_POLICY.md](https://github.com/libtmux/.github/blob/HEAD/AI_POLICY.md).
 
 ## Contributing
@@ -1383,110 +1383,110 @@ Other language ports and companion APIs are indexed at
 
 [example-api-build]: examples/api/README.md#build-a-standalone-consumer
 [example-capture-refusal]: tests/compile/capture_lines_refuses_a_temporary.cpp
-[guide-concepts]: https://libtmux.org/en/cxx/latest/concepts/
-[guide-start]: https://libtmux.org/en/cxx/latest/guides/getting-started/
-[guide-testing]: https://libtmux.org/en/cxx/latest/guides/testing-with-libtmux/
+[guide-concepts]: https://libtmux.org/cxx/concepts/
+[guide-start]: https://libtmux.org/cxx/guides/getting-started/
+[guide-testing]: https://libtmux.org/cxx/guides/testing-with-libtmux/
 [libtmux]: https://libtmux.git-pull.com
-[mcp-guide]: https://libtmux.org/en/cxx/latest/mcp/guides/
-[mcp-index]: https://libtmux.org/en/cxx/latest/mcp/
-[mcp-tools]: https://libtmux.org/en/cxx/latest/mcp/tools/
-[mcp-toolset-inspect]: https://libtmux.org/en/cxx/latest/mcp/reference/libtmux-mcp-toolset-inspect/
+[mcp-guide]: https://libtmux.org/cxx/mcp/guides/
+[mcp-index]: https://libtmux.org/cxx/mcp/
+[mcp-tools]: https://libtmux.org/cxx/mcp/tools/
+[mcp-toolset-inspect]: https://libtmux.org/cxx/mcp/reference/libtmux-mcp-toolset-inspect/
 [psmux]: https://github.com/psmux/psmux
-[ref-bad_expected_access]: https://libtmux.org/en/cxx/latest/reference/libtmux-bad_expected_access/
-[ref-boolfieldhandle]: https://libtmux.org/en/cxx/latest/reference/libtmux-boolfieldhandle/
-[ref-capture_lines]: https://libtmux.org/en/cxx/latest/reference/libtmux-capture_lines/
-[ref-captureoptions]: https://libtmux.org/en/cxx/latest/reference/libtmux-captureoptions/
-[ref-chain]: https://libtmux.org/en/cxx/latest/reference/libtmux-chain/
-[ref-children_of]: https://libtmux.org/en/cxx/latest/reference/libtmux-children_of/
-[ref-commandbatch]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandbatch/
-[ref-command-sender]: https://libtmux.org/en/cxx/latest/reference/libtmux-command_sender/
-[ref-commandfailure]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandfailure/
-[ref-commandoperation-request_cancel]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation-request_cancel/
-[ref-commandoperation-wait_for]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation-wait_for/
-[ref-commandoperation]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandoperation/
-[ref-commandruntime-close]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandruntime-close/
-[ref-commandruntime-dispatch_ready]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandruntime-dispatch_ready/
-[ref-commandruntime]: https://libtmux.org/en/cxx/latest/reference/libtmux-commandruntime/
-[ref-connection-events]: https://libtmux.org/en/cxx/latest/reference/libtmux-connection-events/
-[ref-connection]: https://libtmux.org/en/cxx/latest/reference/libtmux-connection/
-[ref-deliverystatus]: https://libtmux.org/en/cxx/latest/reference/libtmux-deliverystatus/
-[ref-exactly_one]: https://libtmux.org/en/cxx/latest/reference/libtmux-exactly_one/
-[ref-exactly_one_owned]: https://libtmux.org/en/cxx/latest/reference/libtmux-exactly_one_owned/
-[ref-expected]: https://libtmux.org/en/cxx/latest/reference/libtmux-expected/
-[ref-failurekind]: https://libtmux.org/en/cxx/latest/reference/libtmux-failurekind/
-[ref-filterexpr]: https://libtmux.org/en/cxx/latest/reference/libtmux-filterexpr/
-[ref-first]: https://libtmux.org/en/cxx/latest/reference/libtmux-first/
-[ref-first_owned]: https://libtmux.org/en/cxx/latest/reference/libtmux-first_owned/
-[ref-index]: https://libtmux.org/en/cxx/latest/reference/
-[ref-matching]: https://libtmux.org/en/cxx/latest/reference/libtmux-matching/
-[ref-notificationwatch]: https://libtmux.org/en/cxx/latest/reference/libtmux-notificationwatch/
-[ref-numberfieldhandle]: https://libtmux.org/en/cxx/latest/reference/libtmux-numberfieldhandle/
-[ref-optionentry]: https://libtmux.org/en/cxx/latest/reference/libtmux-optionentry/
-[ref-pane-break_out]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-break_out/
-[ref-pane-capture]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-capture/
-[ref-pane-expand]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-expand/
-[ref-pane-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-kill/
-[ref-pane-send_line]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-send_line/
-[ref-pane-session]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-session/
-[ref-pane-set_width]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-set_width/
-[ref-pane-wait_for_text]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-wait_for_text/
-[ref-pane-window]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane-window/
-[ref-pane]: https://libtmux.org/en/cxx/latest/reference/libtmux-pane/
-[ref-parent_of]: https://libtmux.org/en/cxx/latest/reference/libtmux-parent_of/
-[ref-parse]: https://libtmux.org/en/cxx/latest/reference/libtmux-parse/
-[ref-server-at_default]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_default/
-[ref-server-at_socket_name]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_socket_name/
-[ref-server-at_socket_path]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-at_socket_path/
-[ref-server-available]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-available/
-[ref-server-capabilities]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-capabilities/
-[ref-server-check_release]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-check_release/
-[ref-server-control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-control/
-[ref-server-from_env]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-from_env/
-[ref-server-kill_on_exit]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-kill_on_exit/
-[ref-server-new_session]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-new_session/
-[ref-server-over_control]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-over_control/
-[ref-server-panes]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-panes/
-[ref-server-run]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run/
-[ref-server-run_batch]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run_batch/
-[ref-server-run_chain]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-run_chain/
-[ref-server-sessions]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-sessions/
-[ref-server-startable_at_socket_path]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-startable_at_socket_path/
-[ref-server-try_submit]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-try_submit/
-[ref-server-windows]: https://libtmux.org/en/cxx/latest/reference/libtmux-server-windows/
-[ref-serveroptions-set_global_hook]: https://libtmux.org/en/cxx/latest/reference/libtmux-serveroptions-set_global_hook/
-[ref-server]: https://libtmux.org/en/cxx/latest/reference/libtmux-server/
-[ref-servercapabilities]: https://libtmux.org/en/cxx/latest/reference/libtmux-servercapabilities/
-[ref-serverfeature]: https://libtmux.org/en/cxx/latest/reference/libtmux-serverfeature/
-[ref-session-hooks]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-hooks/
-[ref-session-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-kill/
-[ref-session-new_window]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-new_window/
-[ref-session-option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-option/
-[ref-session-set_hook]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-set_hook/
-[ref-session-set_option]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-set_option/
-[ref-session-windows]: https://libtmux.org/en/cxx/latest/reference/libtmux-session-windows/
-[ref-session]: https://libtmux.org/en/cxx/latest/reference/libtmux-session/
-[ref-stringfieldhandle]: https://libtmux.org/en/cxx/latest/reference/libtmux-stringfieldhandle/
-[ref-test-scopedtmuxserver-start]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver-start/
-[ref-test-scopedtmuxserver]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-scopedtmuxserver/
-[ref-test-socketnamespace]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-socketnamespace/
-[ref-test-teardownreport]: https://libtmux.org/en/cxx/latest/reference/libtmux-test-teardownreport/
-[ref-version]: https://libtmux.org/en/cxx/latest/reference/libtmux-version/
-[ref-waitoptions]: https://libtmux.org/en/cxx/latest/reference/libtmux-waitoptions/
-[ref-waitpath]: https://libtmux.org/en/cxx/latest/reference/libtmux-waitpath/
-[ref-waitresult]: https://libtmux.org/en/cxx/latest/reference/libtmux-waitresult/
-[ref-window-kill]: https://libtmux.org/en/cxx/latest/reference/libtmux-window-kill/
-[ref-window-panes]: https://libtmux.org/en/cxx/latest/reference/libtmux-window-panes/
-[ref-window-refresh]: https://libtmux.org/en/cxx/latest/reference/libtmux-window-refresh/
-[ref-window-resize]: https://libtmux.org/en/cxx/latest/reference/libtmux-window-resize/
-[ref-window-split]: https://libtmux.org/en/cxx/latest/reference/libtmux-window-split/
-[ref-window]: https://libtmux.org/en/cxx/latest/reference/libtmux-window/
+[ref-bad_expected_access]: https://libtmux.org/cxx/reference/libtmux-bad_expected_access/
+[ref-boolfieldhandle]: https://libtmux.org/cxx/reference/libtmux-boolfieldhandle/
+[ref-capture_lines]: https://libtmux.org/cxx/reference/libtmux-capture_lines/
+[ref-captureoptions]: https://libtmux.org/cxx/reference/libtmux-captureoptions/
+[ref-chain]: https://libtmux.org/cxx/reference/libtmux-chain/
+[ref-children_of]: https://libtmux.org/cxx/reference/libtmux-children_of/
+[ref-commandbatch]: https://libtmux.org/cxx/reference/libtmux-commandbatch/
+[ref-command-sender]: https://libtmux.org/cxx/reference/libtmux-command_sender/
+[ref-commandfailure]: https://libtmux.org/cxx/reference/libtmux-commandfailure/
+[ref-commandoperation-request_cancel]: https://libtmux.org/cxx/reference/libtmux-commandoperation-request_cancel/
+[ref-commandoperation-wait_for]: https://libtmux.org/cxx/reference/libtmux-commandoperation-wait_for/
+[ref-commandoperation]: https://libtmux.org/cxx/reference/libtmux-commandoperation/
+[ref-commandruntime-close]: https://libtmux.org/cxx/reference/libtmux-commandruntime-close/
+[ref-commandruntime-dispatch_ready]: https://libtmux.org/cxx/reference/libtmux-commandruntime-dispatch_ready/
+[ref-commandruntime]: https://libtmux.org/cxx/reference/libtmux-commandruntime/
+[ref-connection-events]: https://libtmux.org/cxx/reference/libtmux-connection-events/
+[ref-connection]: https://libtmux.org/cxx/reference/libtmux-connection/
+[ref-deliverystatus]: https://libtmux.org/cxx/reference/libtmux-deliverystatus/
+[ref-exactly_one]: https://libtmux.org/cxx/reference/libtmux-exactly_one/
+[ref-exactly_one_owned]: https://libtmux.org/cxx/reference/libtmux-exactly_one_owned/
+[ref-expected]: https://libtmux.org/cxx/reference/libtmux-expected/
+[ref-failurekind]: https://libtmux.org/cxx/reference/libtmux-failurekind/
+[ref-filterexpr]: https://libtmux.org/cxx/reference/libtmux-filterexpr/
+[ref-first]: https://libtmux.org/cxx/reference/libtmux-first/
+[ref-first_owned]: https://libtmux.org/cxx/reference/libtmux-first_owned/
+[ref-index]: https://libtmux.org/cxx/reference/
+[ref-matching]: https://libtmux.org/cxx/reference/libtmux-matching/
+[ref-notificationwatch]: https://libtmux.org/cxx/reference/libtmux-notificationwatch/
+[ref-numberfieldhandle]: https://libtmux.org/cxx/reference/libtmux-numberfieldhandle/
+[ref-optionentry]: https://libtmux.org/cxx/reference/libtmux-optionentry/
+[ref-pane-break_out]: https://libtmux.org/cxx/reference/libtmux-pane-break_out/
+[ref-pane-capture]: https://libtmux.org/cxx/reference/libtmux-pane-capture/
+[ref-pane-expand]: https://libtmux.org/cxx/reference/libtmux-pane-expand/
+[ref-pane-kill]: https://libtmux.org/cxx/reference/libtmux-pane-kill/
+[ref-pane-send_line]: https://libtmux.org/cxx/reference/libtmux-pane-send_line/
+[ref-pane-session]: https://libtmux.org/cxx/reference/libtmux-pane-session/
+[ref-pane-set_width]: https://libtmux.org/cxx/reference/libtmux-pane-set_width/
+[ref-pane-wait_for_text]: https://libtmux.org/cxx/reference/libtmux-pane-wait_for_text/
+[ref-pane-window]: https://libtmux.org/cxx/reference/libtmux-pane-window/
+[ref-pane]: https://libtmux.org/cxx/reference/libtmux-pane/
+[ref-parent_of]: https://libtmux.org/cxx/reference/libtmux-parent_of/
+[ref-parse]: https://libtmux.org/cxx/reference/libtmux-parse/
+[ref-server-at_default]: https://libtmux.org/cxx/reference/libtmux-server-at_default/
+[ref-server-at_socket_name]: https://libtmux.org/cxx/reference/libtmux-server-at_socket_name/
+[ref-server-at_socket_path]: https://libtmux.org/cxx/reference/libtmux-server-at_socket_path/
+[ref-server-available]: https://libtmux.org/cxx/reference/libtmux-server-available/
+[ref-server-capabilities]: https://libtmux.org/cxx/reference/libtmux-server-capabilities/
+[ref-server-check_release]: https://libtmux.org/cxx/reference/libtmux-server-check_release/
+[ref-server-control]: https://libtmux.org/cxx/reference/libtmux-server-control/
+[ref-server-from_env]: https://libtmux.org/cxx/reference/libtmux-server-from_env/
+[ref-server-kill_on_exit]: https://libtmux.org/cxx/reference/libtmux-server-kill_on_exit/
+[ref-server-new_session]: https://libtmux.org/cxx/reference/libtmux-server-new_session/
+[ref-server-over_control]: https://libtmux.org/cxx/reference/libtmux-server-over_control/
+[ref-server-panes]: https://libtmux.org/cxx/reference/libtmux-server-panes/
+[ref-server-run]: https://libtmux.org/cxx/reference/libtmux-server-run/
+[ref-server-run_batch]: https://libtmux.org/cxx/reference/libtmux-server-run_batch/
+[ref-server-run_chain]: https://libtmux.org/cxx/reference/libtmux-server-run_chain/
+[ref-server-sessions]: https://libtmux.org/cxx/reference/libtmux-server-sessions/
+[ref-server-startable_at_socket_path]: https://libtmux.org/cxx/reference/libtmux-server-startable_at_socket_path/
+[ref-server-try_submit]: https://libtmux.org/cxx/reference/libtmux-server-try_submit/
+[ref-server-windows]: https://libtmux.org/cxx/reference/libtmux-server-windows/
+[ref-serveroptions-set_global_hook]: https://libtmux.org/cxx/reference/libtmux-serveroptions-set_global_hook/
+[ref-server]: https://libtmux.org/cxx/reference/libtmux-server/
+[ref-servercapabilities]: https://libtmux.org/cxx/reference/libtmux-servercapabilities/
+[ref-serverfeature]: https://libtmux.org/cxx/reference/libtmux-serverfeature/
+[ref-session-hooks]: https://libtmux.org/cxx/reference/libtmux-session-hooks/
+[ref-session-kill]: https://libtmux.org/cxx/reference/libtmux-session-kill/
+[ref-session-new_window]: https://libtmux.org/cxx/reference/libtmux-session-new_window/
+[ref-session-option]: https://libtmux.org/cxx/reference/libtmux-session-option/
+[ref-session-set_hook]: https://libtmux.org/cxx/reference/libtmux-session-set_hook/
+[ref-session-set_option]: https://libtmux.org/cxx/reference/libtmux-session-set_option/
+[ref-session-windows]: https://libtmux.org/cxx/reference/libtmux-session-windows/
+[ref-session]: https://libtmux.org/cxx/reference/libtmux-session/
+[ref-stringfieldhandle]: https://libtmux.org/cxx/reference/libtmux-stringfieldhandle/
+[ref-test-scopedtmuxserver-start]: https://libtmux.org/cxx/reference/libtmux-test-scopedtmuxserver-start/
+[ref-test-scopedtmuxserver]: https://libtmux.org/cxx/reference/libtmux-test-scopedtmuxserver/
+[ref-test-socketnamespace]: https://libtmux.org/cxx/reference/libtmux-test-socketnamespace/
+[ref-test-teardownreport]: https://libtmux.org/cxx/reference/libtmux-test-teardownreport/
+[ref-version]: https://libtmux.org/cxx/reference/libtmux-version/
+[ref-waitoptions]: https://libtmux.org/cxx/reference/libtmux-waitoptions/
+[ref-waitpath]: https://libtmux.org/cxx/reference/libtmux-waitpath/
+[ref-waitresult]: https://libtmux.org/cxx/reference/libtmux-waitresult/
+[ref-window-kill]: https://libtmux.org/cxx/reference/libtmux-window-kill/
+[ref-window-panes]: https://libtmux.org/cxx/reference/libtmux-window-panes/
+[ref-window-refresh]: https://libtmux.org/cxx/reference/libtmux-window-refresh/
+[ref-window-resize]: https://libtmux.org/cxx/reference/libtmux-window-resize/
+[ref-window-split]: https://libtmux.org/cxx/reference/libtmux-window-split/
+[ref-window]: https://libtmux.org/cxx/reference/libtmux-window/
 [tmuxp]: https://tmuxp.git-pull.com
-[topic-errors]: https://libtmux.org/en/cxx/latest/topics/errors-and-exceptions/
-[topic-options]: https://libtmux.org/en/cxx/latest/topics/options-and-hooks/
-[topic-pane]: https://libtmux.org/en/cxx/latest/topics/pane-interaction/
-[topic-queries]: https://libtmux.org/en/cxx/latest/concepts/queries/
-[topic-transports]: https://libtmux.org/en/cxx/latest/concepts/transports/
-[topic-waiting]: https://libtmux.org/en/cxx/latest/topics/waiting-and-retry/
-[ws-cli]: https://libtmux.org/en/cxx/latest/workspace/cli/
-[ws-configuration]: https://libtmux.org/en/cxx/latest/workspace/configuration/
-[ws-load]: https://libtmux.org/en/cxx/latest/workspace/cli/load/
+[topic-errors]: https://libtmux.org/cxx/topics/errors-and-exceptions/
+[topic-options]: https://libtmux.org/cxx/topics/options-and-hooks/
+[topic-pane]: https://libtmux.org/cxx/topics/pane-interaction/
+[topic-queries]: https://libtmux.org/cxx/concepts/queries/
+[topic-transports]: https://libtmux.org/cxx/concepts/transports/
+[topic-waiting]: https://libtmux.org/cxx/topics/waiting-and-retry/
+[ws-cli]: https://libtmux.org/cxx/workspace/cli/
+[ws-configuration]: https://libtmux.org/cxx/workspace/configuration/
+[ws-load]: https://libtmux.org/cxx/workspace/cli/load/
