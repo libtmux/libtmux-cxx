@@ -176,9 +176,9 @@ jobs:
       # branch such as master is rebuilt when it moves instead of freezing the
       # lane at whatever the first run built.
       - name: Build tmux ${{ matrix.tmux }}
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.tmux }}
+          version: ${{ matrix.tmux }}
           add-to-path: "true"
 
       # Pinned by commit: v3.24, https://github.com/mxschmitt/action-tmate/commit/35b54af.
@@ -273,16 +273,17 @@ jobs:
 
       - name: Build the supported client
         id: client
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.client-tmux }}
+          version: ${{ matrix.client-tmux }}
           add-to-path: "true"
 
       - name: Build the rejected daemon
         id: rejected
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.rejected-tmux }}
+          version: ${{ matrix.rejected-tmux }}
+          add-to-path: "false"
 
       - name: Print the client tmux version
         run: tmux -V

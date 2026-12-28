@@ -322,14 +322,14 @@ class CheckTest(unittest.TestCase):
 
     def test_a_shared_action_pinned_to_a_branch_or_tag_is_flagged(self) -> None:
         """A moving ref lets the action change under a passing job."""
-        for ref in ("main", "v1", ACTION_SHA[:12]):
-            with self.subTest(ref=ref):
-                self.write(
-                    ".github/workflows/action.yml",
-                    "jobs:\n  build:\n    steps:\n"
-                    f"      - uses: libtmux/.github/actions/build-tmux@{ref}\n",
-                )
-                self.assertFlags(
-                    ".github/workflows/action.yml:4 pins "
-                    f"libtmux/.github/actions/build-tmux to {ref}, not a full commit"
-                )
+        for action in ("libtmux/setup-tmux", "libtmux/.github/actions/apt-get"):
+            for ref in ("main", "v1", ACTION_SHA[:12]):
+                with self.subTest(action=action, ref=ref):
+                    self.write(
+                        ".github/workflows/action.yml",
+                        f"jobs:\n  build:\n    steps:\n      - uses: {action}@{ref}\n",
+                    )
+                    self.assertFlags(
+                        ".github/workflows/action.yml:4 pins "
+                        f"{action} to {ref}, not a full commit"
+                    )
