@@ -22,7 +22,7 @@ was recorded as it landed.
 ### Examples
 
 - `examples/05-readme.cpp` now finds the editor pane on systems where
-  `sleep` is a multicall binary, including Ubuntu 26.04 with uutils.
+  `sleep` is a multicall binary, including Ubuntu 26.04 with uutils. (#285)
 
 ## 0.2.0 (2026-12-19)
 
