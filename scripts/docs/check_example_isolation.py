@@ -44,9 +44,9 @@ GIVEN = re.compile(r"^//\s*Given:\s*(?P<declarations>.+?)\s*$")
 INCLUDE = re.compile(r'^\s*#include\s+([<"].+?[>"])\s*$', re.MULTILINE)
 AUTO_TYPED = re.compile(r"\bauto\b")
 
-# The example's own directory is the harness. A reader has no scratch_server.hpp,
-# so a region that needs it is a region that cannot be pasted.
-HARNESS_HEADERS = frozenset({'"scratch_server.hpp"'})
+# Only the harness needs these headers. Extracting the includes drops the
+# __APPLE__ guard around the dyld header.
+HARNESS_HEADERS = frozenset({'"scratch_server.hpp"', "<mach-o/dyld.h>"})
 
 
 def declarations(body: str) -> tuple[list[str], str]:

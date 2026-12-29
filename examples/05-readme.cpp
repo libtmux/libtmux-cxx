@@ -22,12 +22,21 @@
 #include <utility>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+
 #include <libtmux/libtmux.hpp>
 #include <libtmux/testing/scoped_server.hpp>
 
 #include "scratch_server.hpp"
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view{argv[1]} == "--editor-stand-in") {
+    std::this_thread::sleep_for(std::chrono::seconds{300});
+    return 0;
+  }
+
   const example::ScratchServer scratch = example::ScratchServer::open();
   const libtmux::Server& server = scratch.get();
 
@@ -105,13 +114,25 @@ int main() {
     }
   }
 
-  // tmux reports the foreground program. A copy named nvim lets the filter
-  // find it without requiring an editor to be installed.
-  const auto sleeper =
-      std::filesystem::exists("/bin/sleep") ? "/bin/sleep" : "/usr/bin/sleep";
+  // tmux needs to see nvim. A renamed multicall sleep, such as uutils,
+  // dispatches on that name and exits before the filter can match it.
+#if defined(__APPLE__)
+  std::uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::vector<char> path(size);
+  if (_NSGetExecutablePath(path.data(), &size) != 0) {
+    std::cerr << "cannot locate the example executable\n";
+    return 1;
+  }
+  const auto executable = path.data();
+#elif defined(__linux__)
+  const auto executable = "/proc/self/exe";
+#else
+  const auto executable = argv[0];
+#endif
   const auto editor_directory = scratch.socket_path().parent_path();
   std::error_code editor_error;
-  std::filesystem::copy_file(sleeper, editor_directory / "nvim", editor_error);
+  std::filesystem::copy_file(executable, editor_directory / "nvim", editor_error);
   if (editor_error) {
     std::cerr << std::format("cannot copy the editor stand-in: {}\n",
                              editor_error.message());
@@ -120,7 +141,7 @@ int main() {
   const auto editing_window = session.new_window({
       .name = "editing",
       .start_directory = editor_directory.string(),
-      .shell_command = "exec ./nvim 300",
+      .shell_command = "exec ./nvim --editor-stand-in",
   });
   if (!editing_window.has_value()) {
     std::cerr << std::format("{}\n", editing_window.error());
