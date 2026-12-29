@@ -1,0 +1,72 @@
+{
+  "workspace": {
+    "repo": "libtmux/libtmux-cxx",
+    "revision": "c24483697c34613dfd66ddb390aabdca12366807",
+    "verbs": [
+      "load",
+      "freeze",
+      "convert"
+    ],
+    "formats": [
+      "YAML",
+      "JSON"
+    ],
+    "checks": [
+      {
+        "path": "apps/workspace/src/cli.cpp",
+        "find": [
+          {
+            "text": "add_subcommand(\"load\"",
+            "line": 193
+          },
+          {
+            "text": "add_subcommand(\"freeze\"",
+            "line": 223
+          },
+          {
+            "text": "add_subcommand(\"convert\"",
+            "line": 232
+          }
+        ],
+        "absent": []
+      },
+      {
+        "path": "apps/workspace/src/services.cpp",
+        "find": [
+          {
+            "text": "for (const auto* extension : {\".yaml\", \".yml\", \".json\"})",
+            "line": 304
+          }
+        ],
+        "absent": []
+      }
+    ]
+  },
+  "mcp": {
+    "repo": "libtmux/libtmux-cxx",
+    "revision": "c24483697c34613dfd66ddb390aabdca12366807",
+    "protocol": {
+      "name": "Model Context Protocol",
+      "href": "https://modelcontextprotocol.io/"
+    },
+    "checks": [
+      {
+        "path": "apps/mcp/README.md",
+        "find": [
+          {
+            "text": "speaks newline-delimited JSON-RPC over stdio",
+            "line": 18
+          }
+        ],
+        "absent": []
+      },
+      {
+        "path": "apps/mcp/CMakeLists.txt",
+        "find": [],
+        "absent": [
+          "modelcontextprotocol"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcp": {
+    "missing": "No C++ program that uses the MCP consumer is an example its CI runs. The CI-run code, apps/mcp/tests/mcp_test.cpp, is a gtest suite built on the repository's ScopedTmuxServer, so an excerpt of it does not stand alone. The port must supply a standalone program that its CI runs."
+  },
+  "workspace": {
+    "missing": "No C++ program that loads a workspace is an example its CI runs. The only CI-run code that holds a workspace file, examples/workspace/tests/tmuxp_test.cpp, is a gtest suite, and the file it holds is a string in that test. The port must supply a standalone program that its CI runs."
+  }
+}
