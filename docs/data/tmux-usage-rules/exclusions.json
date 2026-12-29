@@ -1,0 +1,54 @@
+[
+  {
+    "port": "cxx",
+    "owner": "Pane",
+    "names": [
+      "wait_for_text"
+    ],
+    "commands": [
+      "display-message"
+    ],
+    "why": "wait_for_text asks display-message for the session name only when the wait was not given one.",
+    "evidence": [
+      {
+        "at": "src/wait.cpp",
+        "has": [
+          "if (!wait.session_known)"
+        ]
+      },
+      {
+        "at": "src/wait.cpp",
+        "has": [
+          "\"display-message\""
+        ],
+        "within": "perform"
+      }
+    ]
+  },
+  {
+    "port": "cxx",
+    "owner": "Server",
+    "names": [
+      "session"
+    ],
+    "commands": [
+      "list-sessions"
+    ],
+    "why": "session lists every session only in its Windows build, which talks to psmux; elsewhere it reads the one session with describe.",
+    "evidence": [
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "auto owned = sessions();"
+        ],
+        "within": "session"
+      },
+      {
+        "at": "src/server.cpp",
+        "has": [
+          "return detail::describe<Session>(backend_, target);"
+        ]
+      }
+    ]
+  }
+]

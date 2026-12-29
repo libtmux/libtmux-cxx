@@ -37,6 +37,8 @@ exclude_patterns = [
     "decisions/**",
     "design/**",
     "evidence/**",
+    "overrides/**",
+    "pages/**",
     "plans/**",
     "superpowers/**",
 ]

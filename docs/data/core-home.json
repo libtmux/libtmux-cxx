@@ -1,0 +1,21 @@
+{
+  "objects": {
+    "server": "libtmux::Server",
+    "session": "libtmux::Session",
+    "window": "libtmux::Window",
+    "pane": "libtmux::Pane"
+  },
+  "capabilities": {
+    "objects": "libtmux::Pane",
+    "ids": "libtmux::EntityId",
+    "queries": "libtmux::FilterExpr",
+    "errors": "libtmux::CommandFailure",
+    "traversal": "libtmux::Server::panes",
+    "test-fixtures": "libtmux::test::ScopedTmuxServer",
+    "argv": "libtmux::CommandRequest",
+    "servers": "libtmux::Server",
+    "send-keys": "libtmux::Pane::send_key",
+    "control-mode": "libtmux::Server::control",
+    "capture": "libtmux::Pane::capture"
+  }
+}
