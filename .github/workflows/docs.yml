@@ -63,7 +63,7 @@ jobs:
           echo "$SHA256  $archive" | sha256sum --check --strict
           tar -xzf "$archive" -C "$RUNNER_TEMP" "doxygen-$VERSION/bin/doxygen"
           echo "$RUNNER_TEMP/doxygen-$VERSION/bin" >> "$GITHUB_PATH"
-      - uses: libtmux/docs@ae77b024bfe46d182408b2292f6a1cc4bb0b73a9
+      - uses: libtmux/docs@f8e2cfe0274252812281f9c9c09c2a3820e9c235
         with:
           port: cxx
           prepare: |
