@@ -254,7 +254,9 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
     return unexpected(std::move(*early));
   }
 
-  CommandRequest create{"new-session", "-d", "-P"};
+  // Only the id: from 3.7 tmux cuts an expansion short after 100 ms, and a pane
+  // whose id was lost cannot be removed.
+  CommandRequest create{"new-session", "-d", "-P", "-F", "#{pane_id}"};
   if (options.width.has_value()) {
     create.emplace_back("-x");
     create.push_back(std::to_string(*options.width));
@@ -266,12 +268,19 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   create.emplace_back("--");
   create.emplace_back(kPlaceholder);
   create.emplace_back(kPlaceholderSeconds);
-  const auto held = detail::one_entity<Pane>(
-      backend_, std::move(create), detail::FormatArgument::flag, "for the program");
-  if (!held.has_value()) {
-    return unexpected(held.error());
+  auto made = run_with_policy(backend_, create);
+  if (!made.has_value()) {
+    return unexpected(made.error());
   }
-  const std::string pane = held->id().str();
+  const std::string pane = detail::without_trailing_newline(*std::move(made));
+  if (!pane.starts_with('%')) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::refused,
+        .delivery = DeliveryStatus::replied,
+        .exit_code = 0,
+        .diagnostic =
+            "tmux did not name the pane it made for the program: \"" + pane + "\""});
+  }
 
   // One invocation, so the program cannot end between being started and
   // being read: tmux runs the list through before it looks at its children.

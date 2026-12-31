@@ -883,6 +883,43 @@ TEST_F(ProgramRun, ASignalIsReadHoweverTheServersPlatformNamesIt) {
     std::string_view spelled;
     std::optional<int> number;
     std::string_view name;
+// From 3.7 tmux stops expanding a format after 100 ms and prints what it has.
+TEST_F(ProgramRun, AnAnswerTmuxCutShortLeavesNoPaneBehind) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  std::string_view cut{"new-session"};
+  const auto executor = std::make_shared<Forwarding>(
+      real,
+      [&cut](const CommandRequest& command,
+             const Server& forward) -> std::optional<Forwarding::Answer> {
+        if (!names(command, cut)) {
+          return std::nullopt;
+        }
+        auto answer = forward.run(command);
+        if (answer.has_value()) {
+          // As if the first expansion had used up the time.
+          const std::size_t first = answer->find(libtmux::kFormatSeparator);
+          if (first != std::string::npos) {
+            answer->resize(first + libtmux::kFormatSeparator.size());
+            answer->push_back('\n');
+          }
+        }
+        return answer;
+      });
+  const Server server = over(executor, running(real));
+
+  auto program = server.run_program({"sleep", "600"});
+  EXPECT_TRUE(program.has_value()) << program.error().diagnostic;
+  if (program.has_value()) {
+    EXPECT_TRUE(program->close().has_value());
+  }
+  EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
+
+  cut = "respawn-pane";
+  EXPECT_FALSE(server.run_program({"sleep", "600"}).has_value());
+  EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
+}
+
   };
   for (const Reading& reading :
        {Reading{"15", 15, "TERM"}, Reading{"TERM", 15, "TERM"},

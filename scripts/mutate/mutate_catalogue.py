@@ -1214,6 +1214,16 @@ CATALOGUE: t.Final = (
         "for it behind",
     ),
     Mutation(
+        mutation_id="program-pane-is-asked-only-its-id",
+        path="src/program.cpp",
+        find='"-P", "-F", "#{pane_id}"};',
+        replace='"-P", "-F", "#{pane_id}␞#{pane_pid}"};',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AnAnswerTmuxCutShortLeavesNoPaneBehind$",
+        guards="a pane whose description tmux cut short can still be removed",
+    ),
+    Mutation(
         mutation_id="program-close-removes-its-pane",
         path="src/program.cpp",
         find="  auto killed = pane_.kill();",
