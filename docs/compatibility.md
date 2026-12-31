@@ -83,7 +83,7 @@ These tmux defects depend on the release or how tmux was built.
 |---|---|
 | tmux 3.4 – 3.5 | Echoes a non-UTF-8 byte back as its octal escape rather than the byte |
 | tmux 3.4 | Adds a backslash before `$` when an option value it printed is set again |
-| Every release tested, rarely from 3.7 | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing ([why](#program-runs)) |
+| Every release tested, often before 3.7 and rarely from it | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing ([why](#program-runs)) |
 | Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
 
 A split carrying a percentage is spelled `-l 25%` rather than the `-p 25` that
@@ -113,12 +113,24 @@ When tmux collects a program that has ended, it closes the pane's terminal. From
 ([3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). Through 3.6b
 it looks only when the pane has a pipe open
 ([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384)), so a
-program that writes a few thousand lines and exits usually loses the last of
-them. `Server::run_program` is refused there.
+program that writes a few thousand lines and exits often loses the last of them.
+`Server::run_program` is refused there.
 
 From 3.7 the loss is rare but not gone: output that has not reached the terminal
 when tmux looks is still dropped. A program whose last output matters should stay
 until `Program::capture` has read it. The exit status and signal are exact.
+
+Runs of `seq 1 5000; exit 7` that lost the end, on one busy machine:
+
+| tmux | Lost the end |
+|---|---|
+| 3.3a | 28 of 60 |
+| 3.5a | 48 of 60 |
+| 3.6 | 41 of 60 |
+| 3.6b | 114 of 120 |
+| 3.7 | 13 of 460 |
+| 3.7c | 6 of 400 |
+| 3.8 | 4 of 400 |
 
 ### Named buffers
 
