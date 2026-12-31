@@ -496,7 +496,9 @@ TEST(Program, AProgramThatHandlesHangupOutlivesItsPane) {
 
   auto program = server.run_program(
       {"sh", "-c",
-       "trap 'echo carried-on >\"$0\"' HUP; echo ready; while :; do sleep 0.1; done",
+       // Ends by itself, so a case that fails early leaves nothing running.
+       "trap 'echo carried-on >\"$0\"' HUP; echo ready; "
+       "i=0; while [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done",
        hung_up.string()});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(shows(*program, "ready"));
