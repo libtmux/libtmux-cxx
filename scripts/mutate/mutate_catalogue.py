@@ -1238,8 +1238,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-missed-exit-is-prompted",
         path="src/program.cpp",
-        find="  if (prompts_ && *answer == kUncollected) {",
-        replace="  if (!prompts_ && *answer == kUncollected) {",
+        find="  if (prompts_ && ending == kUncollected) {",
+        replace="  if (!prompts_ && ending == kUncollected) {",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]Program[.]"
         r"AnExitTmuxMissedIsCollectedByALaterRead$",
@@ -1270,5 +1270,27 @@ CATALOGUE: t.Final = (
         guards="terminating signals the process this started in the pane this "
         "made, not whatever tmux finds at a target that has gone or been "
         "respawned",
+    ),
+    Mutation(
+        mutation_id="program-status-names-its-process",
+        path="src/program.cpp",
+        find="  if (process.empty() || process == started) {",
+        replace="  if (!process.empty() || process == started) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
+        guards="a process somebody else started in the pane is not reported as "
+        "the program, by status(), wait() or capture()",
+    ),
+    Mutation(
+        mutation_id="program-capture-names-its-process",
+        path="src/program.cpp",
+        find="  if (auto other = replaced(pane_, *process); other.has_value()) {",
+        replace="  if (auto other = replaced(pane_, *process); !process.has_value()) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
+        guards="capture() does not hand back the screen of a process somebody "
+        "else started in the pane",
     ),
 )

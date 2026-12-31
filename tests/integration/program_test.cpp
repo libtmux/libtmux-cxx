@@ -89,7 +89,8 @@ ProgramStatus ended(const Program& program) {
 
 // Polls the screen, because `Pane::wait_for_text` credits only output it can
 // tell apart from input and these cases send none before they look.
-bool shows(const Program& program, std::string_view wanted) {
+template <typename Captured>
+bool shows(const Captured& program, std::string_view wanted) {
   const auto give_up = std::chrono::steady_clock::now() + kPatience;
   while (std::chrono::steady_clock::now() < give_up) {
     const auto screen = program.capture();
@@ -358,6 +359,73 @@ TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
   EXPECT_TRUE(program->terminate().has_value());
   EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
   EXPECT_TRUE(answers(*replaced)) << "the process somebody else started was signalled";
+}
+
+// A pane somebody respawned holds their process. Read as this program, it
+// would hand back that process's state, exit status and screen.
+TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  auto program = server.run_program({"sh", "-c", "echo ours; exec sleep 600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_TRUE(shows(*program, "ours"));
+  const libtmux::Pane started = program->pane();
+  ASSERT_TRUE(server
+                  .run({"respawn-pane", "-k", "-t", started.id().str(), "--", "sh",
+                        "-c", "echo theirs; exec sleep 601"})
+                  .has_value());
+  const auto replaced = server.pane(started.id());
+  ASSERT_TRUE(replaced.has_value()) << replaced.error().diagnostic;
+  ASSERT_NE(replaced->pid(), started.pid());
+  ASSERT_TRUE(shows(*replaced, "theirs"));
+
+  const auto status = program->status();
+  ASSERT_FALSE(status.has_value()) << "another process was read as this program";
+  EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+  EXPECT_NE(status.error().diagnostic.find(std::to_string(replaced->pid())),
+            std::string::npos)
+      << status.error().diagnostic;
+  // A wait reports it rather than watching a process that is not the program.
+  const auto waited = program->wait({.timeout = kPatience});
+  ASSERT_FALSE(waited.has_value());
+  EXPECT_EQ(waited.error().kind, FailureKind::missing);
+  const auto screen = program->capture();
+  ASSERT_FALSE(screen.has_value()) << *screen;
+  EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
+}
+
+// tmux 3.8 answers no process id for a pane whose process has ended, so a
+// replacement that has itself ended is told apart only before that release.
+TEST(Program, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const libtmux::Pane started = program->pane();
+  ASSERT_TRUE(server
+                  .run({"respawn-pane", "-k", "-t", started.id().str(), "--", "sh",
+                        "-c", "exit 9"})
+                  .has_value());
+  std::string ended_with;
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (ended_with != "9" && std::chrono::steady_clock::now() < give_up) {
+    // Before 3.6 a tmux built with libutempter collects it when another ends.
+    ASSERT_TRUE(server.run({"run-shell", "-b", "true"}).has_value());
+    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    ended_with = started.expand("#{pane_dead_status}").value_or("");
+  }
+  ASSERT_EQ(ended_with, "9");
+
+  const auto status = program->status();
+  if (running(server) < libtmux::Version{.major = 3, .minor = 8}) {
+    ASSERT_FALSE(status.has_value()) << "another process was read as this program";
+    EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+  } else {
+    ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+    EXPECT_EQ(status->exit_status, 9);
+  }
 }
 
 TEST(Program, AProgramThatEndsAtOnceIsStillObserved) {

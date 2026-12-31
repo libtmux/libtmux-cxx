@@ -156,6 +156,14 @@ enum class ProgramSignal : std::uint8_t {
 /// running. `pane()` reaches the pane for input: `send_text`, `send_key` and
 /// `wait_for_text` work on it as on any other.
 ///
+/// The pane stands for the program only while the process in it is the one
+/// started here. Once somebody else respawns the pane, `status()`, `wait()`
+/// and `capture()` fail with `FailureKind::missing` rather than describe that
+/// process, and `terminate()` signals nothing. tmux 3.8 and newer answer no
+/// process id for a pane whose process has ended, so there a replacement that
+/// has itself ended is still read as this program. `close()` removes the pane
+/// whatever runs in it.
+///
 /// tmux keeps the pane after the program ends so that its status and its last
 /// screen can still be read. The exit status and signal are exact. The end of
 /// the output is not always on that screen, as `capture()` says.
@@ -179,8 +187,9 @@ public:
   /// program's process id on the server's machine.
   [[nodiscard]] Pane pane() const { return pane_; }
 
-  /// Ask tmux once how the program stands. A pane that has gone, or a server
-  /// that has, is a failure rather than a status.
+  /// Ask tmux once how the program stands. A pane that has gone, a pane that
+  /// runs a process other than the one started here, or a server that has
+  /// gone, is a failure rather than a status.
   ///
   /// tmux before 3.6 built with libutempter can miss a program's exit and
   /// answer `running` for one that has ended. This read then makes tmux
@@ -200,7 +209,8 @@ public:
   /// `options` asks for scrollback, and at most `options.output_limit` bytes,
   /// or the server's limit when that is absent. A screen that does not fit is a
   /// failure rather than a shortened answer. Works after the program has
-  /// ended, until the pane is closed.
+  /// ended, until the pane is closed. The screen of a process somebody else
+  /// started in the pane is a failure too, as it is for `status()`.
   ///
   /// The end of a program's output can be missing when the program exits right
   /// after writing it, on every tmux release tested (3.3a through 3.8) and more

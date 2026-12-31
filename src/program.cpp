@@ -30,9 +30,10 @@ using detail::server_internal::run_with_policy;
 constexpr std::string_view kPlaceholder{"sleep"};
 constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 
-// The three answers one status read asks for. None of them can hold the bar.
+// The process in the pane, then how it ended. None of them can hold the bar.
+constexpr std::string_view kProcessFormat{"#{pane_pid}"};
 constexpr std::string_view kStatusFormat{
-    "#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}"};
+    "#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}"};
 
 // tmux-uncollected-exit-status: a pane that closed, a child not collected.
 // Before 3.6 a tmux built with libutempter stays so until another child ends.
@@ -73,6 +74,24 @@ constexpr std::array<NamedSignal, 12> kPortableSignals{{
                         .exit_code = 0,
                         .diagnostic = "tmux answered a program's status as \"" +
                                       std::string{answer} + "\""};
+}
+
+// A pane somebody respawned holds a process this did not start. tmux 3.8
+// answers no process id for a pane whose process has ended, which says nothing.
+[[nodiscard]] std::optional<CommandFailure> replaced(const Pane& pane,
+                                                     std::string_view process) {
+  const std::string started = std::to_string(pane.pid());
+  if (process.empty() || process == started) {
+    return std::nullopt;
+  }
+  return CommandFailure{.kind = FailureKind::missing,
+                        .delivery = DeliveryStatus::replied,
+                        .exit_code = 0,
+                        .diagnostic = "pane " + pane.id().str() +
+                                      " no longer runs the program started in it "
+                                      "as process " +
+                                      started + ": tmux reports process " +
+                                      std::string{process}};
 }
 
 [[nodiscard]] std::optional<int> whole_number(std::string_view text) {
@@ -312,7 +331,16 @@ expected<ProgramStatus, CommandFailure> Program::status() const {
   if (!answer.has_value()) {
     return unexpected(answer.error());
   }
-  if (prompts_ && *answer == kUncollected) {
+  const std::size_t bar = answer->find('|');
+  if (bar == std::string::npos) {
+    return unexpected(malformed(*answer));
+  }
+  if (auto other = replaced(pane_, std::string_view{*answer}.substr(0, bar));
+      other.has_value()) {
+    return unexpected(std::move(*other));
+  }
+  const std::string_view ending = std::string_view{*answer}.substr(bar + 1U);
+  if (prompts_ && ending == kUncollected) {
     // tmux collects every child when one ends, so one is started and not
     // waited for. A later read has what this one could not.
     const auto server = pane_.server();
@@ -324,7 +352,7 @@ expected<ProgramStatus, CommandFailure> Program::status() const {
       return unexpected(prompted.error());
     }
   }
-  return parsed_status(*answer);
+  return parsed_status(ending);
 }
 
 expected<ProgramStatus, CommandFailure>
@@ -351,7 +379,20 @@ Program::wait(const ProgramWaitOptions& options) const {
 }
 
 expected<std::string, CommandFailure> Program::capture(CaptureOptions options) const {
-  return pane_.capture(std::move(options));
+  auto screen = pane_.capture(std::move(options));
+  if (!screen.has_value()) {
+    return screen;
+  }
+  // Asked after the screen was read: a respawn changes the process id for
+  // good, so one that still matches was in the pane when the screen was read.
+  const auto process = pane_.expand(kProcessFormat);
+  if (!process.has_value()) {
+    return unexpected(process.error());
+  }
+  if (auto other = replaced(pane_, *process); other.has_value()) {
+    return unexpected(std::move(*other));
+  }
+  return screen;
 }
 
 expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
