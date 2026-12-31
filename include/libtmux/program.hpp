@@ -128,8 +128,10 @@ struct ProgramWaitOptions {
   /// deadline is checked between reads, so one read of a tmux that has stopped
   /// answering can outlast it by the server's command timeout.
   std::optional<std::chrono::milliseconds> timeout{};
-  /// Delay between reads, and so the longest a cancellation goes unnoticed.
-  /// Anything under a millisecond is read as one.
+  /// Delay between reads. Anything under a millisecond is read as one. A
+  /// cancellation is noticed between reads as well, so within this delay
+  /// unless a read is under way, and a read of a tmux that has stopped
+  /// answering lasts up to the server's command timeout.
   std::chrono::milliseconds poll_interval{50};
   /// Ends the wait with `FailureKind::cancelled`. The program keeps running.
   CancellationToken cancel{};
@@ -201,8 +203,9 @@ public:
   /// Watch until the program ends, and report how.
   ///
   /// A program that ended before the first read is still reported, because
-  /// tmux keeps its pane. A wait whose deadline passes answers with a status
-  /// that is still `running`, as a value: the wait ended, not the program.
+  /// tmux keeps its pane. A wait whose deadline passes returns the last status
+  /// it read, whose state is `running`. That is a value and no failure, so a
+  /// caller with a deadline checks `ended()` on what comes back.
   [[nodiscard]] expected<ProgramStatus, CommandFailure>
   wait(const ProgramWaitOptions& options = {}) const;
 
