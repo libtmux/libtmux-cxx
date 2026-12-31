@@ -17,7 +17,6 @@ constexpr std::string_view kPort{"cxx"};
 constexpr std::string_view kProtocolError{"libtmux::ProtocolError"};
 constexpr std::string_view kCommandFailure{"libtmux::CommandFailure"};
 
-constexpr Release kTmux33a{Version{.major = 3, .minor = 3, .revision = 1}, "3.3a"};
 constexpr Release kTmux34{Version{.major = 3, .minor = 4}, "3.4"};
 constexpr Release kTmux35{Version{.major = 3, .minor = 5}, "3.5"};
 constexpr Release kTmux36a{Version{.major = 3, .minor = 6, .revision = 1}, "3.6a"};
@@ -63,16 +62,15 @@ constexpr std::array<std::string_view, 5> kProgramSessionFlags{"-d", "-P", "-F",
 constexpr std::array<std::string_view, 2> kProgramPaneFlags{"-p", "-t"};
 constexpr std::array<std::string_view, 7> kProgramCaptureFlags{"-p", "-t", "-S", "-E",
                                                                "-J", "-e", "-N"};
-constexpr std::array<std::string_view, 2> kProgramSignalFlags{"-b", "-t"};
-constexpr std::array<std::string_view, 1> kProgramRemoveFlags{"-t"};
+constexpr std::array<std::string_view, 1> kProgramTargetFlags{"-t"};
 constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
     CommandUse{"new-session", kProgramSessionFlags},
     CommandUse{"set-option", kProgramPaneFlags},
     CommandUse{"respawn-pane", kProgramRespawnFlags},
     CommandUse{"display-message", kProgramPaneFlags},
     CommandUse{"capture-pane", kProgramCaptureFlags},
-    CommandUse{"run-shell", kProgramSignalFlags},
-    CommandUse{"kill-pane", kProgramRemoveFlags},
+    CommandUse{"run-shell", kProgramTargetFlags},
+    CommandUse{"kill-pane", kProgramTargetFlags},
 };
 
 constexpr std::array kCapabilities{
@@ -150,7 +148,7 @@ constexpr std::array kCapabilities{
         .name = "Literal program arguments",
         .summary = "Start a program from an executable and literal arguments "
                    "that no shell reads.",
-        .since = kTmux33a,
+        .since = kTmux37,
         .handling = Handling::refuse,
         .error = kCommandFailure,
         .apis = kProgramArgvApis,
@@ -162,7 +160,7 @@ constexpr std::array kCapabilities{
         .name = "Owned terminal programs",
         .summary = "Run a program in a pane of its own, read its exit status or "
                    "signal and its screen, and remove the pane.",
-        .since = kTmux33a,
+        .since = kTmux37,
         .handling = Handling::refuse,
         .error = kCommandFailure,
         .apis = kProgramOwnedApis,

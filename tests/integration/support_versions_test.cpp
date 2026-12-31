@@ -258,9 +258,18 @@ TEST_F(RejectedDaemon, EveryEntryPointIsRefusedWithNoEffect) {
   ASSERT_FALSE(created.has_value());
   expect_refused(created.error());
 
+  // Answered with the release this one needs, where the daemon can say its own.
   const auto program = server.run_program({"sh", "-c", "exit 7"});
   ASSERT_FALSE(program.has_value());
-  expect_refused(program.error());
+  EXPECT_EQ(program.error().kind, FailureKind::unsupported);
+  EXPECT_EQ(program.error().delivery, DeliveryStatus::not_started);
+  EXPECT_NE(program.error().diagnostic.find(
+                libtmux::test::rejected::rejected_release_runs_the_probe(
+                    libtmux::test::rejected::rejected_release())
+                    ? "3.7"
+                    : "3.3a"),
+            std::string::npos)
+      << program.error().diagnostic;
 
   // A lenient list must say why it is empty rather than answer empty.
   const auto sessions = server.sessions();

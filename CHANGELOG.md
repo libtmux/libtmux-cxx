@@ -25,8 +25,9 @@ was recorded as it landed.
   program from an argument vector that no shell reads, in a pane of its own,
   read its exit status or signal with `status()` and `wait()`, capture its
   screen, signal it with `terminate()`, and remove the pane with `close()` or
-  by dropping the owner. Listed in `capabilities.json` as `program-argv` and
-  `program-owned`. (#294)
+  by dropping the owner. Needs tmux 3.7; an older daemon is refused with
+  `FailureKind::unsupported` before a pane is made. Listed in
+  `capabilities.json` as `program-argv` and `program-owned`. (#294)
 
 ### Examples
 

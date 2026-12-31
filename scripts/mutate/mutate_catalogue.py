@@ -1163,7 +1163,7 @@ CATALOGUE: t.Final = (
         find='"remain-on-exit", "on"});',
         replace='"remain-on-exit", "off"});',
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramThatEndsAtOnceIsStillObserved$",
         guards="a program that ends before it is first read still reports how "
         "it ended, because tmux is told to keep its pane",
@@ -1174,7 +1174,7 @@ CATALOGUE: t.Final = (
         find='"remain-on-exit-format", ""});',
         replace='"remain-on-exit-format", "Pane is dead"});',
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"InputReachesItAndItsScreenOutlivesIt$",
         guards="tmux does not scroll a program's last screen to write its own "
         "line on it",
@@ -1185,7 +1185,7 @@ CATALOGUE: t.Final = (
         find='  command.emplace_back("--");\n  if (argv.size() == 1U) {',
         replace="  if (argv.size() == 1U) {",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AnExecutableNamedLikeAFlagIsNotReadAsOne$",
         guards="an executable named like a flag is run rather than read as one",
     ),
@@ -1195,7 +1195,7 @@ CATALOGUE: t.Final = (
         find='  if (argv.size() == 1U) {\n    command.emplace_back("sh");',
         replace=('  if (argv.size() == 987654321U) {\n    command.emplace_back("sh");'),
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramWithNoArgumentsIsNotReadByAShell$",
         guards="a program with no arguments is not handed to the user's shell "
         "as a command line",
@@ -1208,7 +1208,7 @@ CATALOGUE: t.Final = (
         replace="    if (const expected<std::string, CommandFailure> "
         "removed{std::string{}};",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramTmuxCannotStartLeavesNoPaneBehind$",
         guards="a program tmux refuses to start does not leave the pane made "
         "for it behind",
@@ -1219,7 +1219,7 @@ CATALOGUE: t.Final = (
         find="  auto killed = pane_.kill();",
         replace="  expected<void, CommandFailure> killed{};",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"(ClosingRemovesThePaneAndLeavesOtherSessionsAlone"
         r"|TheOwnerClosesItAndAMoveHandsItOn)$",
         guards="closing a program, or dropping its owner, removes the pane it ran in",
@@ -1231,40 +1231,40 @@ CATALOGUE: t.Final = (
         "still.error().kind != FailureKind::missing) {",
         replace="    if (static_cast<void>(still); killed.has_value()) {",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]AFailedCloseKeepsThePaneOwned$",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AFailedCloseKeepsThePaneOwned$",
         guards="a close tmux did not carry out leaves the pane owned, so the "
         "call can be made again",
     ),
     Mutation(
-        mutation_id="program-missed-exit-is-prompted",
+        mutation_id="program-needs-the-registry-release",
         path="src/program.cpp",
-        find="  if (prompts_ && ending == kUncollected) {",
-        replace="  if (!prompts_ && ending == kUncollected) {",
+        find="detail::refuse_before(*backend_, owned.since.version,",
+        replace="detail::refuse_before(*backend_, Version{},",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
-        r"AnExitTmuxMissedIsCollectedByALaterRead$",
-        guards="a tmux before 3.6 that missed a program's exit is made to "
-        "collect it, so a wait for that program ends",
+        test_regex=r"^libtmux[.]program[.]ProgramRefusal[.]"
+        r"AnOlderDaemonIsRefusedAndNothingIsMade$",
+        guards="a tmux that can close a pane with its program's output unread "
+        "is refused before a pane is made",
     ),
     Mutation(
-        mutation_id="program-signal-job-is-not-waited-for",
+        mutation_id="program-signal-job-is-waited-for",
         path="src/program.cpp",
-        find='server->run({"run-shell", "-b", "-t", pane, "--", std::move(command)});',
-        replace='server->run({"run-shell", "-t", pane, "--", std::move(command)});',
+        find='server->run({"run-shell", "-t", pane, "--", std::move(command)});',
+        replace='server->run({"run-shell", "-b", "-t", pane, "--", '
+        "std::move(command)});",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
-        r"TerminatingDoesNotWaitForTheJobThatSignals$",
-        guards="terminating a program does not wait on a job whose exit the "
-        "same tmux can miss",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"TerminatingWaitsForTheJobThatSignals$",
+        guards="a signal has been sent when terminate() returns",
     ),
     Mutation(
         mutation_id="program-signal-names-its-pane-and-process",
         path="src/program.cpp",
-        find='  command += " 2>/dev/null,true}; true\'";\n',
-        replace='  command = "sh -c \'kill -s " + std::string{kill_name(signal)} +\n'
-        '            " #{pane_pid} 2>/dev/null; true\'";\n',
+        find='  command += " 2>/dev/null,true}; true";\n',
+        replace='  command = "kill -s " + std::string{kill_name(signal)} +\n'
+        '            " #{pane_pid} 2>/dev/null; true";\n',
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"(TerminatingAProgramWhosePaneIsGoneSignalsNothingElse"
         r"|AProcessSomebodyElseStartedInThePaneIsNotSignalled)$",
         guards="terminating signals the process this started in the pane this "
@@ -1278,7 +1278,7 @@ CATALOGUE: t.Final = (
         "  const auto server = pane_.server();",
         replace="  const auto server = pane_.server();",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AClosedOrMovedFromOwnerSignalsNothing$",
         guards="an owner that was closed or moved from does not signal the "
         "program another owner now holds",
@@ -1289,7 +1289,7 @@ CATALOGUE: t.Final = (
         find="  if (process.empty() || process == started) {",
         replace="  if (!process.empty() || process == started) {",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
         guards="a process somebody else started in the pane is not reported as "
         "the program, by status(), wait() or capture()",
@@ -1300,7 +1300,7 @@ CATALOGUE: t.Final = (
         find="  if (auto other = replaced(pane_, *process); other.has_value()) {",
         replace="  if (auto other = replaced(pane_, *process); !process.has_value()) {",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]Program[.]"
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
         guards="capture() does not hand back the screen of a process somebody "
         "else started in the pane",

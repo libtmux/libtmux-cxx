@@ -60,6 +60,7 @@ static_assert(std::is_nothrow_move_assignable_v<Program>);
 static_assert(!std::is_default_constructible_v<Program>);
 
 constexpr std::chrono::seconds kPatience{20};
+constexpr libtmux::Version kNeeded{.major = 3, .minor = 7};
 
 Server connect(const libtmux::test::ScopedTmuxServer& fixture) {
   auto server = Server::at_socket_path(fixture.socket_path().string());
@@ -176,23 +177,27 @@ libtmux::Version running(const Server& server) {
   return version.value_or(libtmux::kMinimumSupported);
 }
 
-// Runs the job `terminate()` starts and waits for it, so a case can look at
-// what the job did as soon as the call returns.
-Forwarding::Intercept waiting_for_the_signal_job() {
-  return [](const CommandRequest& command,
-            const Server& forward) -> std::optional<Forwarding::Answer> {
-    if (!names(command, "kill -s")) {
-      return std::nullopt;
+// A private server of whichever tmux is on PATH. One that is too old to run a
+// program skips here and is held to its refusal by `ProgramRefusal`.
+class ProgramRun : public testing::Test {
+protected:
+  void SetUp() override {
+    auto started = libtmux::test::ScopedTmuxServer::start();
+    ASSERT_TRUE(started.has_value()) << started.error();
+    fixture_.emplace(*std::move(started));
+    if (running(connected()) < kNeeded) {
+      GTEST_SKIP() << "run_program is refused before 3.7";
     }
-    CommandRequest waited;
-    for (const libtmux::CommandArgument& argument : command.arguments()) {
-      if (argument.value() != "-b") {
-        waited.push_back(argument);
-      }
-    }
-    return forward.run(waited);
-  };
-}
+  }
+
+  [[nodiscard]] const libtmux::test::ScopedTmuxServer& fixture() const {
+    return fixture_.value();
+  }
+  [[nodiscard]] Server connected() const { return connect(fixture()); }
+
+private:
+  std::optional<libtmux::test::ScopedTmuxServer> fixture_;
+};
 
 // A process that proves it was not signalled: it repeats a line typed at it.
 constexpr std::string_view kAnswering{"read line; echo \"pong:$line\"; exec sleep 600"};
@@ -215,10 +220,8 @@ bool answers(const libtmux::Pane& pane) {
   return false;
 }
 
-TEST(Program, AnExitStatusIsWhatTheProgramReturned) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AnExitStatusIsWhatTheProgramReturned) {
+  const Server server = connected();
 
   auto program = server.run_program({"sh", "-c", "exit 7"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
@@ -231,10 +234,8 @@ TEST(Program, AnExitStatusIsWhatTheProgramReturned) {
   EXPECT_TRUE(status.ended());
 }
 
-TEST(Program, ASignalIsReportedAsTheSignalThatEndedIt) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, ASignalIsReportedAsTheSignalThatEndedIt) {
+  const Server server = connected();
 
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
@@ -259,10 +260,8 @@ TEST(Program, ASignalIsReportedAsTheSignalThatEndedIt) {
   EXPECT_EQ(ended(*program), status);
 }
 
-TEST(Program, AProgramThatIgnoresTerminateIsKilled) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AProgramThatIgnoresTerminateIsKilled) {
+  const Server server = connected();
 
   auto program =
       server.run_program({"sh", "-c", "trap '' TERM; echo ready; exec sleep 600"});
@@ -316,23 +315,19 @@ private:
 
 // tmux expands a target it cannot find against an attached client's pane, so
 // a signal for a pane that has gone would otherwise land on that one.
-TEST(Program, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
-  const auto bystander = real.new_session(libtmux::NewSessionOptions{
+TEST_F(ProgramRun, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
+  const Server server = connected();
+  const auto bystander = server.new_session(libtmux::NewSessionOptions{
       .name = "bystander", .shell_command = "sh -c '" + std::string{kAnswering} + "'"});
   ASSERT_TRUE(bystander.has_value()) << bystander.error().diagnostic;
   const auto watched = bystander->active_pane();
   ASSERT_TRUE(watched.has_value()) << watched.error().diagnostic;
-  const AttachedClient client{real, fixture->socket_path(), "bystander"};
+  const AttachedClient client{server, fixture().socket_path(), "bystander"};
   ASSERT_TRUE(client.attached());
 
-  const Server server = over(
-      std::make_shared<Forwarding>(real, waiting_for_the_signal_job()), running(real));
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  ASSERT_TRUE(real.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
+  ASSERT_TRUE(server.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
 
   EXPECT_TRUE(program->terminate().has_value());
   EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
@@ -340,19 +335,16 @@ TEST(Program, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
       << "the pane the attached client was looking at was signalled";
 }
 
-TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
-  const Server server = over(
-      std::make_shared<Forwarding>(real, waiting_for_the_signal_job()), running(real));
+TEST_F(ProgramRun, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
+  const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   const std::string pane = program->pane().id().str();
-  ASSERT_TRUE(real.run({"respawn-pane", "-k", "-t", pane, "--", "sh", "-c",
+  ASSERT_TRUE(server
+                  .run({"respawn-pane", "-k", "-t", pane, "--", "sh", "-c",
                         std::string{kAnswering}})
                   .has_value());
-  const auto replaced = real.pane(program->pane().id());
+  const auto replaced = server.pane(program->pane().id());
   ASSERT_TRUE(replaced.has_value()) << replaced.error().diagnostic;
   ASSERT_NE(replaced->pid(), program->pane().pid());
 
@@ -363,10 +355,8 @@ TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
 
 // A pane somebody respawned holds their process. Read as this program, it
 // would hand back that process's state, exit status and screen.
-TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram) {
+  const Server server = connected();
   auto program = server.run_program({"sh", "-c", "echo ours; exec sleep 600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(shows(*program, "ours"));
@@ -397,10 +387,8 @@ TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram) {
 
 // tmux 3.8 answers no process id for a pane whose process has ended, so a
 // replacement that has itself ended is told apart only before that release.
-TEST(Program, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
+  const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   const libtmux::Pane started = program->pane();
@@ -411,8 +399,6 @@ TEST(Program, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
   std::string ended_with;
   const auto give_up = std::chrono::steady_clock::now() + kPatience;
   while (ended_with != "9" && std::chrono::steady_clock::now() < give_up) {
-    // Before 3.6 a tmux built with libutempter collects it when another ends.
-    ASSERT_TRUE(server.run({"run-shell", "-b", "true"}).has_value());
     std::this_thread::sleep_for(std::chrono::milliseconds{20});
     ended_with = started.expand("#{pane_dead_status}").value_or("");
   }
@@ -428,34 +414,23 @@ TEST(Program, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
   }
 }
 
-TEST(Program, AProgramThatEndsAtOnceIsStillObserved) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
-  // Before 3.6 a tmux built with libutempter can need the read that prompts it.
-  const bool can_miss = running(server) < libtmux::Version{.major = 3, .minor = 6};
-
+TEST_F(ProgramRun, AProgramThatEndsAtOnceIsStillObserved) {
+  const Server server = connected();
   for (int attempt = 0; attempt < 5; ++attempt) {
     SCOPED_TRACE(attempt);
     auto program = server.run_program({"sh", "-c", "exit 3"});
     ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
     // Long over by the first read, which is one read and not a wait.
     std::this_thread::sleep_for(std::chrono::milliseconds{200});
-    auto status = program->status();
+    const auto status = program->status();
     ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
-    if (can_miss && status->running()) {
-      status = program->wait({.timeout = kPatience});
-      ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
-    }
     EXPECT_EQ(status->state, ProgramState::exited);
     EXPECT_EQ(status->exit_status, 3);
   }
 }
 
-TEST(Program, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
+  const Server server = connected();
   const std::string sessions_before = sessions_of(server);
   const std::string panes_before = panes_of(server);
 
@@ -473,7 +448,7 @@ TEST(Program, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
   const auto gone = server.pane(pane.id());
   ASSERT_FALSE(gone.has_value());
   EXPECT_EQ(gone.error().kind, FailureKind::missing);
-  EXPECT_TRUE(server.session(fixture->session_name()).has_value());
+  EXPECT_TRUE(server.session(fixture().session_name()).has_value());
   EXPECT_EQ(sessions_of(server), sessions_before);
   EXPECT_EQ(panes_of(server), panes_before);
   EXPECT_TRUE(process_is_gone(pane.pid())) << pane.pid();
@@ -486,10 +461,8 @@ TEST(Program, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
 }
 
 // Removing a pane hangs up its terminal and sends nothing else.
-TEST(Program, AProgramThatHandlesHangupOutlivesItsPane) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AProgramThatHandlesHangupOutlivesItsPane) {
+  const Server server = connected();
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   const auto hung_up = directory.path() / "hung-up";
@@ -520,10 +493,8 @@ TEST(Program, AProgramThatHandlesHangupOutlivesItsPane) {
   EXPECT_TRUE(process_is_gone(survivor));
 }
 
-TEST(Program, TheOwnerClosesItAndAMoveHandsItOn) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, TheOwnerClosesItAndAMoveHandsItOn) {
+  const Server server = connected();
   const std::string panes_before = panes_of(server);
 
   std::optional<libtmux::PaneId> first;
@@ -554,12 +525,9 @@ TEST(Program, TheOwnerClosesItAndAMoveHandsItOn) {
 
 // A moved-from owner still names the pane, so its signal would land on the
 // program the new owner holds.
-TEST(Program, AClosedOrMovedFromOwnerSignalsNothing) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
-  const auto executor =
-      std::make_shared<Forwarding>(real, waiting_for_the_signal_job());
+TEST_F(ProgramRun, AClosedOrMovedFromOwnerSignalsNothing) {
+  const Server real = connected();
+  const auto executor = std::make_shared<Forwarding>(real);
   const Server server = over(executor, running(real));
   auto started = server.run_program({"sh", "-c", std::string{kAnswering}});
   ASSERT_TRUE(started.has_value()) << started.error().diagnostic;
@@ -579,10 +547,8 @@ TEST(Program, AClosedOrMovedFromOwnerSignalsNothing) {
   EXPECT_EQ(executor->calls, closed) << "a closed owner asked tmux to signal";
 }
 
-TEST(Program, ArgumentsReachTheProgramUnchanged) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, ArgumentsReachTheProgramUnchanged) {
+  const Server server = connected();
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   const auto seen = directory.path() / "seen";
@@ -605,10 +571,8 @@ TEST(Program, ArgumentsReachTheProgramUnchanged) {
   EXPECT_EQ(slurp(seen), wanted);
 }
 
-TEST(Program, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
+  const Server server = connected();
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   script(directory.path() / "-k", "exit 9");
@@ -622,10 +586,8 @@ TEST(Program, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
   EXPECT_EQ(ended(*program).exit_status, 9);
 }
 
-TEST(Program, AProgramWithNoArgumentsIsNotReadByAShell) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AProgramWithNoArgumentsIsNotReadByAShell) {
+  const Server server = connected();
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   // A path a shell would split, expand and end a command in.
@@ -640,10 +602,8 @@ TEST(Program, AProgramWithNoArgumentsIsNotReadByAShell) {
   EXPECT_EQ(ended(*plain).exit_status, 0);
 }
 
-TEST(Program, TheDirectoryEnvironmentAndSizeReachTheProgram) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, TheDirectoryEnvironmentAndSizeReachTheProgram) {
+  const Server server = connected();
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   const auto start = directory.path() / "start #{here}";
@@ -666,10 +626,8 @@ TEST(Program, TheDirectoryEnvironmentAndSizeReachTheProgram) {
   EXPECT_EQ(program->pane().height(), 31);
 }
 
-TEST(Program, ASideLeftAbsentTakesTmuxDefaultSize) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, ASideLeftAbsentTakesTmuxDefaultSize) {
+  const Server server = connected();
   ASSERT_TRUE(server.run({"set-option", "-g", "default-size", "90x20"}).has_value());
 
   auto plain = server.run_program({"sleep", "600"});
@@ -684,10 +642,8 @@ TEST(Program, ASideLeftAbsentTakesTmuxDefaultSize) {
   EXPECT_EQ(wide->pane().height(), 20);
 }
 
-TEST(Program, InputReachesItAndItsScreenOutlivesIt) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, InputReachesItAndItsScreenOutlivesIt) {
+  const Server server = connected();
 
   auto program = server.run_program(
       {"sh", "-c", "echo ready; read line; echo \"got:$line\"; read hold"});
@@ -713,10 +669,8 @@ TEST(Program, InputReachesItAndItsScreenOutlivesIt) {
   EXPECT_EQ(screen->find("Pane is dead"), std::string::npos) << *screen;
 }
 
-TEST(Program, AWaitThatRunsOutLeavesTheProgramRunning) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, AWaitThatRunsOutLeavesTheProgramRunning) {
+  const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
 
@@ -733,10 +687,8 @@ TEST(Program, AWaitThatRunsOutLeavesTheProgramRunning) {
   EXPECT_EQ(still->state, ProgramState::running);
 }
 
-TEST(Program, ACancelledWaitIsAFailureAndLeavesTheProgramRunning) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, ACancelledWaitIsAFailureAndLeavesTheProgramRunning) {
+  const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
 
@@ -758,10 +710,8 @@ TEST(Program, ACancelledWaitIsAFailureAndLeavesTheProgramRunning) {
   EXPECT_EQ(still->state, ProgramState::running);
 }
 
-TEST(Program, APaneSomebodyElseRemovedIsMissingAndCountsAsClosed) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+TEST_F(ProgramRun, APaneSomebodyElseRemovedIsMissingAndCountsAsClosed) {
+  const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(server.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
@@ -781,10 +731,8 @@ TEST(Program, APaneSomebodyElseRemovedIsMissingAndCountsAsClosed) {
   EXPECT_FALSE(program->open());
 }
 
-TEST(Program, AFailedCloseKeepsThePaneOwned) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
+TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
+  const Server real = connected();
   bool refuse_kill = true;
   const auto executor = std::make_shared<Forwarding>(
       real,
@@ -817,10 +765,8 @@ TEST(Program, AFailedCloseKeepsThePaneOwned) {
   EXPECT_FALSE(real.pane(pane).has_value());
 }
 
-TEST(Program, AProgramTmuxCannotStartLeavesNoPaneBehind) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
+TEST_F(ProgramRun, AProgramTmuxCannotStartLeavesNoPaneBehind) {
+  const Server real = connected();
   const std::string panes_before = panes_of(real);
   bool refuse_kill = false;
   const auto executor = std::make_shared<Forwarding>(
@@ -865,12 +811,11 @@ TEST(Program, AProgramTmuxCannotStartLeavesNoPaneBehind) {
   EXPECT_TRUE(named) << stranded.error().diagnostic;
 }
 
-TEST(Program, WhatCannotBeStartedIsRefusedBeforeAnythingIsSent) {
+TEST(ProgramRefusal, WhatCannotBeStartedIsRefusedBeforeAnythingIsSent) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
-  const auto executor = std::make_shared<Forwarding>(real);
-  const Server server = over(executor, running(real));
+  const auto executor = std::make_shared<Forwarding>(connect(*fixture));
+  const Server server = over(executor, kNeeded);
 
   const std::vector<std::pair<std::string_view, ProgramOptions>> refused{
       {"no executable", ProgramOptions{}},
@@ -891,15 +836,9 @@ TEST(Program, WhatCannotBeStartedIsRefusedBeforeAnythingIsSent) {
     EXPECT_EQ(answer.error().delivery, DeliveryStatus::not_started);
   }
   EXPECT_EQ(executor->calls, 0);
-
-  // The control: the same transport starts a program it is given properly.
-  auto program = server.run_program({"sh", "-c", "exit 7"});
-  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  EXPECT_EQ(ended(*program).exit_status, 7);
-  EXPECT_GT(executor->calls, 0);
 }
 
-TEST(Program, PsmuxIsRefusedBeforeAnythingIsSent) {
+TEST(ProgramRefusal, PsmuxIsRefusedBeforeAnythingIsSent) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const auto executor = std::make_shared<Forwarding>(connect(*fixture));
@@ -917,10 +856,8 @@ TEST(Program, PsmuxIsRefusedBeforeAnythingIsSent) {
 
 // tmux names the signal by number on Linux and from the platform's table on
 // macOS and the BSDs. One machine gives only one, so the answer is rewritten.
-TEST(Program, ASignalIsReadHoweverTheServersPlatformNamesIt) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
+TEST_F(ProgramRun, ASignalIsReadHoweverTheServersPlatformNamesIt) {
+  const Server real = connected();
   std::string spelled;
   const auto executor = std::make_shared<Forwarding>(
       real,
@@ -980,83 +917,23 @@ TEST(Program, ASignalIsReadHoweverTheServersPlatformNamesIt) {
   }
 }
 
-// tmux before 3.6 built with libutempter can miss a program's exit until
-// another child ends. No daemon shows it on demand, so the read is rewritten.
-TEST(Program, AnExitTmuxMissedIsCollectedByALaterRead) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
-  int missed = 0;
-  int prompts = 0;
-  const auto executor = std::make_shared<Forwarding>(
-      real,
-      [&missed, &prompts](const CommandRequest& command,
-                          const Server& forward) -> std::optional<Forwarding::Answer> {
-        if (names(command, "run-shell")) {
-          ++prompts;
-          return std::nullopt;
-        }
-        if (missed == 0 || !names(command, "pane_dead_status")) {
-          return std::nullopt;
-        }
-        auto answer = forward.run(command);
-        if (answer.has_value()) {
-          --missed;
-          const std::size_t signal = answer->rfind('|');
-          answer->erase(answer->rfind('|', signal - 1U) - 1U);
-          *answer += "1||\n";
-        }
-        return answer;
-      });
-
-  struct Daemon {
-    std::string_view release;
-    bool prompted;
-  };
-  for (const Daemon& daemon :
-       {Daemon{"3.3a", true}, Daemon{"3.5a", true}, Daemon{"3.6", false}}) {
-    SCOPED_TRACE(daemon.release);
-    const auto version = libtmux::parse_version("tmux " + std::string{daemon.release});
-    ASSERT_TRUE(version.has_value());
-    const Server server = over(executor, *version);
-    auto program = server.run_program({"sh", "-c", "exit 7"});
-    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-    ASSERT_EQ(ended(*program).exit_status, 7);
-
-    prompts = 0;
-    missed = 1;
-    const auto unread = program->status();
-    ASSERT_TRUE(unread.has_value()) << unread.error().diagnostic;
-    EXPECT_EQ(unread->state, ProgramState::running);
-    EXPECT_EQ(prompts, daemon.prompted ? 1 : 0);
-
-    missed = 2;
-    const auto waited = program->wait({.timeout = kPatience});
-    ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-    EXPECT_EQ(waited->exit_status, 7);
-    EXPECT_EQ(prompts, daemon.prompted ? 3 : 0);
-  }
-}
-
-// The job that signals is not waited for: the same tmux can miss that job's
-// exit while it closes the pane of the program the job ended.
-TEST(Program, TerminatingDoesNotWaitForTheJobThatSignals) {
-  auto fixture = libtmux::test::ScopedTmuxServer::start();
-  ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server real = connect(*fixture);
+// The job is waited for, so the signal has been sent when the call returns.
+TEST_F(ProgramRun, TerminatingWaitsForTheJobThatSignals) {
+  const Server real = connected();
+  int detached = 0;
   int waited_for = 0;
-  int started = 0;
   const auto executor = std::make_shared<Forwarding>(
       real,
-      [&waited_for, &started](const CommandRequest& command,
-                              const Server&) -> std::optional<Forwarding::Answer> {
+      [&detached, &waited_for](const CommandRequest& command,
+                               const Server&) -> std::optional<Forwarding::Answer> {
         if (names(command, "kill -s")) {
           const auto arguments = command.arguments();
-          const bool detached =
-              std::ranges::any_of(arguments, [](const libtmux::CommandArgument& one) {
-                return one.value() == "-b";
-              });
-          ++(detached ? started : waited_for);
+          ++(std::ranges::any_of(arguments,
+                                 [](const libtmux::CommandArgument& one) {
+                                   return one.value() == "-b";
+                                 })
+                 ? detached
+                 : waited_for);
         }
         return std::nullopt;
       });
@@ -1065,49 +942,57 @@ TEST(Program, TerminatingDoesNotWaitForTheJobThatSignals) {
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(program->terminate().has_value());
   EXPECT_EQ(ended(*program).signal, SIGTERM);
-  EXPECT_EQ(started, 1);
-  EXPECT_EQ(waited_for, 0);
+  EXPECT_EQ(waited_for, 1);
+  EXPECT_EQ(detached, 0);
 }
 
-// The floor is the release this needs, so the refusal is the floor's own: the
-// daemon's release decides, before the first command is sent.
-TEST(ProgramFloor, ADaemonBelowTheFloorIsRefusedAndNoPaneIsMade) {
+void expect_refused_naming_the_release(
+    const libtmux::expected<Program, CommandFailure>& answer) {
+  ASSERT_FALSE(answer.has_value()) << "a program was started on a tmux too old for it";
+  EXPECT_EQ(answer.error().kind, FailureKind::unsupported) << answer.error().diagnostic;
+  EXPECT_EQ(answer.error().delivery, DeliveryStatus::not_started);
+  EXPECT_NE(answer.error().diagnostic.find("needs tmux 3.7"), std::string::npos)
+      << answer.error().diagnostic;
+}
+
+// Runs on every release. An older tmux on PATH refuses for itself, and a newer
+// one stands behind a transport that declares an older release.
+TEST(ProgramRefusal, AnOlderDaemonIsRefusedAndNothingIsMade) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
   const Server real = connect(*fixture);
   const std::string panes_before = panes_of(real);
   const std::string sessions_before = sessions_of(real);
 
-  for (const std::string_view release : {"3.3", "3.2a", "2.9a"}) {
+  if (running(real) < kNeeded) {
+    expect_refused_naming_the_release(real.run_program({"sh", "-c", "exit 7"}));
+  }
+  for (const std::string_view release : {"2.9a", "3.3", "3.3a", "3.6b"}) {
     SCOPED_TRACE(release);
     const auto version = libtmux::parse_version("tmux " + std::string{release});
     ASSERT_TRUE(version.has_value());
     const auto executor = std::make_shared<Forwarding>(real);
-    const Server old = over(executor, *version);
-
-    const auto refused = old.run_program({"sh", "-c", "exit 7"});
-    ASSERT_FALSE(refused.has_value()) << "a pane was made on a daemon below the floor";
-    EXPECT_EQ(refused.error().kind, FailureKind::unsupported)
-        << refused.error().diagnostic;
-    EXPECT_EQ(refused.error().delivery, DeliveryStatus::not_started);
-    libtmux::test::rejected::expect_floor_and_remedy(refused.error().diagnostic);
-    EXPECT_EQ(executor->calls, 0) << "nothing reached tmux";
+    expect_refused_naming_the_release(
+        over(executor, *version).run_program({"sh", "-c", "exit 7"}));
+    EXPECT_EQ(executor->calls, 0) << "a command reached tmux";
   }
   EXPECT_EQ(panes_of(real), panes_before);
   EXPECT_EQ(sessions_of(real), sessions_before);
+  EXPECT_TRUE(real.session(fixture->session_name()).has_value());
 
-  // The control: at the floor the same transport runs the program.
-  const auto executor = std::make_shared<Forwarding>(real);
-  const Server floor = over(executor, libtmux::kMinimumSupported);
-  auto program = floor.run_program({"sh", "-c", "exit 7"});
+  if (running(real) < kNeeded) {
+    return;
+  }
+  // The control: the same transport runs a program once the release is right.
+  auto program = over(std::make_shared<Forwarding>(real), kNeeded)
+                     .run_program({"sh", "-c", "exit 7"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   EXPECT_EQ(ended(*program).exit_status, 7);
 }
 
-// The same refusal when the release is the daemon's own answer to the probe,
-// from a client that would qualify.
-TEST(ProgramFloor, ADaemonAnsweringBelowTheFloorIsRefused) {
-  for (const std::string release : {"3.3", "3.2a"}) {
+// The same refusal when the release is the daemon's own answer to the probe.
+TEST(ProgramRefusal, ADaemonAnsweringAnOlderReleaseIsRefused) {
+  for (const std::string release : {"3.3", "3.3a", "3.6b"}) {
     SCOPED_TRACE(release);
     PrivateDirectory directory;
     ASSERT_FALSE(directory.path().empty());
@@ -1119,13 +1004,7 @@ TEST(ProgramFloor, ADaemonAnsweringBelowTheFloorIsRefused) {
     const auto server = Server::startable_at_socket_path(
         (directory.path() / "s").string(), std::nullopt, {}, policy);
     ASSERT_TRUE(server.has_value());
-
-    const auto refused = server->run_program({"sh", "-c", "exit 7"});
-    ASSERT_FALSE(refused.has_value());
-    EXPECT_EQ(refused.error().kind, FailureKind::unsupported)
-        << refused.error().diagnostic;
-    EXPECT_EQ(refused.error().delivery, DeliveryStatus::not_started);
-    libtmux::test::rejected::expect_floor_and_remedy(refused.error().diagnostic);
+    expect_refused_naming_the_release(server->run_program({"sh", "-c", "exit 7"}));
   }
 }
 

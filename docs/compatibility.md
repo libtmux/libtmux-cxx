@@ -52,6 +52,7 @@ the client executable.
 | Control mode: `Server::control`, `control_with_options`, `Connection::connect` | 3.7 | Refused with `ProtocolError`, naming 3.7, before any client attaches ([why](#control-mode)). Attach on 3.7 and newer, idle only |
 | Control-backed Server: `Server::over_control` | 3.7 | Refused with `CommandFailure` (`FailureKind::unsupported`), naming 3.7, before any client attaches |
 | `wait_for_text` streaming | 3.7 | Polls the pane; control mode is never tried |
+| `Server::run_program` | 3.7 | `FailureKind::unsupported`, naming 3.7, before any pane is made ([why](#program-runs)) |
 | `Buffer::remove`, a literal `delete-buffer -b` or `set-buffer -b -n`, the MCP `paste_text` staging buffer | 3.4 | `FailureKind::unsupported`, before any buffer is touched ([why](#named-buffers)) |
 | `:` or `.` in session and window names, typed or literal | not exactly 3.7 | `FailureKind::validation`, before dispatch ([why](#names-with-a-colon-or-a-period)) |
 | Mirrored `main-*` presets, typed or in a literal `select-layout` | 3.5 | `FailureKind::validation`, before dispatch |
@@ -82,8 +83,8 @@ These tmux defects depend on the release or how tmux was built.
 |---|---|
 | tmux 3.4 – 3.5 | Echoes a non-UTF-8 byte back as its octal escape rather than the byte |
 | tmux 3.4 | Adds a backslash before `$` when an option value it printed is set again |
-| Every release tested (3.3a – 3.8), more often before 3.7 | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing. tmux closes the pane's terminal when it collects the program ([`server-fn.c`](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L319-L327)) unless it sees bytes pending there, and before 3.7 it looks only when the pane has a pipe open ([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384), [3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). `Program::capture` reads that screen. The exit status and signal are exact. |
-| Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. `Program::status` and `Program::wait` start one when they read that, so a later read has the status. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
+| Every release tested, rarely from 3.7 | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing ([why](#program-runs)) |
+| Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
 
 A split carrying a percentage is spelled `-l 25%` rather than the `-p 25` that
 tmux 3.4 removed, so it works on every supported release. Python libtmux still
@@ -104,6 +105,20 @@ refused below 3.7, so no such attach is made, and `wait_for_text` polls there.
 `Server::available(ServerFeature::control_mode)` reads the same release and
 answers `false` below it. `ServerCapabilities::supports` never reads the
 release, so it cannot say.
+
+### Program runs
+
+When tmux collects a program that has ended, it closes the pane's terminal. From
+3.7 it first looks for output still unread there
+([3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). Through 3.6b
+it looks only when the pane has a pipe open
+([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384)), so a
+program that writes a few thousand lines and exits usually loses the last of
+them. `Server::run_program` is refused there.
+
+From 3.7 the loss is rare but not gone: output that has not reached the terminal
+when tmux looks is still dropped. A program whose last output matters should stay
+until `Program::capture` has read it. The exit status and signal are exact.
 
 ### Named buffers
 

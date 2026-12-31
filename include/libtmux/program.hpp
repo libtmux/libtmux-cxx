@@ -197,11 +197,6 @@ public:
   /// Ask tmux once how the program stands. A pane that has gone, a pane that
   /// runs a process other than the one started here, or a server that has
   /// gone, is a failure rather than a status.
-  ///
-  /// tmux before 3.6 built with libutempter can miss a program's exit and
-  /// answer `running` for one that has ended. This read then makes tmux
-  /// collect it, so a later read has the status, and `wait()` reads until one
-  /// does.
   [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
 
   /// Watch until the program ends, and report how.
@@ -221,24 +216,22 @@ public:
   /// started in the pane is a failure too, as it is for `status()`.
   ///
   /// The end of a program's output can be missing when the program exits right
-  /// after writing it, on every tmux release tested (3.3a through 3.8) and more
-  /// often before 3.7. tmux closes the pane's terminal when it collects the
-  /// program
-  /// ([server-fn.c](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L319-L327))
-  /// unless it sees bytes pending there, and before 3.7 it looks only when the
-  /// pane has a pipe open
-  /// ([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384),
-  /// [3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). A caller
-  /// that needs the end of the output has the program stay until it is read.
+  /// after writing it. tmux closes the pane's terminal when it collects the
+  /// program and sees nothing pending there
+  /// ([window.c](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)), so
+  /// output still on its way at that moment is lost. A caller that needs the end
+  /// of the output has the program stay until it is read.
   [[nodiscard]] expected<std::string, CommandFailure>
   capture(CaptureOptions options = {}) const;
 
   /// Send the program a signal, on the machine the server is on.
   ///
-  /// Reports that tmux was asked, not that the program ended: `wait()` says
-  /// when it has, and how. Only the process tmux started is signalled, not
-  /// what it started in turn. A program that has already ended is left alone,
-  /// and a `Program` that was closed or moved from asks tmux for nothing.
+  /// tmux has run `kill` when this returns. The program may not have ended yet:
+  /// `wait()` says when it has, and how. A signal the system does not allow, such
+  /// as one for a program running as another user, is not reported. Only the
+  /// process tmux started is signalled, not what it started in turn. A program
+  /// that has already ended is left alone, and a `Program` that was closed or
+  /// moved from asks tmux for nothing.
   [[nodiscard]] expected<void, CommandFailure>
   terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 
@@ -253,13 +246,10 @@ public:
 private:
   friend class Server;
 
-  explicit Program(Pane pane, bool prompts) noexcept
-      : pane_{std::move(pane)}, prompts_{prompts} {}
+  explicit Program(Pane pane) noexcept : pane_{std::move(pane)} {}
 
   Pane pane_;
   bool open_{true};
-  // Whether this daemon can miss a child's exit, so a read has to prompt it.
-  bool prompts_{false};
 };
 
 LIBTMUX_NAMESPACE_END

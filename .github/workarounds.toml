@@ -1,9 +1,0 @@
-# Temporary workarounds for upstream defects, and what retires each.
-
-[[workaround]]
-id = "tmux-uncollected-exit-status"
-path = "src/program.cpp"
-owner = "tmux"
-issue = "https://github.com/tmux/tmux/issues/4559"
-issue_only = true
-reason_no_lock = "tmux is a system binary read by its release; remove when the floor reaches 3.6."

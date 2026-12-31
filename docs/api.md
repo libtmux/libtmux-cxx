@@ -1071,7 +1071,7 @@ Created detached, and returned, because tmux prints what it made. Windows psmux 
 ```cpp
 [[nodiscard]] expected<Program, CommandFailure> run_program(std::vector<std::string> argv) const;
 ```
-Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.  versionadded: 0.3.0
+Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Needs tmux 3.7 or newer. On an older daemon the call fails with `FailureKind::unsupported` and makes no pane, because that tmux can close one with the end of the program's output unread.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.  versionadded: 0.3.0
 
 <a id="libtmux-server-hpp-server-run-program-2"></a>
 #### `Server::run_program`
@@ -5862,7 +5862,7 @@ The pane as it stood when the program started. Its `pid()` is the program's proc
 ```cpp
 [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
 ```
-Ask tmux once how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status.  tmux before 3.6 built with libutempter can miss a program's exit and answer `running` for one that has ended. This read then makes tmux collect it, so a later read has the status, and `wait()` reads until one does.
+Ask tmux once how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status.
 
 <a id="libtmux-program-hpp-program-wait"></a>
 #### `Program::wait`
@@ -5878,7 +5878,7 @@ Watch until the program ends, and report how.  A program that ended before the f
 ```cpp
 [[nodiscard]] expected<std::string, CommandFailure> capture(CaptureOptions options = {}) const;
 ```
-The program's screen, as `Pane::capture` reads it: the visible rows unless `options` asks for scrollback, and at most `options.output_limit` bytes, or the server's limit when that is absent. A screen that does not fit is a failure rather than a shortened answer. Works after the program has ended, until the pane is closed. The screen of a process somebody else started in the pane is a failure too, as it is for `status()`.  The end of a program's output can be missing when the program exits right after writing it, on every tmux release tested (3.3a through 3.8) and more often before 3.7. tmux closes the pane's terminal when it collects the program ([server-fn.c](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L319-L327)) unless it sees bytes pending there, and before 3.7 it looks only when the pane has a pipe open ([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384), [3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). A caller that needs the end of the output has the program stay until it is read.
+The program's screen, as `Pane::capture` reads it: the visible rows unless `options` asks for scrollback, and at most `options.output_limit` bytes, or the server's limit when that is absent. A screen that does not fit is a failure rather than a shortened answer. Works after the program has ended, until the pane is closed. The screen of a process somebody else started in the pane is a failure too, as it is for `status()`.  The end of a program's output can be missing when the program exits right after writing it. tmux closes the pane's terminal when it collects the program and sees nothing pending there ([window.c](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)), so output still on its way at that moment is lost. A caller that needs the end of the output has the program stay until it is read.
 
 <a id="libtmux-program-hpp-program-terminate"></a>
 #### `Program::terminate`
@@ -5886,7 +5886,7 @@ The program's screen, as `Pane::capture` reads it: the visible rows unless `opti
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 ```
-Send the program a signal, on the machine the server is on.  Reports that tmux was asked, not that the program ended: `wait()` says when it has, and how. Only the process tmux started is signalled, not what it started in turn. A program that has already ended is left alone, and a `Program` that was closed or moved from asks tmux for nothing.
+Send the program a signal, on the machine the server is on.  tmux has run `kill` when this returns. The program may not have ended yet: `wait()` says when it has, and how. A signal the system does not allow, such as one for a program running as another user, is not reported. Only the process tmux started is signalled, not what it started in turn. A program that has already ended is left alone, and a `Program` that was closed or moved from asks tmux for nothing.
 
 <a id="libtmux-program-hpp-program-close"></a>
 #### `Program::close`

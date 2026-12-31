@@ -130,7 +130,7 @@
       "handling": "refuse",
       "id": "program-argv",
       "name": "Literal program arguments",
-      "since": "3.3a",
+      "since": "3.7",
       "summary": "Start a program from an executable and literal arguments that no shell reads."
     },
     {
@@ -191,7 +191,6 @@
         {
           "command": "run-shell",
           "flags": [
-            "-b",
             "-t"
           ]
         },
@@ -206,7 +205,7 @@
       "handling": "refuse",
       "id": "program-owned",
       "name": "Owned terminal programs",
-      "since": "3.3a",
+      "since": "3.7",
       "summary": "Run a program in a pane of its own, read its exit status or signal and its screen, and remove the pane."
     }
   ],

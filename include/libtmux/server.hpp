@@ -695,6 +695,10 @@ public:
   /// `Program` returned reads how it ends, signals it, captures its screen and
   /// removes the pane when it is closed or destroyed.
   ///
+  /// Needs tmux 3.7 or newer. On an older daemon the call fails with
+  /// `FailureKind::unsupported` and makes no pane, because that tmux can close
+  /// one with the end of the program's output unread.
+  ///
   /// Options are checked before tmux is asked for anything. If tmux then
   /// refuses to start the program, the pane made for it is removed before the
   /// failure is returned; a pane that could not be removed is named in the

@@ -18,6 +18,7 @@
 #include "acquire.hpp"
 #include "deadline.hpp"
 #include "server_internal.hpp"
+#include "support_capabilities.hpp"
 
 LIBTMUX_NAMESPACE_BEGIN
 
@@ -34,11 +35,6 @@ constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 constexpr std::string_view kProcessFormat{"#{pane_pid}"};
 constexpr std::string_view kStatusFormat{
     "#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}"};
-
-// tmux-uncollected-exit-status: a pane that closed, a child not collected.
-// Before 3.6 a tmux built with libutempter stays so until another child ends.
-constexpr std::string_view kUncollected{"1||"};
-constexpr Version kCollectsEveryChild{.major = 3, .minor = 6};
 
 // The signals every POSIX platform numbers alike. Outside this list one
 // number is a different signal on a different platform.
@@ -250,6 +246,13 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
       !env.has_value()) {
     return unexpected(env.error());
   }
+  const auto& owned = support::capabilities::capability(
+      support::capabilities::CapabilityId::program_owned);
+  if (auto early =
+          detail::refuse_before(*backend_, owned.since.version,
+                                "running an owned program", owned.since.text)) {
+    return unexpected(std::move(*early));
+  }
 
   CommandRequest create{"new-session", "-d", "-P"};
   if (options.width.has_value()) {
@@ -295,14 +298,11 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
     }
     return unexpected(std::move(failure));
   }
-  const auto running = backend_->version();
-  return Program{*std::move(started),
-                 !running.has_value() || *running < kCollectsEveryChild};
+  return Program{*std::move(started)};
 }
 
 Program::Program(Program&& other) noexcept
-    : pane_{other.pane_}, open_{std::exchange(other.open_, false)},
-      prompts_{other.prompts_} {}
+    : pane_{other.pane_}, open_{std::exchange(other.open_, false)} {}
 
 Program& Program::operator=(Program&& other) noexcept {
   if (this != &other) {
@@ -313,7 +313,6 @@ Program& Program::operator=(Program&& other) noexcept {
     }
     pane_ = other.pane_;
     open_ = std::exchange(other.open_, false);
-    prompts_ = other.prompts_;
   }
   return *this;
 }
@@ -339,20 +338,7 @@ expected<ProgramStatus, CommandFailure> Program::status() const {
       other.has_value()) {
     return unexpected(std::move(*other));
   }
-  const std::string_view ending = std::string_view{*answer}.substr(bar + 1U);
-  if (prompts_ && ending == kUncollected) {
-    // tmux collects every child when one ends, so one is started and not
-    // waited for. A later read has what this one could not.
-    const auto server = pane_.server();
-    if (!server.has_value()) {
-      return unexpected(server.error());
-    }
-    if (const auto prompted = server->run({"run-shell", "-b", "true"});
-        !prompted.has_value()) {
-      return unexpected(prompted.error());
-    }
-  }
-  return parsed_status(ending);
+  return parsed_status(std::string_view{*answer}.substr(bar + 1U));
 }
 
 expected<ProgramStatus, CommandFailure>
@@ -409,7 +395,7 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
   // so the command names this pane and this process and signals nothing else.
   const std::string pane = pane_.id().str();
   const std::string process = std::to_string(pane_.pid());
-  std::string command{"sh -c '#{?#{&&:#{==:#{pane_id},"};
+  std::string command{"#{?#{&&:#{==:#{pane_id},"};
   command += pane;
   command += "},#{&&:#{==:#{pane_pid},";
   command += process;
@@ -418,12 +404,9 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
   command += " ";
   command += process;
   // Silent and successful: tmux shows a job's output, or its failed status, in
-  // a pane. `sh -c` keeps `2>` from a default shell that spells it otherwise.
-  command += " 2>/dev/null,true}; true'";
-  // Not waited for: tmux before 3.6 can miss the job's own exit while it
-  // closes the pane of the program the job just ended.
-  const auto asked =
-      server->run({"run-shell", "-b", "-t", pane, "--", std::move(command)});
+  // a pane.
+  command += " 2>/dev/null,true}; true";
+  const auto asked = server->run({"run-shell", "-t", pane, "--", std::move(command)});
   if (!asked.has_value()) {
     return unexpected(asked.error());
   }
