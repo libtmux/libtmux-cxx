@@ -1257,4 +1257,18 @@ CATALOGUE: t.Final = (
         guards="terminating a program does not wait on a job whose exit the "
         "same tmux can miss",
     ),
+    Mutation(
+        mutation_id="program-signal-names-its-pane-and-process",
+        path="src/program.cpp",
+        find='  command += " 2>/dev/null,true}; true\'";\n',
+        replace='  command = "sh -c \'kill -s " + std::string{kill_name(signal)} +\n'
+        '            " #{pane_pid} 2>/dev/null; true\'";\n',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"(TerminatingAProgramWhosePaneIsGoneSignalsNothingElse"
+        r"|AProcessSomebodyElseStartedInThePaneIsNotSignalled)$",
+        guards="terminating signals the process this started in the pane this "
+        "made, not whatever tmux finds at a target that has gone or been "
+        "respawned",
+    ),
 )

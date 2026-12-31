@@ -175,6 +175,45 @@ libtmux::Version running(const Server& server) {
   return version.value_or(libtmux::kMinimumSupported);
 }
 
+// Runs the job `terminate()` starts and waits for it, so a case can look at
+// what the job did as soon as the call returns.
+Forwarding::Intercept waiting_for_the_signal_job() {
+  return [](const CommandRequest& command,
+            const Server& forward) -> std::optional<Forwarding::Answer> {
+    if (!names(command, "kill -s")) {
+      return std::nullopt;
+    }
+    CommandRequest waited;
+    for (const libtmux::CommandArgument& argument : command.arguments()) {
+      if (argument.value() != "-b") {
+        waited.push_back(argument);
+      }
+    }
+    return forward.run(waited);
+  };
+}
+
+// A process that proves it was not signalled: it repeats a line typed at it.
+constexpr std::string_view kAnswering{"read line; echo \"pong:$line\"; exec sleep 600"};
+
+bool answers(const libtmux::Pane& pane) {
+  if (!pane.send_text("ping").has_value() || !pane.send_key("Enter").has_value()) {
+    return false;
+  }
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (std::chrono::steady_clock::now() < give_up) {
+    const auto screen = pane.capture();
+    if (!screen.has_value()) {
+      return false;
+    }
+    if (screen->find("pong:ping") != std::string::npos) {
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+  }
+  return false;
+}
+
 TEST(Program, AnExitStatusIsWhatTheProgramReturned) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -279,46 +318,46 @@ private:
 TEST(Program, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
-  const auto bystander = server.new_session(
-      libtmux::NewSessionOptions{.name = "bystander", .shell_command = "sleep 600"});
+  const Server real = connect(*fixture);
+  const auto bystander = real.new_session(libtmux::NewSessionOptions{
+      .name = "bystander", .shell_command = "sh -c '" + std::string{kAnswering} + "'"});
   ASSERT_TRUE(bystander.has_value()) << bystander.error().diagnostic;
   const auto watched = bystander->active_pane();
   ASSERT_TRUE(watched.has_value()) << watched.error().diagnostic;
-  const AttachedClient client{server, fixture->socket_path(), "bystander"};
+  const AttachedClient client{real, fixture->socket_path(), "bystander"};
   ASSERT_TRUE(client.attached());
 
+  const Server server = over(
+      std::make_shared<Forwarding>(real, waiting_for_the_signal_job()), running(real));
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  ASSERT_TRUE(server.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
+  ASSERT_TRUE(real.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
 
   EXPECT_TRUE(program->terminate().has_value());
   EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
-  std::this_thread::sleep_for(std::chrono::milliseconds{300});
-  EXPECT_EQ(::kill(static_cast<pid_t>(watched->pid()), 0), 0)
+  EXPECT_TRUE(answers(*watched))
       << "the pane the attached client was looking at was signalled";
-  EXPECT_TRUE(server.pane(watched->id()).has_value());
 }
 
 TEST(Program, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
-  const Server server = connect(*fixture);
+  const Server real = connect(*fixture);
+  const Server server = over(
+      std::make_shared<Forwarding>(real, waiting_for_the_signal_job()), running(real));
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   const std::string pane = program->pane().id().str();
-  ASSERT_TRUE(
-      server.run({"respawn-pane", "-k", "-t", pane, "--", "sleep", "601"}).has_value());
-  const auto replaced = server.pane(program->pane().id());
+  ASSERT_TRUE(real.run({"respawn-pane", "-k", "-t", pane, "--", "sh", "-c",
+                        std::string{kAnswering}})
+                  .has_value());
+  const auto replaced = real.pane(program->pane().id());
   ASSERT_TRUE(replaced.has_value()) << replaced.error().diagnostic;
   ASSERT_NE(replaced->pid(), program->pane().pid());
 
   EXPECT_TRUE(program->terminate().has_value());
   EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
-  const auto waited = program->wait({.timeout = std::chrono::milliseconds{300}});
-  ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
-  EXPECT_EQ(waited->state, ProgramState::running);
-  EXPECT_EQ(::kill(static_cast<pid_t>(replaced->pid()), 0), 0);
+  EXPECT_TRUE(answers(*replaced)) << "the process somebody else started was signalled";
 }
 
 TEST(Program, AProgramThatEndsAtOnceIsStillObserved) {
