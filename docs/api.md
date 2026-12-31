@@ -5632,7 +5632,7 @@ Where the program starts. Absent starts it in the working directory of the tmux 
 ```cpp
 std::vector<std::pair<std::string, std::string>> environment{};
 ```
-Variables the program starts with, on top of what tmux passes down.  Pairs rather than `NAME=value` strings: tmux takes a `-e` without an `=` without complaint and creates nothing, so the pair is joined here and a name carrying an `=` is refused where the command is built.  An empty value sets the variable to empty. It does not remove it. tmux replaces `PATH` with that of an unattached client that asks, which the default transport is, so a `PATH` listed here is not one to rely on.
+Variables the program starts with, on top of what tmux passes down.  Pairs rather than `NAME=value` strings: tmux takes a `-e` without an `=` without complaint and creates nothing, so the pair is joined here and a name carrying an `=` is refused where the command is built.  An empty value sets the variable to empty. It does not remove it. tmux replaces `PATH` with that of an unattached client that asks, which the default transport is, so a `PATH` listed here is not one to rely on.  Not a place for a secret. Each pair is an argument of the `tmux` process that starts the program, which other users can list while it runs, and tmux keeps it in the server's message log, which `show-messages` prints to any client. It is in the program's own environment too. tmux keeps it out of `#{pane_start_command}` and `show-environment`, and a failure's diagnostic from this library leaves the value out.
 
 <a id="libtmux-program-hpp-programoptions-width"></a>
 #### `ProgramOptions::width`

@@ -52,6 +52,13 @@ struct ProgramOptions {
   /// An empty value sets the variable to empty. It does not remove it. tmux
   /// replaces `PATH` with that of an unattached client that asks, which the
   /// default transport is, so a `PATH` listed here is not one to rely on.
+  ///
+  /// Not a place for a secret. Each pair is an argument of the `tmux` process
+  /// that starts the program, which other users can list while it runs, and
+  /// tmux keeps it in the server's message log, which `show-messages` prints to
+  /// any client. It is in the program's own environment too. tmux keeps it out
+  /// of `#{pane_start_command}` and `show-environment`, and a failure's
+  /// diagnostic from this library leaves the value out.
   std::vector<std::pair<std::string, std::string>> environment{};
   /// The size of the terminal the program sees. A side left absent takes
   /// tmux's `default-size` option, 80x24 unless the server was told otherwise.
