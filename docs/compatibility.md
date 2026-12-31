@@ -82,7 +82,7 @@ These tmux defects depend on the release or how tmux was built.
 |---|---|
 | tmux 3.4 – 3.5 | Echoes a non-UTF-8 byte back as its octal escape rather than the byte |
 | tmux 3.4 | Adds a backslash before `$` when an option value it printed is set again |
-| Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
+| Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. `Program::status` and `Program::wait` start one when they read that, so a later read has the status. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
 
 A split carrying a percentage is spelled `-l 25%` rather than the `-p 25` that
 tmux 3.4 removed, so it works on every supported release. Python libtmux still

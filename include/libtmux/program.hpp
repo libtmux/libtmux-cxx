@@ -1,0 +1,221 @@
+#pragma once
+
+// A program run in a pane this library made for it.
+//
+// `Server::run_program` starts one from an argument vector, and the `Program`
+// it returns keeps how it ended, signals it, captures its screen and removes
+// its pane. Neither `Server::run` nor a pane's shell command line owns one.
+
+#include "libtmux/abi.hpp"
+#include "libtmux/cancellation.hpp"
+#include "libtmux/command.hpp"
+#include "libtmux/entities.hpp"
+#include "libtmux/expected.hpp"
+#include <chrono>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+LIBTMUX_NAMESPACE_BEGIN
+
+class Server;
+
+/// What `Server::run_program()` starts, and where.
+struct ProgramOptions {
+  /// The executable, then its arguments. Required and non-empty.
+  ///
+  /// Every element reaches the program as one argument, byte for byte: no
+  /// shell reads a space, a `$`, a quote or a `;` in it, and an empty element
+  /// stays an empty argument. tmux finds the executable on `PATH` the way
+  /// `execvp` does.
+  ///
+  /// tmux hands a lone word to the user's shell as a command line, so a
+  /// program with no arguments is started through ``sh -c 'exec "$@"'``, which
+  /// replaces itself with the program. A lone executable whose name starts
+  /// with `-` is refused, because shells disagree on what `exec` does with
+  /// one. Name it by path, such as `./-name`.
+  std::vector<std::string> argv{};
+  /// Where the program starts. Absent starts it in the working directory of
+  /// the tmux client that asked, which is the calling process's by default.
+  std::optional<std::string> start_directory{};
+  /// Variables the program starts with, on top of what tmux passes down.
+  ///
+  /// Pairs rather than `NAME=value` strings: tmux takes a `-e` without an `=`
+  /// without complaint and creates nothing, so the pair is joined here and a
+  /// name carrying an `=` is refused where the command is built.
+  ///
+  /// An empty value sets the variable to empty. It does not remove it. tmux
+  /// replaces `PATH` with that of an unattached client that asks, which the
+  /// default transport is, so a `PATH` listed here is not one to rely on.
+  std::vector<std::pair<std::string, std::string>> environment{};
+  /// The size of the terminal the program sees. Without it the pane is 80x24.
+  std::optional<long long> width{};
+  std::optional<long long> height{};
+};
+
+/// How a program stands.
+enum class ProgramState : std::uint8_t {
+  /// Still running, or ended without tmux having collected how yet.
+  running,
+  /// Ended by returning an exit status.
+  exited,
+  /// Ended by a signal.
+  signalled,
+};
+
+[[nodiscard]] constexpr std::string_view to_string(ProgramState state) noexcept {
+  switch (state) {
+  case ProgramState::running:
+    return "running";
+  case ProgramState::exited:
+    return "exited";
+  case ProgramState::signalled:
+    return "signalled";
+  }
+  return "unknown";
+}
+
+/// How a program stood when tmux was asked.
+///
+/// tmux starts a program it cannot find and then reports it as one that
+/// exited: with status 1 from its own failed `exec`, or status 127 and a line
+/// from `sh` for a program with no arguments. Neither is told apart from a
+/// program that returned that status itself.
+struct ProgramStatus {
+  ProgramState state{ProgramState::running};
+  /// What the program returned. Present exactly when `state` is `exited`.
+  std::optional<int> exit_status{};
+  /// The number of the signal that ended the program.
+  ///
+  /// tmux reports the number on Linux and the name on a platform that keeps a
+  /// table of them, such as macOS and the BSDs. A name is turned back into a
+  /// number only for the signals every POSIX platform numbers alike: `HUP`,
+  /// `INT`, `QUIT`, `ILL`, `TRAP`, `ABRT`, `FPE`, `KILL`, `SEGV`, `PIPE`,
+  /// `ALRM` and `TERM`. For any other name this is absent and `signal_name`
+  /// holds what tmux said.
+  std::optional<int> signal{};
+  /// The signal's name in capitals without `SIG`, such as `TERM`. Empty for a
+  /// number outside the list above, which names a different signal on
+  /// different platforms.
+  std::string signal_name{};
+
+  [[nodiscard]] bool running() const noexcept { return state == ProgramState::running; }
+  [[nodiscard]] bool exited() const noexcept { return state == ProgramState::exited; }
+  [[nodiscard]] bool signalled() const noexcept {
+    return state == ProgramState::signalled;
+  }
+  /// Whether the program has ended, either way.
+  [[nodiscard]] bool ended() const noexcept { return state != ProgramState::running; }
+
+  friend bool operator==(const ProgramStatus&, const ProgramStatus&) = default;
+};
+
+/// How long `Program::wait()` watches, and how often it looks.
+struct ProgramWaitOptions {
+  /// Absent waits until the program ends or the wait is cancelled. The
+  /// deadline is checked between reads, so one read of a tmux that has stopped
+  /// answering can outlast it by the server's command timeout.
+  std::optional<std::chrono::milliseconds> timeout{};
+  /// Delay between reads, and so the longest a cancellation goes unnoticed.
+  /// Anything under a millisecond is read as one.
+  std::chrono::milliseconds poll_interval{50};
+  /// Ends the wait with `FailureKind::cancelled`. The program keeps running.
+  CancellationToken cancel{};
+};
+
+/// Which signal `Program::terminate()` sends.
+enum class ProgramSignal : std::uint8_t {
+  /// `SIGTERM`, which a program may catch to shut down in order.
+  terminate,
+  /// `SIGKILL`, which it cannot catch.
+  kill,
+};
+
+/// A running program and the pane made for it.
+///
+/// Move-only, because it owns the pane: `close()` removes it, and so does the
+/// destructor. Removing the pane hangs up the program's terminal. The pane is
+/// the only one in a detached session `Server::run_program` created, so tmux
+/// removes that session with it and no other session is touched.
+///
+/// Reading does not end anything. `status()`, `wait()` and `capture()` only
+/// observe, and a wait that times out or is cancelled leaves the program
+/// running. `pane()` reaches the pane for input: `send_text`, `send_key` and
+/// `wait_for_text` work on it as on any other.
+///
+/// tmux keeps the pane after the program ends so that its status and its last
+/// screen can still be read.
+class Program final {
+public:
+  Program(const Program&) = delete;
+  Program& operator=(const Program&) = delete;
+  Program(Program&& other) noexcept;
+  /// Closes the program this one owned before taking over the one `other` owns.
+  Program& operator=(Program&& other) noexcept;
+  /// Calls `close()` and drops its result. A caller that needs to know whether
+  /// the pane went calls `close()` itself first.
+  ~Program() noexcept;
+
+  /// Whether this still owns its pane: false once closed or moved from.
+  [[nodiscard]] bool open() const noexcept { return open_; }
+
+  /// The pane as it stood when the program started. Its `pid()` is the
+  /// program's process id on the server's machine.
+  [[nodiscard]] Pane pane() const { return pane_; }
+
+  /// Ask tmux once how the program stands. A pane that has gone, or a server
+  /// that has, is a failure rather than a status.
+  ///
+  /// tmux before 3.6 built with libutempter can miss a program's exit and
+  /// answer `running` for one that has ended. This read then makes tmux
+  /// collect it, so a later read has the status, and `wait()` reads until one
+  /// does.
+  [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
+
+  /// Watch until the program ends, and report how.
+  ///
+  /// A program that ended before the first read is still reported, because
+  /// tmux keeps its pane. A wait whose deadline passes answers with a status
+  /// that is still `running`, as a value: the wait ended, not the program.
+  [[nodiscard]] expected<ProgramStatus, CommandFailure>
+  wait(const ProgramWaitOptions& options = {}) const;
+
+  /// The program's screen, as `Pane::capture` reads it: the visible rows unless
+  /// `options` asks for scrollback, and at most `options.output_limit` bytes,
+  /// or the server's limit when that is absent. A screen that does not fit is a
+  /// failure rather than a shortened answer. Works after the program has
+  /// ended, until the pane is closed.
+  [[nodiscard]] expected<std::string, CommandFailure>
+  capture(CaptureOptions options = {}) const;
+
+  /// Send the program a signal, on the machine the server is on.
+  ///
+  /// Reports that tmux was asked, not that the program ended: `wait()` says
+  /// when it has, and how. Only the process tmux started is signalled, not
+  /// what it started in turn. A program that has already ended is left alone.
+  [[nodiscard]] expected<void, CommandFailure>
+  terminate(ProgramSignal signal = ProgramSignal::terminate) const;
+
+  /// Remove the pane, and with it the session made for the program.
+  ///
+  /// A pane that is already gone counts as closed. On any other failure this
+  /// still owns the pane, so the call can be made again. Calling it on a
+  /// closed `Program` does nothing.
+  [[nodiscard]] expected<void, CommandFailure> close();
+
+private:
+  friend class Server;
+
+  explicit Program(Pane pane, bool prompts) noexcept
+      : pane_{std::move(pane)}, prompts_{prompts} {}
+
+  Pane pane_;
+  bool open_{true};
+  // Whether this daemon can miss a child's exit, so a read has to prompt it.
+  bool prompts_{false};
+};
+
+LIBTMUX_NAMESPACE_END

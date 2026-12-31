@@ -29,6 +29,7 @@ header that declares something.
    lowering
    notification
    options
+   program
    relations
    server
    snapshot

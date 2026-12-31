@@ -4,7 +4,7 @@ include(GNUInstallDirs)
 
 set(LIBTMUX_SOURCES
     version.cpp support_versions.cpp support_capabilities.cpp server.cpp server_handles.cpp backend.cpp snapshot.cpp
-    entities.cpp session.cpp window.cpp pane.cpp layout.cpp
+    entities.cpp session.cpp window.cpp pane.cpp program.cpp layout.cpp
     socket_identity.cpp control.cpp completion_queue.cpp command_engine.cpp async.cpp async_ledger.cpp
     cancellation.cpp process_validation.cpp wait.cpp)
 list(APPEND LIBTMUX_SOURCES support_commands.cpp)

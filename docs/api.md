@@ -17,6 +17,7 @@ is the prose there. Run it with `--check` to prove this page is current.
 - [`libtmux/execution.hpp`](#libtmux-execution-hpp)
 - [`libtmux/capabilities.hpp`](#libtmux-capabilities-hpp)
 - [`libtmux/entities.hpp`](#libtmux-entities-hpp)
+- [`libtmux/program.hpp`](#libtmux-program-hpp)
 - [`libtmux/snapshot.hpp`](#libtmux-snapshot-hpp)
 - [`libtmux/filter_expr.hpp`](#libtmux-filter-expr-hpp)
 - [`libtmux/relations.hpp`](#libtmux-relations-hpp)
@@ -169,6 +170,8 @@ The connection root.  A Server names which tmux server to talk to and how to rea
   - [`Server::wait_for_text`](#libtmux-server-hpp-server-wait-for-text-2)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session)
   - [`Server::new_session`](#libtmux-server-hpp-server-new-session-2)
+  - [`Server::run_program`](#libtmux-server-hpp-server-run-program)
+  - [`Server::run_program`](#libtmux-server-hpp-server-run-program-2)
 - [`ServerGuard`](#libtmux-server-hpp-serverguard)
   - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard)
   - [`ServerGuard::ServerGuard`](#libtmux-server-hpp-serverguard-serverguard-2)
@@ -1060,6 +1063,21 @@ Created detached, and returned, because tmux prints what it made. Windows psmux 
 
 ```cpp
 [[nodiscard]] expected<Session, CommandFailure> new_session(NewSessionOptions options) const;
+```
+
+<a id="libtmux-server-hpp-server-run-program"></a>
+#### `Server::run_program`
+
+```cpp
+[[nodiscard]] expected<Program, CommandFailure> run_program(std::vector<std::string> argv) const;
+```
+Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.
+
+<a id="libtmux-server-hpp-server-run-program-2"></a>
+#### `Server::run_program`
+
+```cpp
+[[nodiscard]] expected<Program, CommandFailure> run_program(ProgramOptions options) const;
 ```
 
 <a id="libtmux-server-hpp-serverguard"></a>
@@ -5533,6 +5551,360 @@ inline constexpr StringFieldHandle<Buffer> sample{ {Buffer::field_name(Buffer::F
 inline constexpr NumberFieldHandle<Buffer> created{ {Buffer::field_name(Buffer::Field::created), [](const Buffer& row) { /* implementation omitted */ }}};
 ```
 Epoch seconds, as tmux renders it and as `-f` would compare it; the accessor beside this one answers `sys_seconds` because that is what a caller holds.
+
+<a id="libtmux-program-hpp"></a>
+## `libtmux/program.hpp`
+
+A program run in a pane this library made for it.  `Server::run_program` starts one from an argument vector, and the `Program` it returns keeps how it ended, signals it, captures its screen and removes its pane. Neither `Server::run` nor a pane's shell command line owns one.
+
+**Symbols:**
+
+- [`ProgramOptions`](#libtmux-program-hpp-programoptions)
+  - [`ProgramOptions::argv`](#libtmux-program-hpp-programoptions-argv)
+  - [`ProgramOptions::start_directory`](#libtmux-program-hpp-programoptions-start-directory)
+  - [`ProgramOptions::environment`](#libtmux-program-hpp-programoptions-environment)
+  - [`ProgramOptions::width`](#libtmux-program-hpp-programoptions-width)
+  - [`ProgramOptions::height`](#libtmux-program-hpp-programoptions-height)
+- [`ProgramState`](#libtmux-program-hpp-programstate)
+  - [`ProgramState::running`](#libtmux-program-hpp-programstate-running)
+  - [`ProgramState::exited`](#libtmux-program-hpp-programstate-exited)
+  - [`ProgramState::signalled`](#libtmux-program-hpp-programstate-signalled)
+- [`ProgramStatus`](#libtmux-program-hpp-programstatus)
+  - [`ProgramStatus::state`](#libtmux-program-hpp-programstatus-state)
+  - [`ProgramStatus::exit_status`](#libtmux-program-hpp-programstatus-exit-status)
+  - [`ProgramStatus::signal`](#libtmux-program-hpp-programstatus-signal)
+  - [`ProgramStatus::signal_name`](#libtmux-program-hpp-programstatus-signal-name)
+  - [`ProgramStatus::running`](#libtmux-program-hpp-programstatus-running)
+  - [`ProgramStatus::exited`](#libtmux-program-hpp-programstatus-exited)
+  - [`ProgramStatus::signalled`](#libtmux-program-hpp-programstatus-signalled)
+  - [`ProgramStatus::ended`](#libtmux-program-hpp-programstatus-ended)
+- [`ProgramWaitOptions`](#libtmux-program-hpp-programwaitoptions)
+  - [`ProgramWaitOptions::timeout`](#libtmux-program-hpp-programwaitoptions-timeout)
+  - [`ProgramWaitOptions::poll_interval`](#libtmux-program-hpp-programwaitoptions-poll-interval)
+  - [`ProgramWaitOptions::cancel`](#libtmux-program-hpp-programwaitoptions-cancel)
+- [`ProgramSignal`](#libtmux-program-hpp-programsignal)
+  - [`ProgramSignal::terminate`](#libtmux-program-hpp-programsignal-terminate)
+  - [`ProgramSignal::kill`](#libtmux-program-hpp-programsignal-kill)
+- [`Program`](#libtmux-program-hpp-program)
+  - [`Program::Program`](#libtmux-program-hpp-program-program)
+  - [`Program::operator=`](#libtmux-program-hpp-program-operator)
+  - [`Program::Program`](#libtmux-program-hpp-program-program-2)
+  - [`Program::operator=`](#libtmux-program-hpp-program-operator-2)
+  - [`Program::~Program`](#libtmux-program-hpp-program-program-3)
+  - [`Program::open`](#libtmux-program-hpp-program-open)
+  - [`Program::pane`](#libtmux-program-hpp-program-pane)
+  - [`Program::status`](#libtmux-program-hpp-program-status)
+  - [`Program::wait`](#libtmux-program-hpp-program-wait)
+  - [`Program::capture`](#libtmux-program-hpp-program-capture)
+  - [`Program::terminate`](#libtmux-program-hpp-program-terminate)
+  - [`Program::close`](#libtmux-program-hpp-program-close)
+- [`Free symbols`](#libtmux-program-hpp-free-symbols)
+  - [`to_string`](#libtmux-program-hpp-free-symbols-to-string)
+
+<a id="libtmux-program-hpp-programoptions"></a>
+### `ProgramOptions`
+
+What `Server::run_program()` starts, and where.
+
+```cpp
+struct ProgramOptions;
+```
+
+<a id="libtmux-program-hpp-programoptions-argv"></a>
+#### `ProgramOptions::argv`
+
+```cpp
+std::vector<std::string> argv{};
+```
+The executable, then its arguments. Required and non-empty.  Every element reaches the program as one argument, byte for byte: no shell reads a space, a `$`, a quote or a `;` in it, and an empty element stays an empty argument. tmux finds the executable on `PATH` the way `execvp` does.  tmux hands a lone word to the user's shell as a command line, so a program with no arguments is started through ``sh -c 'exec "$@"'``, which replaces itself with the program. A lone executable whose name starts with `-` is refused, because shells disagree on what `exec` does with one. Name it by path, such as `./-name`.
+
+<a id="libtmux-program-hpp-programoptions-start-directory"></a>
+#### `ProgramOptions::start_directory`
+
+```cpp
+std::optional<std::string> start_directory{};
+```
+Where the program starts. Absent starts it in the working directory of the tmux client that asked, which is the calling process's by default.
+
+<a id="libtmux-program-hpp-programoptions-environment"></a>
+#### `ProgramOptions::environment`
+
+```cpp
+std::vector<std::pair<std::string, std::string>> environment{};
+```
+Variables the program starts with, on top of what tmux passes down.  Pairs rather than `NAME=value` strings: tmux takes a `-e` without an `=` without complaint and creates nothing, so the pair is joined here and a name carrying an `=` is refused where the command is built.  An empty value sets the variable to empty. It does not remove it. tmux replaces `PATH` with that of an unattached client that asks, which the default transport is, so a `PATH` listed here is not one to rely on.
+
+<a id="libtmux-program-hpp-programoptions-width"></a>
+#### `ProgramOptions::width`
+
+```cpp
+std::optional<long long> width{};
+```
+The size of the terminal the program sees. Without it the pane is 80x24.
+
+<a id="libtmux-program-hpp-programoptions-height"></a>
+#### `ProgramOptions::height`
+
+```cpp
+std::optional<long long> height{};
+```
+
+<a id="libtmux-program-hpp-programstate"></a>
+### `ProgramState`
+
+How a program stands.
+
+```cpp
+enum class ProgramState : std::uint8_t;
+```
+
+<a id="libtmux-program-hpp-programstate-running"></a>
+#### `ProgramState::running` — `running,`
+
+Still running, or ended without tmux having collected how yet.
+
+<a id="libtmux-program-hpp-programstate-exited"></a>
+#### `ProgramState::exited` — `exited,`
+
+Ended by returning an exit status.
+
+<a id="libtmux-program-hpp-programstate-signalled"></a>
+#### `ProgramState::signalled` — `signalled,`
+
+Ended by a signal.
+
+<a id="libtmux-program-hpp-programstatus"></a>
+### `ProgramStatus`
+
+How a program stood when tmux was asked.  tmux starts a program it cannot find and then reports it as one that exited: with status 1 from its own failed `exec`, or status 127 and a line from `sh` for a program with no arguments. Neither is told apart from a program that returned that status itself.
+
+```cpp
+struct ProgramStatus;
+```
+
+<a id="libtmux-program-hpp-programstatus-state"></a>
+#### `ProgramStatus::state`
+
+```cpp
+ProgramState state{ProgramState::running};
+```
+
+<a id="libtmux-program-hpp-programstatus-exit-status"></a>
+#### `ProgramStatus::exit_status`
+
+```cpp
+std::optional<int> exit_status{};
+```
+What the program returned. Present exactly when `state` is `exited`.
+
+<a id="libtmux-program-hpp-programstatus-signal"></a>
+#### `ProgramStatus::signal`
+
+```cpp
+std::optional<int> signal{};
+```
+The number of the signal that ended the program.  tmux reports the number on Linux and the name on a platform that keeps a table of them, such as macOS and the BSDs. A name is turned back into a number only for the signals every POSIX platform numbers alike: `HUP`, `INT`, `QUIT`, `ILL`, `TRAP`, `ABRT`, `FPE`, `KILL`, `SEGV`, `PIPE`, `ALRM` and `TERM`. For any other name this is absent and `signal_name` holds what tmux said.
+
+<a id="libtmux-program-hpp-programstatus-signal-name"></a>
+#### `ProgramStatus::signal_name`
+
+```cpp
+std::string signal_name{};
+```
+The signal's name in capitals without `SIG`, such as `TERM`. Empty for a number outside the list above, which names a different signal on different platforms.
+
+<a id="libtmux-program-hpp-programstatus-running"></a>
+#### `ProgramStatus::running`
+
+```cpp
+[[nodiscard]] bool running() const noexcept;
+```
+
+<a id="libtmux-program-hpp-programstatus-exited"></a>
+#### `ProgramStatus::exited`
+
+```cpp
+[[nodiscard]] bool exited() const noexcept;
+```
+
+<a id="libtmux-program-hpp-programstatus-signalled"></a>
+#### `ProgramStatus::signalled`
+
+```cpp
+[[nodiscard]] bool signalled() const noexcept;
+```
+
+<a id="libtmux-program-hpp-programstatus-ended"></a>
+#### `ProgramStatus::ended`
+
+```cpp
+[[nodiscard]] bool ended() const noexcept;
+```
+Whether the program has ended, either way.
+
+<a id="libtmux-program-hpp-programwaitoptions"></a>
+### `ProgramWaitOptions`
+
+How long `Program::wait()` watches, and how often it looks.
+
+```cpp
+struct ProgramWaitOptions;
+```
+
+<a id="libtmux-program-hpp-programwaitoptions-timeout"></a>
+#### `ProgramWaitOptions::timeout`
+
+```cpp
+std::optional<std::chrono::milliseconds> timeout{};
+```
+Absent waits until the program ends or the wait is cancelled. The deadline is checked between reads, so one read of a tmux that has stopped answering can outlast it by the server's command timeout.
+
+<a id="libtmux-program-hpp-programwaitoptions-poll-interval"></a>
+#### `ProgramWaitOptions::poll_interval`
+
+```cpp
+std::chrono::milliseconds poll_interval{50};
+```
+Delay between reads, and so the longest a cancellation goes unnoticed. Anything under a millisecond is read as one.
+
+<a id="libtmux-program-hpp-programwaitoptions-cancel"></a>
+#### `ProgramWaitOptions::cancel`
+
+```cpp
+CancellationToken cancel{};
+```
+Ends the wait with `FailureKind::cancelled`. The program keeps running.
+
+<a id="libtmux-program-hpp-programsignal"></a>
+### `ProgramSignal`
+
+Which signal `Program::terminate()` sends.
+
+```cpp
+enum class ProgramSignal : std::uint8_t;
+```
+
+<a id="libtmux-program-hpp-programsignal-terminate"></a>
+#### `ProgramSignal::terminate` — `terminate,`
+
+`SIGTERM`, which a program may catch to shut down in order.
+
+<a id="libtmux-program-hpp-programsignal-kill"></a>
+#### `ProgramSignal::kill` — `kill,`
+
+`SIGKILL`, which it cannot catch.
+
+<a id="libtmux-program-hpp-program"></a>
+### `Program`
+
+A running program and the pane made for it.  Move-only, because it owns the pane: `close()` removes it, and so does the destructor. Removing the pane hangs up the program's terminal. The pane is the only one in a detached session `Server::run_program` created, so tmux removes that session with it and no other session is touched.  Reading does not end anything. `status()`, `wait()` and `capture()` only observe, and a wait that times out or is cancelled leaves the program running. `pane()` reaches the pane for input: `send_text`, `send_key` and `wait_for_text` work on it as on any other.  tmux keeps the pane after the program ends so that its status and its last screen can still be read.
+
+```cpp
+class Program final;
+```
+
+<a id="libtmux-program-hpp-program-program"></a>
+#### `Program::Program`
+
+```cpp
+Program(const Program&) = delete;
+```
+
+<a id="libtmux-program-hpp-program-operator"></a>
+#### `Program::operator=`
+
+```cpp
+Program& operator=(const Program&) = delete;
+```
+
+<a id="libtmux-program-hpp-program-program-2"></a>
+#### `Program::Program`
+
+```cpp
+Program(Program&& other) noexcept;
+```
+
+<a id="libtmux-program-hpp-program-operator-2"></a>
+#### `Program::operator=`
+
+```cpp
+Program& operator=(Program&& other) noexcept;
+```
+Closes the program this one owned before taking over the one `other` owns.
+
+<a id="libtmux-program-hpp-program-program-3"></a>
+#### `Program::~Program`
+
+```cpp
+~Program() noexcept;
+```
+Calls `close()` and drops its result. A caller that needs to know whether the pane went calls `close()` itself first.
+
+<a id="libtmux-program-hpp-program-open"></a>
+#### `Program::open`
+
+```cpp
+[[nodiscard]] bool open() const noexcept;
+```
+Whether this still owns its pane: false once closed or moved from.
+
+<a id="libtmux-program-hpp-program-pane"></a>
+#### `Program::pane`
+
+```cpp
+[[nodiscard]] Pane pane() const;
+```
+The pane as it stood when the program started. Its `pid()` is the program's process id on the server's machine.
+
+<a id="libtmux-program-hpp-program-status"></a>
+#### `Program::status`
+
+```cpp
+[[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
+```
+Ask tmux once how the program stands. A pane that has gone, or a server that has, is a failure rather than a status.  tmux before 3.6 built with libutempter can miss a program's exit and answer `running` for one that has ended. This read then makes tmux collect it, so a later read has the status, and `wait()` reads until one does.
+
+<a id="libtmux-program-hpp-program-wait"></a>
+#### `Program::wait`
+
+```cpp
+[[nodiscard]] expected<ProgramStatus, CommandFailure> wait(const ProgramWaitOptions& options = {}) const;
+```
+Watch until the program ends, and report how.  A program that ended before the first read is still reported, because tmux keeps its pane. A wait whose deadline passes answers with a status that is still `running`, as a value: the wait ended, not the program.
+
+<a id="libtmux-program-hpp-program-capture"></a>
+#### `Program::capture`
+
+```cpp
+[[nodiscard]] expected<std::string, CommandFailure> capture(CaptureOptions options = {}) const;
+```
+The program's screen, as `Pane::capture` reads it: the visible rows unless `options` asks for scrollback, and at most `options.output_limit` bytes, or the server's limit when that is absent. A screen that does not fit is a failure rather than a shortened answer. Works after the program has ended, until the pane is closed.
+
+<a id="libtmux-program-hpp-program-terminate"></a>
+#### `Program::terminate`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> terminate(ProgramSignal signal = ProgramSignal::terminate) const;
+```
+Send the program a signal, on the machine the server is on.  Reports that tmux was asked, not that the program ended: `wait()` says when it has, and how. Only the process tmux started is signalled, not what it started in turn. A program that has already ended is left alone.
+
+<a id="libtmux-program-hpp-program-close"></a>
+#### `Program::close`
+
+```cpp
+[[nodiscard]] expected<void, CommandFailure> close();
+```
+Remove the pane, and with it the session made for the program.  A pane that is already gone counts as closed. On any other failure this still owns the pane, so the call can be made again. Calling it on a closed `Program` does nothing.
+
+<a id="libtmux-program-hpp-free-symbols"></a>
+### `Free symbols`
+
+<a id="libtmux-program-hpp-free-symbols-to-string"></a>
+#### `to_string`
+
+```cpp
+[[nodiscard]] constexpr std::string_view to_string(ProgramState state) noexcept;
+```
 
 <a id="libtmux-snapshot-hpp"></a>
 ## `libtmux/snapshot.hpp`

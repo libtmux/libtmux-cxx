@@ -37,6 +37,7 @@
 #include "libtmux/entities.hpp"
 #include "libtmux/layout.hpp"
 #include "libtmux/options.hpp"
+#include "libtmux/program.hpp"
 #include "libtmux/socket.hpp"
 #include "libtmux/version.hpp"
 
@@ -686,6 +687,22 @@ public:
   new_session(std::string_view name) const;
   [[nodiscard]] expected<Session, CommandFailure>
   new_session(NewSessionOptions options) const;
+
+  /// Start a program from its argument vector, and own it.
+  ///
+  /// The program runs in the only pane of a new detached session, so nothing
+  /// the caller already had is touched, and no shell reads its arguments. The
+  /// `Program` returned reads how it ends, signals it, captures its screen and
+  /// removes the pane when it is closed or destroyed.
+  ///
+  /// Options are checked before tmux is asked for anything. If tmux then
+  /// refuses to start the program, the pane made for it is removed before the
+  /// failure is returned; a pane that could not be removed is named in the
+  /// diagnostic. Windows psmux rejects the call, as it does `new_session`.
+  [[nodiscard]] expected<Program, CommandFailure>
+  run_program(std::vector<std::string> argv) const;
+  [[nodiscard]] expected<Program, CommandFailure>
+  run_program(ProgramOptions options) const;
 
 private:
   explicit Server(std::shared_ptr<const detail::Backend> backend)

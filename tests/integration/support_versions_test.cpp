@@ -258,6 +258,10 @@ TEST_F(RejectedDaemon, EveryEntryPointIsRefusedWithNoEffect) {
   ASSERT_FALSE(created.has_value());
   expect_refused(created.error());
 
+  const auto program = server.run_program({"sh", "-c", "exit 7"});
+  ASSERT_FALSE(program.has_value());
+  expect_refused(program.error());
+
   // A lenient list must say why it is empty rather than answer empty.
   const auto sessions = server.sessions();
   ASSERT_FALSE(sessions.has_value());

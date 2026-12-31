@@ -30,6 +30,7 @@
 #include "libtmux/lowering.hpp"
 #include "libtmux/notification.hpp"
 #include "libtmux/options.hpp"
+#include "libtmux/program.hpp"
 #include "libtmux/relations.hpp"
 #include "libtmux/server.hpp"
 #include "libtmux/snapshot.hpp"
