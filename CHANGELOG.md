@@ -19,6 +19,15 @@ was recorded as it landed.
 
 ## Unreleased
 
+### Server
+
+- Add `Server::run_program()` and the move-only `Program` it returns: start a
+  program from an argument vector that no shell reads, in a pane of its own,
+  read its exit status or signal with `status()` and `wait()`, capture its
+  screen, signal it with `terminate()`, and remove the pane with `close()` or
+  by dropping the owner. Listed in `capabilities.json` as `program-argv` and
+  `program-owned`. (#294)
+
 ### Examples
 
 - `examples/05-readme.cpp` now finds the editor pane on systems where
