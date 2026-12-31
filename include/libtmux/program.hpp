@@ -150,9 +150,11 @@ enum class ProgramSignal : std::uint8_t {
 /// A running program and the pane made for it.
 ///
 /// Move-only, because it owns the pane: `close()` removes it, and so does the
-/// destructor. Removing the pane hangs up the program's terminal. The pane is
-/// the only one in a detached session `Server::run_program` created, so tmux
-/// removes that session with it and no other session is touched.
+/// destructor. Removing the pane hangs up the program's terminal and sends no
+/// other signal, so a program that ignores or handles `SIGHUP` outlives its
+/// pane. `terminate(ProgramSignal::kill)` and then `wait()` end one first. The
+/// pane is the only one in a detached session `Server::run_program` created,
+/// so tmux removes that session with it and no other session is touched.
 ///
 /// Reading does not end anything. `status()`, `wait()` and `capture()` only
 /// observe, and a wait that times out or is cancelled leaves the program
@@ -238,7 +240,8 @@ public:
   [[nodiscard]] expected<void, CommandFailure>
   terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 
-  /// Remove the pane, and with it the session made for the program.
+  /// Remove the pane, and with it the session made for the program. The
+  /// program is hung up, not waited for, and may still be running afterwards.
   ///
   /// A pane that is already gone counts as closed. On any other failure this
   /// still owns the pane, so the call can be made again. Calling it on a

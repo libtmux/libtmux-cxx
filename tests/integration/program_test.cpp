@@ -485,6 +485,39 @@ TEST(Program, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
   EXPECT_EQ(status.error().kind, FailureKind::missing);
 }
 
+// Removing a pane hangs up its terminal and sends nothing else.
+TEST(Program, AProgramThatHandlesHangupOutlivesItsPane) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const auto hung_up = directory.path() / "hung-up";
+
+  auto program = server.run_program(
+      {"sh", "-c",
+       "trap 'echo carried-on >\"$0\"' HUP; echo ready; while :; do sleep 0.1; done",
+       hung_up.string()});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_TRUE(shows(*program, "ready"));
+  const libtmux::Pane pane = program->pane();
+  const auto survivor = static_cast<pid_t>(pane.pid());
+
+  ASSERT_TRUE(program->close().has_value());
+  EXPECT_FALSE(server.pane(pane.id()).has_value());
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (!std::filesystem::exists(hung_up) || slurp(hung_up).empty()) {
+    ASSERT_LT(std::chrono::steady_clock::now(), give_up) << "no hangup reached it";
+    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+  }
+  EXPECT_EQ(slurp(hung_up), "carried-on\n");
+  EXPECT_EQ(::kill(survivor, 0), 0) << "the program ended with its pane";
+
+  // This case started it, so this case ends it.
+  EXPECT_EQ(::kill(survivor, SIGKILL), 0);
+  EXPECT_TRUE(process_is_gone(survivor));
+}
+
 TEST(Program, TheOwnerClosesItAndAMoveHandsItOn) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
