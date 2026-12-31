@@ -736,6 +736,23 @@ TEST_F(ProgramRun, ACancelledWaitIsAFailureAndLeavesTheProgramRunning) {
   EXPECT_EQ(still->state, ProgramState::running);
 }
 
+TEST_F(ProgramRun, OneThreadWaitsWhileAnotherSignals) {
+  const Server server = connected();
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+
+  ProgramStatus seen;
+  std::thread waiting{[&program, &seen] { seen = ended(*program); }};
+  const auto still = program->status();
+  const auto screen = program->capture();
+  const auto asked = program->terminate();
+  waiting.join();
+  EXPECT_TRUE(still.has_value()) << still.error().diagnostic;
+  EXPECT_TRUE(screen.has_value()) << screen.error().diagnostic;
+  EXPECT_TRUE(asked.has_value()) << asked.error().diagnostic;
+  EXPECT_EQ(seen.signal, SIGTERM);
+}
+
 TEST_F(ProgramRun, APaneSomebodyElseRemovedIsMissingAndCountsAsClosed) {
   const Server server = connected();
   auto program = server.run_program({"sleep", "600"});

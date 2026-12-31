@@ -182,6 +182,11 @@ public:
   Program& operator=(const Program&) = delete;
   Program(Program&& other) noexcept;
   /// Closes the program this one owned before taking over the one `other` owns.
+/// The const members may be called from several threads at once, so one thread
+/// can `wait()` while another calls `terminate()` or reads the screen.
+/// `close()`, a move and the destructor change the owner, so no other thread
+/// may be using it then: cancel a wait and let it return first.
+///
   Program& operator=(Program&& other) noexcept;
   /// Calls `close()` and drops its result. A caller that needs to know whether
   /// the pane went calls `close()` itself first.
