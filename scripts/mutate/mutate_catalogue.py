@@ -1274,7 +1274,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-signal-needs-an-open-owner",
         path="src/program.cpp",
-        find="  if (!open_) {\n    return {};\n  }\n  const auto server = pane_.server();",
+        find="  if (!open_) {\n    return {};\n  }\n"
+        "  const auto server = pane_.server();",
         replace="  const auto server = pane_.server();",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]Program[.]"
