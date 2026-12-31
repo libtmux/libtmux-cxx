@@ -110,6 +110,81 @@
       "name": "Clipboard query",
       "since": "3.6a",
       "summary": "Ask an attached client for its clipboard with refresh-client -l."
+    },
+    {
+      "apis": [
+        "libtmux::Server::run_program"
+      ],
+      "commands": [
+        {
+          "command": "respawn-pane"
+        }
+      ],
+      "error": "libtmux::CommandFailure",
+      "handling": "refuse",
+      "id": "program-argv",
+      "name": "Literal program arguments",
+      "since": "3.3a",
+      "summary": "Start a program from an executable and literal arguments that no shell reads."
+    },
+    {
+      "apis": [
+        "libtmux::Server::run_program",
+        "libtmux::Program::status",
+        "libtmux::Program::wait",
+        "libtmux::Program::capture",
+        "libtmux::Program::terminate",
+        "libtmux::Program::close"
+      ],
+      "commands": [
+        {
+          "command": "new-session",
+          "flags": [
+            "-d",
+            "-P"
+          ]
+        },
+        {
+          "command": "set-option",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        },
+        {
+          "command": "display-message",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "run-shell",
+          "flags": [
+            "-b",
+            "-t"
+          ]
+        },
+        {
+          "command": "kill-pane"
+        }
+      ],
+      "error": "libtmux::CommandFailure",
+      "handling": "refuse",
+      "id": "program-owned",
+      "name": "Owned terminal programs",
+      "since": "3.3a",
+      "summary": "Run a program in a pane of its own, read its exit status or signal and its screen, and remove the pane."
     }
   ],
   "floor": {

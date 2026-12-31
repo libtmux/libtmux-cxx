@@ -17,6 +17,7 @@ constexpr std::string_view kPort{"cxx"};
 constexpr std::string_view kProtocolError{"libtmux::ProtocolError"};
 constexpr std::string_view kCommandFailure{"libtmux::CommandFailure"};
 
+constexpr Release kTmux33a{Version{.major = 3, .minor = 3, .revision = 1}, "3.3a"};
 constexpr Release kTmux34{Version{.major = 3, .minor = 4}, "3.4"};
 constexpr Release kTmux35{Version{.major = 3, .minor = 5}, "3.5"};
 constexpr Release kTmux36a{Version{.major = 3, .minor = 6, .revision = 1}, "3.6a"};
@@ -44,6 +45,31 @@ constexpr std::array<CommandUse, 1> kLayoutCommands{CommandUse{"select-layout", 
 constexpr std::array<std::string_view, 1> kClipboardFlags{"-l"};
 constexpr std::array<CommandUse, 1> kClipboardCommands{
     CommandUse{"refresh-client", kClipboardFlags}};
+
+// A program is started by `respawn-pane` in a pane `new-session` made for it
+// and `set-option -p` told to outlive it; the rest read, signal and remove it.
+constexpr std::array<std::string_view, 1> kProgramArgvApis{
+    "libtmux::Server::run_program"};
+constexpr std::array<CommandUse, 1> kProgramArgvCommands{
+    CommandUse{"respawn-pane", {}}};
+constexpr std::array<std::string_view, 6> kProgramOwnedApis{
+    "libtmux::Server::run_program", "libtmux::Program::status",
+    "libtmux::Program::wait",       "libtmux::Program::capture",
+    "libtmux::Program::terminate",  "libtmux::Program::close"};
+constexpr std::array<std::string_view, 2> kProgramSessionFlags{"-d", "-P"};
+constexpr std::array<std::string_view, 1> kProgramOptionFlags{"-p"};
+constexpr std::array<std::string_view, 1> kProgramRespawnFlags{"-k"};
+constexpr std::array<std::string_view, 1> kProgramReadFlags{"-p"};
+constexpr std::array<std::string_view, 2> kProgramSignalFlags{"-b", "-t"};
+constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
+    CommandUse{"new-session", kProgramSessionFlags},
+    CommandUse{"set-option", kProgramOptionFlags},
+    CommandUse{"respawn-pane", kProgramRespawnFlags},
+    CommandUse{"display-message", kProgramReadFlags},
+    CommandUse{"capture-pane", kProgramReadFlags},
+    CommandUse{"run-shell", kProgramSignalFlags},
+    CommandUse{"kill-pane", {}},
+};
 
 constexpr std::array kCapabilities{
     Capability{
@@ -113,6 +139,30 @@ constexpr std::array kCapabilities{
         .error = kCommandFailure,
         .apis = {},
         .commands = kClipboardCommands,
+    },
+    Capability{
+        .key = CapabilityId::program_argv,
+        .id = "program-argv",
+        .name = "Literal program arguments",
+        .summary = "Start a program from an executable and literal arguments "
+                   "that no shell reads.",
+        .since = kTmux33a,
+        .handling = Handling::refuse,
+        .error = kCommandFailure,
+        .apis = kProgramArgvApis,
+        .commands = kProgramArgvCommands,
+    },
+    Capability{
+        .key = CapabilityId::program_owned,
+        .id = "program-owned",
+        .name = "Owned terminal programs",
+        .summary = "Run a program in a pane of its own, read its exit status or "
+                   "signal and its screen, and remove the pane.",
+        .since = kTmux33a,
+        .handling = Handling::refuse,
+        .error = kCommandFailure,
+        .apis = kProgramOwnedApis,
+        .commands = kProgramOwnedCommands,
     },
 };
 
