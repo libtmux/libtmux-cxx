@@ -1239,7 +1239,7 @@ CATALOGUE: t.Final = (
         mutation_id="program-missed-exit-is-prompted",
         path="src/program.cpp",
         find="  if (prompts_ && *answer == kUncollected) {",
-        replace="  if (prompts_ && answer->size() == 987654321U) {",
+        replace="  if (!prompts_ && *answer == kUncollected) {",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]Program[.]"
         r"AnExitTmuxMissedIsCollectedByALaterRead$",
