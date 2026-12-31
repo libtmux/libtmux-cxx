@@ -12,6 +12,7 @@ from check_api_examples import (
     MANIFEST,
     ROOT,
     SERVER_SELECTORS,
+    predates,
     read_manifest,
     run_program,
 )
@@ -77,12 +78,64 @@ class ManifestContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "output must end with a newline"):
             self.check()
 
+    def test_a_release_that_does_not_parse_is_rejected(self):
+        """Refuse a release that would never be compared."""
+        self.manifest["programs"][0]["since"] = "newest"
+        with self.assertRaisesRegex(ValueError, "invalid tmux release"):
+            self.check()
+
     def test_long_comments_are_rejected(self):
         """Keep displayed explanations within the column limit."""
         path = self.root / self.manifest["programs"][0]["file"]
         path.write_text("// " + "x" * 100 + "\n" + path.read_text())
         with self.assertRaisesRegex(ValueError, "comment exceeds 100 columns"):
             self.check()
+
+
+class ProgramRelease(unittest.TestCase):
+    """Hold a program to its refusal on a tmux older than it needs."""
+
+    def test_only_an_older_tmux_predates_a_release(self):
+        """Compare the number and then the letter."""
+        for version, since, expected in (
+            ("tmux 3.3a", "3.7", True),
+            ("tmux 3.6b", "3.7", True),
+            ("tmux 3.7", "3.7a", True),
+            ("tmux 3.7", "3.7", False),
+            ("tmux 3.7c", "3.7", False),
+            ("tmux 3.10", "3.7", False),
+            ("tmux next-3.8", "3.7", False),
+            ("tmux 3.3a", None, False),
+        ):
+            with self.subTest(version=version, since=since):
+                self.assertEqual(predates(version, since), expected)
+
+    def refusal(self, script: str) -> bool:
+        """Run a stand-in program that starts one server and then does `script`."""
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "program"
+            binary.write_text(
+                f'#!/bin/sh\ntmux -D -S "$TMUX_TMPDIR/s"\n{script}\nexit 1\n'
+            )
+            binary.chmod(0o755)
+            program = {
+                "id": "stand-in",
+                "since": "3.7",
+                "expectedOutput": "ran\n",
+                "failureCommand": "respawn-pane",
+            }
+            return run_program(program, binary, Path("/bin/true"), False, True)[
+                "passed"
+            ]
+
+    def test_a_refusal_names_the_release_and_starts_nothing(self):
+        """Accept the refusal alone, and nothing that ran the program first."""
+        named = "echo 'running it needs tmux 3.7 or newer' >&2"
+        self.assertTrue(self.refusal(named))
+        self.assertFalse(self.refusal("echo 'something else' >&2"))
+        self.assertFalse(self.refusal(f"{named}; exit 0"))
+        self.assertFalse(self.refusal(f"{named}; echo ran"))
+        self.assertFalse(self.refusal(f"tmux respawn-pane; {named}"))
 
 
 class ProgramEnvironment(unittest.TestCase):

@@ -27,7 +27,8 @@ was recorded as it landed.
   screen, signal it with `terminate()`, and remove the pane with `close()` or
   by dropping the owner. Needs tmux 3.7; an older daemon is refused with
   `FailureKind::unsupported` before a pane is made. Listed in
-  `capabilities.json` as `program-argv` and `program-owned`. (#294)
+  `capabilities.json` as `program-argv` and `program-owned`.
+  `examples/api/run-program.cpp` is a complete program. (#294)
 
 ### Examples
 

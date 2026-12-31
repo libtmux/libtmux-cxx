@@ -24,6 +24,19 @@ MANIFEST = ROOT / "examples/api/api-examples.json"
 SERVER_SELECTORS = ("TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH")
 
 
+def release(text: str) -> tuple[int, int, str] | None:
+    """Read the release out of `3.7`, or out of what `tmux -V` prints."""
+    found = re.search(r"(\d+)\.(\d+)([a-z]?)$", text)
+    return (int(found[1]), int(found[2]), found[3]) if found else None
+
+
+def predates(version: str, since: str | None) -> bool:
+    """Say whether a tmux is too old for a program that names its release."""
+    running = release(version)
+    needed = release(since) if since else None
+    return running is not None and needed is not None and running < needed
+
+
 def digest(path: Path) -> str:
     """Identify the exact file supplied to a compiler or run."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -54,6 +67,9 @@ def read_manifest(path: Path = MANIFEST, root: Path = ROOT) -> dict:
             if not isinstance(program[field], str) or not program[field].strip():
                 message = f"missing {field}: {name}"
                 raise ValueError(message)
+        if "since" in program and release(program["since"]) is None:
+            message = f"invalid tmux release: {name}"
+            raise ValueError(message)
         if not program["expectedOutput"].endswith("\n"):
             message = f"expected output must end with a newline: {name}"
             raise ValueError(message)
@@ -104,7 +120,9 @@ def alive(pid: int) -> bool:
     return True
 
 
-def run_program(program: dict, binary: Path, tmux: Path, failure: bool) -> dict:
+def run_program(
+    program: dict, binary: Path, tmux: Path, failure: bool, too_old: bool = False
+) -> dict:
     """Record the native outcome before any emergency cleanup."""
     with tempfile.TemporaryDirectory(prefix="lc-api-", dir="/tmp") as directory:
         root = Path(directory).resolve()
@@ -161,7 +179,15 @@ def run_program(program: dict, binary: Path, tmux: Path, failure: bool) -> dict:
                 servers.append({"socket": str(socket), "pid": command["pid"]})
         leftovers = sorted(str(path) for path in fixtures.iterdir())
         living = [server for server in servers if alive(int(server["pid"]))]
-        if failure:
+        if too_old:
+            # Refused by the library, before the command that would start it.
+            expected = (
+                process.returncode != 0
+                and not stdout
+                and f"needs tmux {program['since']}" in stderr
+                and not any(program["failureCommand"] in c["argv"] for c in commands)
+            )
+        elif failure:
             expected = (
                 process.returncode != 0
                 and "injected API example operation failure" in stderr
@@ -183,6 +209,7 @@ def run_program(program: dict, binary: Path, tmux: Path, failure: bool) -> dict:
         result = {
             "id": program["id"],
             "failureInjected": failure,
+            "refusalExpected": too_old,
             "command": [str(binary)],
             "binarySha256": digest(binary),
             "exitCode": process.returncode,
@@ -247,12 +274,13 @@ def main() -> int:
         binary = (args.binary_dir / f"api-{program['id']}").resolve()
         if not binary.is_file():
             parser.error(f"compiled program not found: {binary}")
-        for failure in (False, True):
-            result = run_program(program, binary, tmux, failure)
+        too_old = predates(version, program.get("since"))
+        for failure in (False,) if too_old else (False, True):
+            result = run_program(program, binary, tmux, failure, too_old)
             runs.append(result)
+            outcome = "refusal" if too_old else "failure" if failure else "success"
             print(
-                f"{program['id']} {'failure' if failure else 'success'}: "
-                f"{'PASS' if result['passed'] else 'FAIL'}"
+                f"{program['id']} {outcome}: {'PASS' if result['passed'] else 'FAIL'}"
             )
             if not result["passed"]:
                 print(json.dumps(result, indent=2))

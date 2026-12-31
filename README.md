@@ -1318,7 +1318,7 @@ $ claude mcp add tmux \
 | Optional feature | Needs |
 |---|---|
 | Control mode, and `wait_for_text` streaming | tmux 3.7 |
-| `Server::run_program` | tmux 3.7 |
+| `Server::run_program`, which [runs a program and reads its exit status](examples/api/run-program.cpp) | tmux 3.7 |
 | Named buffer operations, such as `Buffer::remove` | tmux 3.4 |
 | Mirrored `main-*` layout presets | tmux 3.5 |
 | JSON saved layouts | tmux 3.8 |

@@ -102,6 +102,23 @@
       ],
       "expectedOutput": "got:hello C++\n",
       "failureCommand": "capture-pane"
+    },
+    {
+      "id": "run-program",
+      "title": "Run a program and read its exit status",
+      "description": "Start a program from its argument vector in a pane of its own, capture what it wrote, and read its exit status. Needs tmux 3.7 or newer. No shell reads the arguments. The program waits for a key so its output is read before it ends, and close() removes the pane.",
+      "file": "examples/api/run-program.cpp",
+      "since": "3.7",
+      "symbols": [
+        "libtmux::Server::run_program",
+        "libtmux::Program",
+        "libtmux::ProgramStatus",
+        "libtmux::Program::wait",
+        "libtmux::Program::capture",
+        "libtmux::Program::close"
+      ],
+      "expectedOutput": "checked:$HOME\nexit status 3\n",
+      "failureCommand": "respawn-pane"
     }
   ]
 }
