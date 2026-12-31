@@ -147,7 +147,8 @@ enum class ProgramSignal : std::uint8_t {
 /// `wait_for_text` work on it as on any other.
 ///
 /// tmux keeps the pane after the program ends so that its status and its last
-/// screen can still be read.
+/// screen can still be read. The exit status and signal are exact. The end of
+/// the output is not always on that screen, as `capture()` says.
 class Program final {
 public:
   Program(const Program&) = delete;
@@ -188,6 +189,17 @@ public:
   /// or the server's limit when that is absent. A screen that does not fit is a
   /// failure rather than a shortened answer. Works after the program has
   /// ended, until the pane is closed.
+  ///
+  /// The end of a program's output can be missing when the program exits right
+  /// after writing it, on every tmux release tested (3.3a through 3.8) and more
+  /// often before 3.7. tmux closes the pane's terminal when it collects the
+  /// program
+  /// ([server-fn.c](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L319-L327))
+  /// unless it sees bytes pending there, and before 3.7 it looks only when the
+  /// pane has a pipe open
+  /// ([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384),
+  /// [3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). A caller
+  /// that needs the end of the output has the program stay until it is read.
   [[nodiscard]] expected<std::string, CommandFailure>
   capture(CaptureOptions options = {}) const;
 
