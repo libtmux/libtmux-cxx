@@ -117,7 +117,13 @@
       ],
       "commands": [
         {
-          "command": "respawn-pane"
+          "command": "respawn-pane",
+          "flags": [
+            "-k",
+            "-t",
+            "-c",
+            "-e"
+          ]
         }
       ],
       "error": "libtmux::CommandFailure",
@@ -141,31 +147,45 @@
           "command": "new-session",
           "flags": [
             "-d",
-            "-P"
+            "-P",
+            "-F",
+            "-x",
+            "-y"
           ]
         },
         {
           "command": "set-option",
           "flags": [
-            "-p"
+            "-p",
+            "-t"
           ]
         },
         {
           "command": "respawn-pane",
           "flags": [
-            "-k"
+            "-k",
+            "-t",
+            "-c",
+            "-e"
           ]
         },
         {
           "command": "display-message",
           "flags": [
-            "-p"
+            "-p",
+            "-t"
           ]
         },
         {
           "command": "capture-pane",
           "flags": [
-            "-p"
+            "-p",
+            "-t",
+            "-S",
+            "-E",
+            "-J",
+            "-e",
+            "-N"
           ]
         },
         {
@@ -176,7 +196,10 @@
           ]
         },
         {
-          "command": "kill-pane"
+          "command": "kill-pane",
+          "flags": [
+            "-t"
+          ]
         }
       ],
       "error": "libtmux::CommandFailure",

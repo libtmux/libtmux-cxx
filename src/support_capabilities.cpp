@@ -48,27 +48,31 @@ constexpr std::array<CommandUse, 1> kClipboardCommands{
 
 // A program is started by `respawn-pane` in a pane `new-session` made for it
 // and `set-option -p` told to outlive it; the rest read, signal and remove it.
+// Each command lists every flag a program run can send with it.
 constexpr std::array<std::string_view, 1> kProgramArgvApis{
     "libtmux::Server::run_program"};
+constexpr std::array<std::string_view, 4> kProgramRespawnFlags{"-k", "-t", "-c", "-e"};
 constexpr std::array<CommandUse, 1> kProgramArgvCommands{
-    CommandUse{"respawn-pane", {}}};
+    CommandUse{"respawn-pane", kProgramRespawnFlags}};
 constexpr std::array<std::string_view, 6> kProgramOwnedApis{
     "libtmux::Server::run_program", "libtmux::Program::status",
     "libtmux::Program::wait",       "libtmux::Program::capture",
     "libtmux::Program::terminate",  "libtmux::Program::close"};
-constexpr std::array<std::string_view, 2> kProgramSessionFlags{"-d", "-P"};
-constexpr std::array<std::string_view, 1> kProgramOptionFlags{"-p"};
-constexpr std::array<std::string_view, 1> kProgramRespawnFlags{"-k"};
-constexpr std::array<std::string_view, 1> kProgramReadFlags{"-p"};
+constexpr std::array<std::string_view, 5> kProgramSessionFlags{"-d", "-P", "-F", "-x",
+                                                               "-y"};
+constexpr std::array<std::string_view, 2> kProgramPaneFlags{"-p", "-t"};
+constexpr std::array<std::string_view, 7> kProgramCaptureFlags{"-p", "-t", "-S", "-E",
+                                                               "-J", "-e", "-N"};
 constexpr std::array<std::string_view, 2> kProgramSignalFlags{"-b", "-t"};
+constexpr std::array<std::string_view, 1> kProgramRemoveFlags{"-t"};
 constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
     CommandUse{"new-session", kProgramSessionFlags},
-    CommandUse{"set-option", kProgramOptionFlags},
+    CommandUse{"set-option", kProgramPaneFlags},
     CommandUse{"respawn-pane", kProgramRespawnFlags},
-    CommandUse{"display-message", kProgramReadFlags},
-    CommandUse{"capture-pane", kProgramReadFlags},
+    CommandUse{"display-message", kProgramPaneFlags},
+    CommandUse{"capture-pane", kProgramCaptureFlags},
     CommandUse{"run-shell", kProgramSignalFlags},
-    CommandUse{"kill-pane", {}},
+    CommandUse{"kill-pane", kProgramRemoveFlags},
 };
 
 constexpr std::array kCapabilities{
