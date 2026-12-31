@@ -13,6 +13,7 @@
 #include "libtmux/expected.hpp"
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -262,8 +263,9 @@ public:
 private:
   friend class Server;
 
-  explicit Program(Pane pane) noexcept : pane_{std::move(pane)} {}
+  Program(std::shared_ptr<const detail::Backend> backend, Pane pane) noexcept;
 
+  std::shared_ptr<const detail::Backend> backend_;
   Pane pane_;
   bool open_{true};
 };

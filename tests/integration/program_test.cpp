@@ -920,6 +920,99 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortLeavesNoPaneBehind) {
   EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
 }
 
+// A user's hook runs after the command it names, prints to the same client and
+// decides its exit status. tmux has done what it was asked by then.
+TEST_F(ProgramRun, AUsersHookThatFailsOrPrintsIsNotTheProgramsFailure) {
+  const Server server = connected();
+  const std::string panes_before = panes_of(server);
+  const std::string sessions_before = sessions_of(server);
+  for (const std::string hook :
+       {"after-new-session", "after-set-option", "after-set-hook",
+        "after-display-message", "after-kill-pane"}) {
+    for (const std::string command :
+         {"run-shell 'exit 1'", "run-shell 'echo printed'", "run-shell 'echo %4096'",
+          "kill-session -t =gone"}) {
+      SCOPED_TRACE(hook + ": " + command);
+      // Setting `after-set-hook` runs it, so the answer says nothing.
+      const auto set = server.run({"set-hook", "-g", hook, command});
+      ASSERT_NE(server.run({"show-hooks", "-g", hook}).value_or("").find(" "),
+                std::string::npos)
+          << (set ? "" : set.error().diagnostic);
+      {
+        auto program =
+            server.run_program({"sh", "-c", "echo ready; read line; exit 7"});
+        EXPECT_TRUE(program.has_value()) << program.error().diagnostic;
+        if (program.has_value()) {
+          EXPECT_TRUE(shows(*program, "ready"));
+          EXPECT_EQ(program->status().value_or(ProgramStatus{.exit_status = 1}),
+                    ProgramStatus{});
+          EXPECT_TRUE(program->pane().send_key("Enter").has_value());
+          EXPECT_EQ(ended(*program).exit_status, 7);
+          EXPECT_TRUE(program->terminate().has_value());
+          const auto closed = program->close();
+          EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+        }
+      }
+      const auto unset = server.run({"set-hook", "-gu", hook});
+      EXPECT_TRUE(unset.has_value()) << unset.error().diagnostic;
+      EXPECT_EQ(panes_of(server), panes_before);
+      EXPECT_EQ(sessions_of(server), sessions_before);
+    }
+  }
+}
+
+// The hook is in the configuration, so it runs for the session whose creation
+// starts the server.
+TEST_F(ProgramRun, AUsersHookThatFailsTheFirstCommandLeavesTheServerUsable) {
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const auto configuration = directory.path() / "tmux.conf";
+  std::ofstream{configuration}
+      << "set-hook -g after-new-session \"run-shell 'exit 1'\"\n";
+  const auto server = Server::startable_at_socket_path(
+      (directory.path() / "s").string(), configuration);
+  ASSERT_TRUE(server.has_value());
+
+  auto program = server->run_program({"sh", "-c", "exit 7"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  EXPECT_EQ(ended(*program).exit_status, 7);
+  EXPECT_TRUE(server->run({"kill-server"}).has_value());
+}
+
+// The hook's pane shares the program's window and may be its active one.
+TEST_F(ProgramRun, AUsersHookThatSplitsTheWindowKeepsItsPane) {
+  const Server server = connected();
+  for (const std::string split :
+       {"split-window -h 'sleep 600'", "split-window -d 'sleep 600'"}) {
+    SCOPED_TRACE(split);
+    const std::string sessions_before = sessions_of(server);
+    ASSERT_TRUE(server.run({"set-hook", "-g", "after-new-session", split}).has_value());
+    auto program = server.run_program({"sh", "-c", "echo ready; read line; exit 7"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const libtmux::Pane pane = program->pane();
+    const auto beside = server.run({"list-panes", "-t", pane.id().str(), "-F",
+                                    "#{pane_id} #{pane_start_command}"});
+    ASSERT_TRUE(beside.has_value()) << beside.error().diagnostic;
+    ASSERT_NE(beside->find("sleep 600"), std::string::npos) << *beside;
+
+    EXPECT_TRUE(shows(*program, "ready"));
+    ASSERT_TRUE(pane.send_key("Enter").has_value());
+    EXPECT_EQ(ended(*program).exit_status, 7);
+    const auto closed = program->close();
+    EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+
+    // Closing removes the program's pane and leaves the one it did not make.
+    const auto left = server.run({"list-panes", "-s", "-t", pane.session_id().str(),
+                                  "-F", "#{pane_id} #{pane_start_command}"});
+    ASSERT_TRUE(left.has_value()) << left.error().diagnostic;
+    EXPECT_NE(left->find("sleep 600"), std::string::npos) << *left;
+    EXPECT_EQ(left->find(pane.id().str() + " "), std::string::npos) << *left;
+    ASSERT_TRUE(
+        server.run({"kill-session", "-t", pane.session_id().str()}).has_value());
+    EXPECT_EQ(sessions_of(server), sessions_before);
+  }
+}
+
 TEST(ProgramRefusal, WhatCannotBeStartedIsRefusedBeforeAnythingIsSent) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
@@ -977,8 +1070,11 @@ TEST_F(ProgramRun, ASignalIsReadHoweverTheServersPlatformNamesIt) {
         }
         auto answer = forward.run(command);
         if (answer.has_value()) {
-          answer->erase(answer->rfind('|') + 1U);
-          *answer += spelled + "\n";
+          // The last value, between the last two separators.
+          const std::size_t end = answer->rfind(libtmux::kFormatSeparator);
+          const std::size_t start = answer->rfind(libtmux::kFormatSeparator, end - 1U) +
+                                    libtmux::kFormatSeparator.size();
+          answer->replace(start, end - start, spelled);
         }
         return answer;
       });

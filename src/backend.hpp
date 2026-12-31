@@ -103,6 +103,25 @@ public:
     return run(command, std::nullopt, std::nullopt);
   }
 
+  // What tmux printed, whether or not the command failed. A user's hook can
+  // fail a command that has done its work and printed its answer, and a caller
+  // that needs the answer even then asks here. An executor that reports only a
+  // diagnostic answers with that: it is what tmux printed when tmux wrote no
+  // error.
+  struct Answer {
+    std::string output;
+    std::optional<CommandFailure> failure;
+  };
+  [[nodiscard]] virtual Answer answer(const CommandRequest& command,
+                                      std::optional<std::chrono::milliseconds> timeout,
+                                      std::optional<std::size_t> output_limit) const {
+    auto reply = run(command, timeout, output_limit);
+    if (reply.has_value()) {
+      return Answer{.output = *std::move(reply), .failure = std::nullopt};
+    }
+    return Answer{.output = reply.error().diagnostic, .failure = reply.error()};
+  }
+
   // A batch, with its structure intact.
   //
   // tmux reads a bare `;` argv element as the separator. Keeping the batch
@@ -263,6 +282,10 @@ public:
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override;
 
+  [[nodiscard]] Answer answer(const CommandRequest& command,
+                              std::optional<std::chrono::milliseconds> timeout,
+                              std::optional<std::size_t> output_limit) const override;
+
   [[nodiscard]] expected<std::string, CommandFailure>
   run_unobserved(const CommandRequest& command,
                  std::optional<std::chrono::milliseconds> timeout,
@@ -418,11 +441,14 @@ private:
   [[nodiscard]] expected<std::string, CommandFailure>
   run_scoped(const CommandRequest& command, std::optional<std::string_view> session,
              std::optional<std::chrono::milliseconds> timeout,
-             std::optional<std::size_t> output_limit) const;
+             std::optional<std::size_t> output_limit,
+             std::string* printed = nullptr) const;
 
+  // `printed` receives what a failed command wrote to standard output.
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret_reply(const CommandRequest& command, std::size_t allowed_bytes,
-                  const ProcessReply& reply, bool notify_observer) const;
+                  const ProcessReply& reply, bool notify_observer,
+                  std::string* printed = nullptr) const;
 
   // The endpoint's version once it has passed the floor. A live daemon is
   // remembered until a fenced command finds it replaced; an absent endpoint is

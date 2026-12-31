@@ -2,12 +2,16 @@
 #include "libtmux/batch.hpp"
 #include "libtmux/format.hpp"
 #include "libtmux/server.hpp"
+#include "libtmux/snapshot.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cstddef>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -16,25 +20,29 @@
 #include <vector>
 
 #include "acquire.hpp"
+#include "backend.hpp"
 #include "deadline.hpp"
-#include "server_internal.hpp"
 #include "support_capabilities.hpp"
 
 LIBTMUX_NAMESPACE_BEGIN
 
 namespace {
 
-using detail::server_internal::run_with_policy;
-
 // Holds the pane open until `remain-on-exit` is set on it: a program started
 // first could end before the option exists, and its status would go with it.
 constexpr std::string_view kPlaceholder{"sleep"};
 constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 
-// The process in the pane, then how it ended. None of them can hold the bar.
-constexpr std::string_view kProcessFormat{"#{pane_pid}"};
-constexpr std::string_view kStatusFormat{
-    "#{pane_pid}|#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}"};
+// How a pane stands, in the order `standing` asks for it.
+struct Standing {
+  std::string process;
+  std::string dead;
+  std::string exit_status;
+  std::string signal;
+};
+constexpr std::array<std::string_view, 5> kStandingFields{
+    "#{pane_id}", "#{pane_pid}", "#{pane_dead}", "#{pane_dead_status}",
+    "#{pane_dead_signal}"};
 
 // The signals every POSIX platform numbers alike. Outside this list one
 // number is a different signal on a different platform.
@@ -64,12 +72,92 @@ constexpr std::array<NamedSignal, 12> kPortableSignals{{
                         .diagnostic = std::move(diagnostic)};
 }
 
-[[nodiscard]] CommandFailure malformed(std::string_view answer) {
+[[nodiscard]] CommandFailure malformed(const Standing& seen) {
   return CommandFailure{.kind = FailureKind::refused,
                         .delivery = DeliveryStatus::replied,
                         .exit_code = 0,
                         .diagnostic = "tmux answered a program's status as \"" +
-                                      std::string{answer} + "\""};
+                                      seen.dead + "|" + seen.exit_status + "|" +
+                                      seen.signal + "\""};
+}
+
+[[nodiscard]] detail::Backend::Answer ask(const detail::Backend& backend,
+                                          const CommandRequest& command) {
+  const ExecutionPolicy& policy = backend.policy();
+  return backend.answer(command, policy.timeout, policy.output_limit);
+}
+
+// The id tmux printed for a pane it made. The hooks that run after the command
+// print after it.
+[[nodiscard]] std::optional<std::string> first_pane_id(std::string_view output) {
+  while (!output.empty()) {
+    const std::string_view line = output.substr(0, output.find('\n'));
+    if (line.size() > 1U && line.front() == '%' &&
+        std::ranges::all_of(line.substr(1U), [](const char digit) {
+          return digit >= '0' && digit <= '9';
+        })) {
+      return std::string{line};
+    }
+    output.remove_prefix(std::min(output.size(), line.size() + 1U));
+  }
+  return std::nullopt;
+}
+
+// The first run of `fields` values in `output` that starts and ends a line,
+// each value followed by the separator. A user's hook can print before and
+// after it.
+[[nodiscard]] std::optional<std::string_view> record_in(std::string_view output,
+                                                        std::size_t fields) {
+  std::size_t first = output.find(kFormatSeparator);
+  while (first != std::string_view::npos) {
+    const std::size_t line = output.rfind('\n', first);
+    const std::size_t start = line == std::string_view::npos ? 0U : line + 1U;
+    std::size_t end = first;
+    for (std::size_t seen = 1; seen < fields && end != std::string_view::npos; ++seen) {
+      end = output.find(kFormatSeparator, end + kFormatSeparator.size());
+    }
+    if (end == std::string_view::npos) {
+      return std::nullopt;
+    }
+    end += kFormatSeparator.size();
+    if (end == output.size() || output[end] == '\n') {
+      return output.substr(start, end - start);
+    }
+    first = output.find(kFormatSeparator, first + kFormatSeparator.size());
+  }
+  return std::nullopt;
+}
+
+[[nodiscard]] CommandFailure missing_pane(std::string_view pane) {
+  return CommandFailure{.kind = FailureKind::missing,
+                        .delivery = DeliveryStatus::replied,
+                        .exit_code = 0,
+                        .diagnostic = "tmux has no pane " + std::string{pane}};
+}
+
+// tmux answers for some other pane, or with nothing, when `pane` has gone.
+[[nodiscard]] expected<Standing, CommandFailure>
+standing(const detail::Backend& backend, const std::string& pane) {
+  std::string format;
+  for (const std::string_view field : kStandingFields) {
+    format += field;
+    format += kFormatSeparator;
+  }
+  const auto answer =
+      ask(backend, {"display-message", "-p", "-t", pane, "--", std::move(format)});
+  const auto record = record_in(answer.output, kStandingFields.size());
+  if (!record.has_value()) {
+    return unexpected(answer.failure.value_or(missing_pane(pane)));
+  }
+  std::vector<std::string_view> values;
+  if (!detail::split_row(*record, kStandingFields.size(), values) ||
+      values.front() != pane) {
+    return unexpected(missing_pane(pane));
+  }
+  return Standing{.process = std::string{values[1]},
+                  .dead = std::string{values[2]},
+                  .exit_status = std::string{values[3]},
+                  .signal = std::string{values[4]}};
 }
 
 // A pane somebody respawned holds a process this did not start. tmux 3.8
@@ -125,36 +213,27 @@ constexpr std::array<NamedSignal, 12> kPortableSignals{{
 }
 
 [[nodiscard]] expected<ProgramStatus, CommandFailure>
-parsed_status(std::string_view answer) {
-  const std::size_t first = answer.find('|');
-  const std::size_t second =
-      first == std::string_view::npos ? first : answer.find('|', first + 1U);
-  if (second == std::string_view::npos) {
-    return unexpected(malformed(answer));
-  }
-  const std::string_view dead = answer.substr(0, first);
-  const std::string_view status = answer.substr(first + 1U, second - first - 1U);
-  const std::string_view signal = answer.substr(second + 1U);
-  if (dead == "0") {
+parsed_status(const Standing& seen) {
+  if (seen.dead == "0") {
     return ProgramStatus{};
   }
-  if (dead != "1") {
-    return unexpected(malformed(answer));
+  if (seen.dead != "1") {
+    return unexpected(malformed(seen));
   }
-  if (!status.empty()) {
-    const auto returned = whole_number(status);
+  if (!seen.exit_status.empty()) {
+    const auto returned = whole_number(seen.exit_status);
     if (!returned.has_value()) {
-      return unexpected(malformed(answer));
+      return unexpected(malformed(seen));
     }
     return ProgramStatus{.state = ProgramState::exited, .exit_status = returned};
   }
-  if (signal.empty()) {
+  if (seen.signal.empty()) {
     // The terminal closed and the process is not collected yet. A program
     // that closes its terminal and carries on stays like this while it runs.
     return ProgramStatus{};
   }
   ProgramStatus ended{.state = ProgramState::signalled};
-  if (const auto number = whole_number(signal); number.has_value()) {
+  if (const auto number = whole_number(seen.signal); number.has_value()) {
     ended.signal = number;
     const auto known =
         std::ranges::find(kPortableSignals, *number, &NamedSignal::number);
@@ -163,9 +242,9 @@ parsed_status(std::string_view answer) {
     }
     return ended;
   }
-  auto name = signal_name(signal);
+  auto name = signal_name(seen.signal);
   if (!name.has_value()) {
-    return unexpected(malformed(answer));
+    return unexpected(malformed(seen));
   }
   const auto known =
       std::ranges::find(kPortableSignals, std::string_view{*name}, &NamedSignal::name);
@@ -211,6 +290,32 @@ void append_argv(CommandRequest& command, std::vector<std::string> argv) {
   for (std::string& argument : argv) {
     command.push_back(CommandArgument::sensitive(std::move(argument)));
   }
+}
+
+// The pane as the command list that started the program described it.
+[[nodiscard]] expected<Pane, CommandFailure>
+started_pane(const std::shared_ptr<const detail::Backend>& backend,
+             std::span<const std::string_view> fields, const std::string& pane,
+             const detail::Backend::Answer& answer) {
+  const auto record = record_in(answer.output, fields.size());
+  if (!record.has_value() ||
+      !record->starts_with(pane + std::string{kFormatSeparator})) {
+    return unexpected(answer.failure.value_or(
+        CommandFailure{.kind = FailureKind::refused,
+                       .delivery = DeliveryStatus::replied,
+                       .exit_code = 0,
+                       .diagnostic = "tmux did not describe pane " + pane +
+                                     " after starting the program in it"}));
+  }
+  auto snapshot =
+      detail::SnapshotFactory::from_output(backend, fields, std::string{*record});
+  if (!snapshot.has_value()) {
+    return unexpected(std::move(snapshot.error()));
+  }
+  if (auto wrong = detail::malformed_number<Pane>(**snapshot); wrong.has_value()) {
+    return unexpected(std::move(*wrong));
+  }
+  return Pane{*std::move(snapshot), 0};
 }
 
 [[nodiscard]] std::string_view kill_name(ProgramSignal signal) noexcept {
@@ -268,19 +373,19 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   create.emplace_back("--");
   create.emplace_back(kPlaceholder);
   create.emplace_back(kPlaceholderSeconds);
-  auto made = run_with_policy(backend_, create);
-  if (!made.has_value()) {
-    return unexpected(made.error());
-  }
-  const std::string pane = detail::without_trailing_newline(*std::move(made));
-  if (!pane.starts_with('%')) {
-    return unexpected(CommandFailure{
+  // A user's hook can fail a command after tmux did its work, so what tmux
+  // printed says whether there is a pane, not how the command ended.
+  const auto made = ask(*backend_, create);
+  const auto named = first_pane_id(made.output);
+  if (!named.has_value()) {
+    return unexpected(made.failure.value_or(CommandFailure{
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
         .exit_code = 0,
-        .diagnostic =
-            "tmux did not name the pane it made for the program: \"" + pane + "\""});
+        .diagnostic = "tmux did not name the pane it made for the program: \"" +
+                      detail::without_trailing_newline(made.output) + "\""}));
   }
+  const std::string& pane = *named;
 
   // One invocation, so the program cannot end between being started and
   // being read: tmux runs the list through before it looks at its children.
@@ -294,24 +399,32 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   }
   append_argv(launch, std::move(options.argv));
   start.add(std::move(launch));
-  start.add({"display-message", "-p", "-t", pane});
-  auto started = detail::one_entity<Pane>(backend_, start.request(),
-                                          detail::FormatArgument::message, pane, pane);
+  const auto fields = detail::entity_fields<Pane>();
+  start.add(
+      {"display-message", "-p", "-t", pane, "--", detail::format_request(fields)});
+  auto started = started_pane(backend_, fields, pane, ask(*backend_, start.request()));
   if (!started.has_value()) {
     CommandFailure failure = std::move(started.error());
     // Nothing else has seen this pane's id, so it is this call's to remove.
-    if (const auto removed = run_with_policy(backend_, {"kill-pane", "-t", pane});
-        !removed.has_value()) {
-      failure.diagnostic += "; the pane made for it, " + pane +
-                            ", could not be removed: " + removed.error().diagnostic;
+    if (const auto removed = ask(*backend_, {"kill-pane", "-t", pane});
+        removed.failure.has_value()) {
+      const auto still = standing(*backend_, pane);
+      if (still.has_value() || still.error().kind != FailureKind::missing) {
+        failure.diagnostic += "; the pane made for it, " + pane +
+                              ", could not be removed: " + removed.failure->diagnostic;
+      }
     }
     return unexpected(std::move(failure));
   }
-  return Program{*std::move(started)};
+  return Program{backend_, *std::move(started)};
 }
 
+Program::Program(std::shared_ptr<const detail::Backend> backend, Pane pane) noexcept
+    : backend_{std::move(backend)}, pane_{std::move(pane)} {}
+
 Program::Program(Program&& other) noexcept
-    : pane_{other.pane_}, open_{std::exchange(other.open_, false)} {}
+    : backend_{other.backend_}, pane_{other.pane_},
+      open_{std::exchange(other.open_, false)} {}
 
 Program& Program::operator=(Program&& other) noexcept {
   if (this != &other) {
@@ -320,6 +433,7 @@ Program& Program::operator=(Program&& other) noexcept {
       static_cast<void>(closed);
     } catch (...) {
     }
+    backend_ = other.backend_;
     pane_ = other.pane_;
     open_ = std::exchange(other.open_, false);
   }
@@ -335,19 +449,14 @@ Program::~Program() noexcept {
 }
 
 expected<ProgramStatus, CommandFailure> Program::status() const {
-  const auto answer = pane_.expand(kStatusFormat);
-  if (!answer.has_value()) {
-    return unexpected(answer.error());
+  const auto seen = standing(*backend_, pane_.id().str());
+  if (!seen.has_value()) {
+    return unexpected(seen.error());
   }
-  const std::size_t bar = answer->find('|');
-  if (bar == std::string::npos) {
-    return unexpected(malformed(*answer));
-  }
-  if (auto other = replaced(pane_, std::string_view{*answer}.substr(0, bar));
-      other.has_value()) {
+  if (auto other = replaced(pane_, seen->process); other.has_value()) {
     return unexpected(std::move(*other));
   }
-  return parsed_status(std::string_view{*answer}.substr(bar + 1U));
+  return parsed_status(*seen);
 }
 
 expected<ProgramStatus, CommandFailure>
@@ -380,11 +489,11 @@ expected<std::string, CommandFailure> Program::capture(CaptureOptions options) c
   }
   // Asked after the screen was read: a respawn changes the process id for
   // good, so one that still matches was in the pane when the screen was read.
-  const auto process = pane_.expand(kProcessFormat);
-  if (!process.has_value()) {
-    return unexpected(process.error());
+  const auto seen = standing(*backend_, pane_.id().str());
+  if (!seen.has_value()) {
+    return unexpected(seen.error());
   }
-  if (auto other = replaced(pane_, *process); other.has_value()) {
+  if (auto other = replaced(pane_, seen->process); other.has_value()) {
     return unexpected(std::move(*other));
   }
   return screen;
@@ -430,7 +539,7 @@ expected<void, CommandFailure> Program::close() {
   if (!killed.has_value()) {
     // Somebody else removing the pane, or the server ending, leaves nothing
     // to close. Anything else leaves the pane owned, so a caller can retry.
-    const auto still = pane_.expand("");
+    const auto still = standing(*backend_, pane_.id().str());
     if (still.has_value() || still.error().kind != FailureKind::missing) {
       return killed;
     }

@@ -1203,10 +1203,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-start-failure-removes-its-pane",
         path="src/program.cpp",
-        find="    if (const auto removed = "
-        'run_with_policy(backend_, {"kill-pane", "-t", pane});',
-        replace="    if (const expected<std::string, CommandFailure> "
-        "removed{std::string{}};",
+        find='    if (const auto removed = ask(*backend_, {"kill-pane", "-t", pane});',
+        replace="    if (const detail::Backend::Answer removed{};",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramTmuxCannotStartLeavesNoPaneBehind$",
@@ -1224,6 +1222,30 @@ CATALOGUE: t.Final = (
         guards="a pane whose description tmux cut short can still be removed",
     ),
     Mutation(
+        mutation_id="program-start-outlives-a-failed-hook",
+        path="src/program.cpp",
+        find="  const auto named = first_pane_id(made.output);\n",
+        replace="  const auto named =\n"
+        "      first_pane_id(made.failure ? std::string{} : made.output);\n",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"(AUsersHookThatFailsOrPrintsIsNotTheProgramsFailure"
+        r"|AUsersHookThatFailsTheFirstCommandLeavesTheServerUsable)$",
+        guards="a user's hook that fails the command that made the pane does "
+        "not leave that pane behind",
+    ),
+    Mutation(
+        mutation_id="program-reads-past-a-hook",
+        path="src/program.cpp",
+        find="    const std::size_t start = "
+        "line == std::string_view::npos ? 0U : line + 1U;",
+        replace="    const std::size_t start = line * 0U;",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AUsersHookThatFailsOrPrintsIsNotTheProgramsFailure$",
+        guards="what a user's hook prints is not read as a program's status",
+    ),
+    Mutation(
         mutation_id="program-close-removes-its-pane",
         path="src/program.cpp",
         find="  auto killed = pane_.kill();",
@@ -1238,8 +1260,9 @@ CATALOGUE: t.Final = (
         mutation_id="program-failed-close-stays-owned",
         path="src/program.cpp",
         find="    if (still.has_value() || "
-        "still.error().kind != FailureKind::missing) {",
-        replace="    if (static_cast<void>(still); killed.has_value()) {",
+        "still.error().kind != FailureKind::missing) {\n      return killed;",
+        replace="    if (static_cast<void>(still); killed.has_value()) {\n"
+        "      return killed;",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AFailedCloseKeepsThePaneOwned$",
         guards="a close tmux did not carry out leaves the pane owned, so the "
@@ -1307,8 +1330,10 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-capture-names-its-process",
         path="src/program.cpp",
-        find="  if (auto other = replaced(pane_, *process); other.has_value()) {",
-        replace="  if (auto other = replaced(pane_, *process); !process.has_value()) {",
+        find="  if (auto other = replaced(pane_, seen->process); "
+        "other.has_value()) {\n    return unexpected(std::move(*other));\n  }\n"
+        "  return screen;",
+        replace="  return screen;",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",

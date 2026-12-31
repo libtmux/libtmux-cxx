@@ -704,6 +704,11 @@ public:
   /// failure is returned; a pane that could not be removed is named in the
   /// diagnostic. Windows psmux rejects the call, as it does `new_session`.
   ///
+  /// The hooks a user has set in tmux run as they do for any client. One that
+  /// fails or prints does not fail the start. One that opens a pane or a window
+  /// in the new session takes part of the terminal's size, and leaves that
+  /// session behind when the program is closed.
+  ///
   /// versionadded: 0.3.0
   [[nodiscard]] expected<Program, CommandFailure>
   run_program(std::vector<std::string> argv) const;
