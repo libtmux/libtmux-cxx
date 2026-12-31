@@ -1157,4 +1157,104 @@ CATALOGUE: t.Final = (
         "matches instead of being split by an inserted line break — found "
         "when a long CI hostname pushed a short prompt past 80 columns",
     ),
+    Mutation(
+        mutation_id="program-pane-outlives-its-program",
+        path="src/program.cpp",
+        find='"remain-on-exit", "on"});',
+        replace='"remain-on-exit", "off"});',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AProgramThatEndsAtOnceIsStillObserved$",
+        guards="a program that ends before it is first read still reports how "
+        "it ended, because tmux is told to keep its pane",
+    ),
+    Mutation(
+        mutation_id="program-last-screen-is-its-own",
+        path="src/program.cpp",
+        find='"remain-on-exit-format", ""});',
+        replace='"remain-on-exit-format", "Pane is dead"});',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"InputReachesItAndItsScreenOutlivesIt$",
+        guards="tmux does not scroll a program's last screen to write its own "
+        "line on it",
+    ),
+    Mutation(
+        mutation_id="program-argv-follows-a-terminator",
+        path="src/program.cpp",
+        find='  command.emplace_back("--");\n  if (argv.size() == 1U) {',
+        replace="  if (argv.size() == 1U) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AnExecutableNamedLikeAFlagIsNotReadAsOne$",
+        guards="an executable named like a flag is run rather than read as one",
+    ),
+    Mutation(
+        mutation_id="program-lone-word-is-not-a-command-line",
+        path="src/program.cpp",
+        find='  if (argv.size() == 1U) {\n    command.emplace_back("sh");',
+        replace=('  if (argv.size() == 987654321U) {\n    command.emplace_back("sh");'),
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AProgramWithNoArgumentsIsNotReadByAShell$",
+        guards="a program with no arguments is not handed to the user's shell "
+        "as a command line",
+    ),
+    Mutation(
+        mutation_id="program-start-failure-removes-its-pane",
+        path="src/program.cpp",
+        find="    if (const auto removed = "
+        'run_with_policy(backend_, {"kill-pane", "-t", pane});',
+        replace="    if (const expected<std::string, CommandFailure> "
+        "removed{std::string{}};",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AProgramTmuxCannotStartLeavesNoPaneBehind$",
+        guards="a program tmux refuses to start does not leave the pane made "
+        "for it behind",
+    ),
+    Mutation(
+        mutation_id="program-close-removes-its-pane",
+        path="src/program.cpp",
+        find="  auto killed = pane_.kill();",
+        replace="  expected<void, CommandFailure> killed{};",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"(ClosingRemovesThePaneAndLeavesOtherSessionsAlone"
+        r"|TheOwnerClosesItAndAMoveHandsItOn)$",
+        guards="closing a program, or dropping its owner, removes the pane it ran in",
+    ),
+    Mutation(
+        mutation_id="program-failed-close-stays-owned",
+        path="src/program.cpp",
+        find="    if (still.has_value() || "
+        "still.error().kind != FailureKind::missing) {",
+        replace="    if (static_cast<void>(still); killed.has_value()) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]AFailedCloseKeepsThePaneOwned$",
+        guards="a close tmux did not carry out leaves the pane owned, so the "
+        "call can be made again",
+    ),
+    Mutation(
+        mutation_id="program-missed-exit-is-prompted",
+        path="src/program.cpp",
+        find="  if (prompts_ && *answer == kUncollected) {",
+        replace="  if (prompts_ && answer->size() == 987654321U) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AnExitTmuxMissedIsCollectedByALaterRead$",
+        guards="a tmux before 3.6 that missed a program's exit is made to "
+        "collect it, so a wait for that program ends",
+    ),
+    Mutation(
+        mutation_id="program-signal-job-is-not-waited-for",
+        path="src/program.cpp",
+        find='server->run({"run-shell", "-b", "-t", pane, "--", std::move(command)});',
+        replace='server->run({"run-shell", "-t", pane, "--", std::move(command)});',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"TerminatingDoesNotWaitForTheJobThatSignals$",
+        guards="terminating a program does not wait on a job whose exit the "
+        "same tmux can miss",
+    ),
 )
