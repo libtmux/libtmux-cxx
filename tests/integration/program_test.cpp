@@ -774,6 +774,35 @@ TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
         return std::nullopt;
       });
   const Server server = over(executor, running(real));
+// With a client attached tmux has a pane to fall back on when the one it is
+// asked about has gone, and that pane is not the program's to read or remove.
+TEST_F(ProgramRun, AGonePaneIsNotReadAsTheOneAnAttachedClientWatches) {
+  const Server server = connected();
+  const auto bystander = server.new_session(libtmux::NewSessionOptions{
+      .name = "bystander", .shell_command = "sh -c '" + std::string{kAnswering} + "'"});
+  ASSERT_TRUE(bystander.has_value()) << bystander.error().diagnostic;
+  const auto watched = bystander->active_pane();
+  ASSERT_TRUE(watched.has_value()) << watched.error().diagnostic;
+  const AttachedClient client{server, fixture().socket_path(), "bystander"};
+  ASSERT_TRUE(client.attached());
+
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const std::string gone = program->pane().id().str();
+  ASSERT_TRUE(server.run({"kill-pane", "-t", gone}).has_value());
+
+  const auto status = program->status();
+  ASSERT_FALSE(status.has_value()) << "the watched pane was read as the program";
+  EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+  const auto waited = program->wait({.timeout = std::chrono::seconds{2}});
+  ASSERT_FALSE(waited.has_value()) << "the watched pane was waited for";
+  EXPECT_EQ(waited.error().kind, FailureKind::missing) << waited.error().diagnostic;
+  const auto closed = program->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(program->open());
+  EXPECT_TRUE(answers(*watched)) << "closing removed the pane the client was watching";
+}
+
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   const libtmux::PaneId pane = program->pane().id();
