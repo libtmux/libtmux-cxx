@@ -571,6 +571,32 @@ TEST_F(ProgramRun, ArgumentsReachTheProgramUnchanged) {
   EXPECT_EQ(slurp(seen), wanted);
 }
 
+// The program is handed bytes. What tmux captures is its screen, which is UTF-8.
+TEST_F(ProgramRun, BytesThatAreNotAsciiReachTheProgramAndComeBackAsUtf8) {
+  const Server server = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const auto seen = directory.path() / "seen";
+
+  const std::string wide{"\xe6\x97\xa5\xe6\x9c\xac"};
+  const std::string combining{"e\xcc\x81"};
+  const std::string invalid{"a\xff"
+                            "b"};
+  auto program = server.run_program(
+      {"sh", "-c", "printf '<%s>\\n' \"$@\" | tee \"$0\"; echo done; read hold",
+       seen.string(), wide, combining, invalid});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_TRUE(shows(*program, "done"));
+
+  EXPECT_EQ(slurp(seen), "<" + wide + ">\n<" + combining + ">\n<" + invalid + ">\n");
+  const auto screen = program->capture();
+  ASSERT_TRUE(screen.has_value()) << screen.error().diagnostic;
+  EXPECT_TRUE(screen->starts_with("<" + wide + ">\n<" + combining +
+                                  ">\n<a\xef\xbf\xbd"
+                                  "b>\ndone\n"))
+      << *screen;
+}
+
 TEST_F(ProgramRun, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
   const Server server = connected();
   PrivateDirectory directory;

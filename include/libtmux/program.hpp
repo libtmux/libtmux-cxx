@@ -227,6 +227,10 @@ public:
   /// Send the program a signal, on the machine the server is on.
   ///
   /// tmux has run `kill` when this returns. The program may not have ended yet:
+  /// The text is the screen tmux holds, as UTF-8: a wide or combining character
+  /// comes back as the program wrote it, and a byte that is not valid UTF-8
+  /// comes back as U+FFFD.
+  ///
   /// `wait()` says when it has, and how. A signal the system does not allow, such
   /// as one for a program running as another user, is not reported. Only the
   /// process tmux started is signalled, not what it started in turn. A program
