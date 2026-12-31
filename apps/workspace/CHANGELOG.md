@@ -18,6 +18,15 @@ was recorded as it landed.
 
 ## Unreleased
 
+### Workspace CLI
+
+- `ls`, `load` and `convert` no longer hang on a YAML file that holds only a
+  comma. (#280)
+- An empty YAML document next to a workspace is refused with every yaml-cpp
+  version. Built with 0.9.0, the CLI dropped it and whatever followed. (#280)
+- `convert` now writes a float in its shortest form, `0.1` rather than
+  `0.10000000000000001`, when built with the fetched yaml-cpp. (#280)
+
 ## 0.2.0 (2026-12-19)
 
 No entries for `tmux-workspace`.

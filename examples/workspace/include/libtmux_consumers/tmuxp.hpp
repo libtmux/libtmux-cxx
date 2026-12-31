@@ -38,4 +38,8 @@ struct ParseError {
 [[nodiscard]] libtmux::expected<Workspace, ParseError>
 parse_tmuxp(std::string_view document);
 
+// Whether `text` holds exactly one YAML document, empty ones counted. Throws
+// what the YAML parser throws for text it cannot read.
+[[nodiscard]] bool holds_one_document(const std::string& text);
+
 } // namespace libtmux::workspace

@@ -794,6 +794,17 @@ TEST(WorkspaceCliTmux, ScriptCompletedCarriesChildStatusAndTruncated) {
   }
 }
 
+TEST(WorkspaceCli, AFileWithMoreThanOneDocumentIsRefused) {
+  Files files;
+  for (const auto* contents :
+       {"session_name: a\n---\n~\n---\nsession_name: b\n", ","}) {
+    std::ofstream{"many.yaml"} << contents;
+    const auto converted = invoke({"convert", "many.yaml", "--json"});
+    EXPECT_EQ(converted.code, 1) << converted.out;
+    EXPECT_EQ(Json::parse(converted.err).at("code"), "invalid_workspace");
+  }
+}
+
 TEST(WorkspaceCli, FileServicesKeepTypesAndUseNativeWholeWordMatching) {
   Files files;
   std::ofstream{"dev.yaml"}
