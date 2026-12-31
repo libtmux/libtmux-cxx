@@ -229,7 +229,8 @@ public:
   ///
   /// Reports that tmux was asked, not that the program ended: `wait()` says
   /// when it has, and how. Only the process tmux started is signalled, not
-  /// what it started in turn. A program that has already ended is left alone.
+  /// what it started in turn. A program that has already ended is left alone,
+  /// and a `Program` that was closed or moved from asks tmux for nothing.
   [[nodiscard]] expected<void, CommandFailure>
   terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 

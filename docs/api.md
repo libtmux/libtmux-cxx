@@ -5886,7 +5886,7 @@ The program's screen, as `Pane::capture` reads it: the visible rows unless `opti
 ```cpp
 [[nodiscard]] expected<void, CommandFailure> terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 ```
-Send the program a signal, on the machine the server is on.  Reports that tmux was asked, not that the program ended: `wait()` says when it has, and how. Only the process tmux started is signalled, not what it started in turn. A program that has already ended is left alone.
+Send the program a signal, on the machine the server is on.  Reports that tmux was asked, not that the program ended: `wait()` says when it has, and how. Only the process tmux started is signalled, not what it started in turn. A program that has already ended is left alone, and a `Program` that was closed or moved from asks tmux for nothing.
 
 <a id="libtmux-program-hpp-program-close"></a>
 #### `Program::close`

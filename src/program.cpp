@@ -396,6 +396,11 @@ expected<std::string, CommandFailure> Program::capture(CaptureOptions options) c
 }
 
 expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
+  // A closed or moved-from owner still names the pane: the program there may
+  // be another owner's by now.
+  if (!open_) {
+    return {};
+  }
   const auto server = pane_.server();
   if (!server.has_value()) {
     return unexpected(server.error());

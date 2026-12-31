@@ -1272,6 +1272,17 @@ CATALOGUE: t.Final = (
         "respawned",
     ),
     Mutation(
+        mutation_id="program-signal-needs-an-open-owner",
+        path="src/program.cpp",
+        find="  if (!open_) {\n    return {};\n  }\n  const auto server = pane_.server();",
+        replace="  const auto server = pane_.server();",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]Program[.]"
+        r"AClosedOrMovedFromOwnerSignalsNothing$",
+        guards="an owner that was closed or moved from does not signal the "
+        "program another owner now holds",
+    ),
+    Mutation(
         mutation_id="program-status-names-its-process",
         path="src/program.cpp",
         find="  if (process.empty() || process == started) {",

@@ -517,6 +517,33 @@ TEST(Program, TheOwnerClosesItAndAMoveHandsItOn) {
   EXPECT_EQ(panes_of(server), panes_before);
 }
 
+// A moved-from owner still names the pane, so its signal would land on the
+// program the new owner holds.
+TEST(Program, AClosedOrMovedFromOwnerSignalsNothing) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server real = connect(*fixture);
+  const auto executor =
+      std::make_shared<Forwarding>(real, waiting_for_the_signal_job());
+  const Server server = over(executor, running(real));
+  auto started = server.run_program({"sh", "-c", std::string{kAnswering}});
+  ASSERT_TRUE(started.has_value()) << started.error().diagnostic;
+  Program owner = std::move(*started);
+  ASSERT_FALSE(started->open());
+
+  const int before = executor->calls;
+  EXPECT_TRUE(started->terminate().has_value());
+  EXPECT_TRUE(started->terminate(ProgramSignal::kill).has_value());
+  EXPECT_EQ(executor->calls, before) << "a moved-from owner asked tmux to signal";
+  EXPECT_TRUE(answers(owner.pane())) << "the new owner's program was signalled";
+
+  ASSERT_TRUE(owner.close().has_value());
+  const int closed = executor->calls;
+  EXPECT_TRUE(owner.terminate().has_value());
+  EXPECT_TRUE(owner.terminate(ProgramSignal::kill).has_value());
+  EXPECT_EQ(executor->calls, closed) << "a closed owner asked tmux to signal";
+}
+
 TEST(Program, ArgumentsReachTheProgramUnchanged) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
