@@ -182,6 +182,11 @@ enum class ProgramSignal : std::uint8_t {
 /// screen can still be read. The exit status and signal are exact. The end of
 /// the output is not always on that screen, as `capture()` says.
 ///
+/// The const members may be called from several threads at once, so one thread
+/// can `wait()` while another calls `terminate()` or reads the screen.
+/// `close()`, a move and the destructor change the owner, so no other thread
+/// may be using it then: cancel a wait and let it return first.
+///
 /// versionadded: 0.3.0
 class Program final {
 public:
@@ -189,11 +194,6 @@ public:
   Program& operator=(const Program&) = delete;
   Program(Program&& other) noexcept;
   /// Closes the program this one owned before taking over the one `other` owns.
-/// The const members may be called from several threads at once, so one thread
-/// can `wait()` while another calls `terminate()` or reads the screen.
-/// `close()`, a move and the destructor change the owner, so no other thread
-/// may be using it then: cancel a wait and let it return first.
-///
   Program& operator=(Program&& other) noexcept;
   /// Calls `close()` and drops its result. A caller that needs to know whether
   /// the pane went calls `close()` itself first.
@@ -227,6 +227,10 @@ public:
   /// ended, until the pane is closed. The screen of a process somebody else
   /// started in the pane is a failure too, as it is for `status()`.
   ///
+  /// The text is the screen tmux holds, as UTF-8: a wide or combining character
+  /// comes back as the program wrote it, and a byte that is not valid UTF-8
+  /// comes back as U+FFFD.
+  ///
   /// The end of a program's output can be missing when the program exits right
   /// after writing it. tmux closes the pane's terminal when it collects the
   /// program and sees nothing pending there
@@ -239,10 +243,6 @@ public:
   /// Send the program a signal, on the machine the server is on.
   ///
   /// tmux has run `kill` when this returns. The program may not have ended yet:
-  /// The text is the screen tmux holds, as UTF-8: a wide or combining character
-  /// comes back as the program wrote it, and a byte that is not valid UTF-8
-  /// comes back as U+FFFD.
-  ///
   /// `wait()` says when it has, and how. A signal the system does not allow, such
   /// as one for a program running as another user, is not reported. Only the
   /// process tmux started is signalled, not what it started in turn. A program
