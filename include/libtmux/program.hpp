@@ -53,7 +53,8 @@ struct ProgramOptions {
   /// replaces `PATH` with that of an unattached client that asks, which the
   /// default transport is, so a `PATH` listed here is not one to rely on.
   std::vector<std::pair<std::string, std::string>> environment{};
-  /// The size of the terminal the program sees. Without it the pane is 80x24.
+  /// The size of the terminal the program sees. A side left absent takes
+  /// tmux's `default-size` option, 80x24 unless the server was told otherwise.
   std::optional<long long> width{};
   std::optional<long long> height{};
 };

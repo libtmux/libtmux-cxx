@@ -5640,7 +5640,7 @@ Variables the program starts with, on top of what tmux passes down.  Pairs rathe
 ```cpp
 std::optional<long long> width{};
 ```
-The size of the terminal the program sees. Without it the pane is 80x24.
+The size of the terminal the program sees. A side left absent takes tmux's `default-size` option, 80x24 unless the server was told otherwise.
 
 <a id="libtmux-program-hpp-programoptions-height"></a>
 #### `ProgramOptions::height`

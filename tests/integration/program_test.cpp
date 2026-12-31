@@ -631,6 +631,24 @@ TEST(Program, TheDirectoryEnvironmentAndSizeReachTheProgram) {
   EXPECT_EQ(program->pane().height(), 31);
 }
 
+TEST(Program, ASideLeftAbsentTakesTmuxDefaultSize) {
+  auto fixture = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(fixture.has_value()) << fixture.error();
+  const Server server = connect(*fixture);
+  ASSERT_TRUE(server.run({"set-option", "-g", "default-size", "90x20"}).has_value());
+
+  auto plain = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(plain.has_value()) << plain.error().diagnostic;
+  EXPECT_EQ(plain->pane().width(), 90);
+  EXPECT_EQ(plain->pane().height(), 20);
+
+  auto wide =
+      server.run_program(ProgramOptions{.argv = {"sleep", "600"}, .width = 101});
+  ASSERT_TRUE(wide.has_value()) << wide.error().diagnostic;
+  EXPECT_EQ(wide->pane().width(), 101);
+  EXPECT_EQ(wide->pane().height(), 20);
+}
+
 TEST(Program, InputReachesItAndItsScreenOutlivesIt) {
   auto fixture = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(fixture.has_value()) << fixture.error();
