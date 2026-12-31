@@ -98,7 +98,9 @@ struct ProgramStatus {
   /// The number of the signal that ended the program.
   ///
   /// tmux reports the number on Linux and the name on a platform that keeps a
-  /// table of them, such as macOS and the BSDs. A name is turned back into a
+  /// table of them, such as macOS and the BSDs. That is read from tmux's
+  /// source: the names have been checked on Linux only, by rewriting tmux's
+  /// answer, and not on a platform that prints them. A name is turned back into a
   /// number only for the signals every POSIX platform numbers alike: `HUP`,
   /// `INT`, `QUIT`, `ILL`, `TRAP`, `ABRT`, `FPE`, `KILL`, `SEGV`, `PIPE`,
   /// `ALRM` and `TERM`. For any other name this is absent and `signal_name`
