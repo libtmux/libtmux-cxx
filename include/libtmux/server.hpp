@@ -699,6 +699,8 @@ public:
   /// refuses to start the program, the pane made for it is removed before the
   /// failure is returned; a pane that could not be removed is named in the
   /// diagnostic. Windows psmux rejects the call, as it does `new_session`.
+  ///
+  /// versionadded: 0.3.0
   [[nodiscard]] expected<Program, CommandFailure>
   run_program(std::vector<std::string> argv) const;
   [[nodiscard]] expected<Program, CommandFailure>

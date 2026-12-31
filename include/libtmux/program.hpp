@@ -24,6 +24,8 @@ LIBTMUX_NAMESPACE_BEGIN
 class Server;
 
 /// What `Server::run_program()` starts, and where.
+///
+/// versionadded: 0.3.0
 struct ProgramOptions {
   /// The executable, then its arguments. Required and non-empty.
   ///
@@ -57,6 +59,8 @@ struct ProgramOptions {
 };
 
 /// How a program stands.
+///
+/// versionadded: 0.3.0
 enum class ProgramState : std::uint8_t {
   /// Still running, or ended without tmux having collected how yet.
   running,
@@ -84,6 +88,8 @@ enum class ProgramState : std::uint8_t {
 /// exited: with status 1 from its own failed `exec`, or status 127 and a line
 /// from `sh` for a program with no arguments. Neither is told apart from a
 /// program that returned that status itself.
+///
+/// versionadded: 0.3.0
 struct ProgramStatus {
   ProgramState state{ProgramState::running};
   /// What the program returned. Present exactly when `state` is `exited`.
@@ -114,6 +120,8 @@ struct ProgramStatus {
 };
 
 /// How long `Program::wait()` watches, and how often it looks.
+///
+/// versionadded: 0.3.0
 struct ProgramWaitOptions {
   /// Absent waits until the program ends or the wait is cancelled. The
   /// deadline is checked between reads, so one read of a tmux that has stopped
@@ -127,6 +135,8 @@ struct ProgramWaitOptions {
 };
 
 /// Which signal `Program::terminate()` sends.
+///
+/// versionadded: 0.3.0
 enum class ProgramSignal : std::uint8_t {
   /// `SIGTERM`, which a program may catch to shut down in order.
   terminate,
@@ -149,6 +159,8 @@ enum class ProgramSignal : std::uint8_t {
 /// tmux keeps the pane after the program ends so that its status and its last
 /// screen can still be read. The exit status and signal are exact. The end of
 /// the output is not always on that screen, as `capture()` says.
+///
+/// versionadded: 0.3.0
 class Program final {
 public:
   Program(const Program&) = delete;

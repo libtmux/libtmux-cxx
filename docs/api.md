@@ -1071,7 +1071,7 @@ Created detached, and returned, because tmux prints what it made. Windows psmux 
 ```cpp
 [[nodiscard]] expected<Program, CommandFailure> run_program(std::vector<std::string> argv) const;
 ```
-Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.
+Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.  versionadded: 0.3.0
 
 <a id="libtmux-server-hpp-server-run-program-2"></a>
 #### `Server::run_program`
@@ -5604,7 +5604,7 @@ A program run in a pane this library made for it.  `Server::run_program` starts 
 <a id="libtmux-program-hpp-programoptions"></a>
 ### `ProgramOptions`
 
-What `Server::run_program()` starts, and where.
+What `Server::run_program()` starts, and where.  versionadded: 0.3.0
 
 ```cpp
 struct ProgramOptions;
@@ -5652,7 +5652,7 @@ std::optional<long long> height{};
 <a id="libtmux-program-hpp-programstate"></a>
 ### `ProgramState`
 
-How a program stands.
+How a program stands.  versionadded: 0.3.0
 
 ```cpp
 enum class ProgramState : std::uint8_t;
@@ -5676,7 +5676,7 @@ Ended by a signal.
 <a id="libtmux-program-hpp-programstatus"></a>
 ### `ProgramStatus`
 
-How a program stood when tmux was asked.  tmux starts a program it cannot find and then reports it as one that exited: with status 1 from its own failed `exec`, or status 127 and a line from `sh` for a program with no arguments. Neither is told apart from a program that returned that status itself.
+How a program stood when tmux was asked.  tmux starts a program it cannot find and then reports it as one that exited: with status 1 from its own failed `exec`, or status 127 and a line from `sh` for a program with no arguments. Neither is told apart from a program that returned that status itself.  versionadded: 0.3.0
 
 ```cpp
 struct ProgramStatus;
@@ -5745,7 +5745,7 @@ Whether the program has ended, either way.
 <a id="libtmux-program-hpp-programwaitoptions"></a>
 ### `ProgramWaitOptions`
 
-How long `Program::wait()` watches, and how often it looks.
+How long `Program::wait()` watches, and how often it looks.  versionadded: 0.3.0
 
 ```cpp
 struct ProgramWaitOptions;
@@ -5778,7 +5778,7 @@ Ends the wait with `FailureKind::cancelled`. The program keeps running.
 <a id="libtmux-program-hpp-programsignal"></a>
 ### `ProgramSignal`
 
-Which signal `Program::terminate()` sends.
+Which signal `Program::terminate()` sends.  versionadded: 0.3.0
 
 ```cpp
 enum class ProgramSignal : std::uint8_t;
@@ -5797,7 +5797,7 @@ enum class ProgramSignal : std::uint8_t;
 <a id="libtmux-program-hpp-program"></a>
 ### `Program`
 
-A running program and the pane made for it.  Move-only, because it owns the pane: `close()` removes it, and so does the destructor. Removing the pane hangs up the program's terminal. The pane is the only one in a detached session `Server::run_program` created, so tmux removes that session with it and no other session is touched.  Reading does not end anything. `status()`, `wait()` and `capture()` only observe, and a wait that times out or is cancelled leaves the program running. `pane()` reaches the pane for input: `send_text`, `send_key` and `wait_for_text` work on it as on any other.  tmux keeps the pane after the program ends so that its status and its last screen can still be read. The exit status and signal are exact. The end of the output is not always on that screen, as `capture()` says.
+A running program and the pane made for it.  Move-only, because it owns the pane: `close()` removes it, and so does the destructor. Removing the pane hangs up the program's terminal. The pane is the only one in a detached session `Server::run_program` created, so tmux removes that session with it and no other session is touched.  Reading does not end anything. `status()`, `wait()` and `capture()` only observe, and a wait that times out or is cancelled leaves the program running. `pane()` reaches the pane for input: `send_text`, `send_key` and `wait_for_text` work on it as on any other.  tmux keeps the pane after the program ends so that its status and its last screen can still be read. The exit status and signal are exact. The end of the output is not always on that screen, as `capture()` says.  versionadded: 0.3.0
 
 ```cpp
 class Program final;
