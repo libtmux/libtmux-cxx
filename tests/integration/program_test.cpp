@@ -2144,7 +2144,11 @@ TEST_F(ProgramRun, AHookThatPrintsAPaneWhileTmuxRefusesDoesNotHandItOver) {
            // The start's own format, mark included, expanded for another pane.
            "display-message -p '#{E:hook_flag_F}'",
            "display-message -p -t " + users + " '#{E:hook_flag_F}'",
-           "display-message -p -t " + theirs + " '#{E:hook_flag_F}'"}) {
+           "display-message -p -t " + theirs + " '#{E:hook_flag_F}'",
+           // tmux then exits 0, as if it had made what the record names.
+           "display-message -p -t " + users + " '#{E:hook_flag_F}' ; run-shell true",
+           "display-message -p -t " + theirs +
+               " '#{E:hook_flag_F}' ; run-shell true"}) {
     SCOPED_TRACE(hook);
     ASSERT_TRUE(server.run({"set-hook", "-g", "command-error", hook}).has_value());
     {
@@ -2152,8 +2156,10 @@ TEST_F(ProgramRun, AHookThatPrintsAPaneWhileTmuxRefusesDoesNotHandItOver) {
       const auto refused = server.run_program(
           ProgramOptions{.argv = {"sh", "-c", "exec sleep 600"}, .width = 100000});
       ASSERT_FALSE(refused.has_value()) << "ran in " << refused->pane().id().str();
-      EXPECT_EQ(refused.error().diagnostic.find("made for"), std::string::npos)
-          << refused.error().diagnostic;
+      for (const std::string& pane : {users, theirs}) {
+        EXPECT_EQ(refused.error().diagnostic.find(pane), std::string::npos)
+            << refused.error().diagnostic;
+      }
       EXPECT_EQ(processes(), before);
     }
     EXPECT_EQ(processes(), before);

@@ -875,8 +875,7 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
         .kind = FailureKind::refused,
         .delivery = DeliveryStatus::replied,
         .exit_code = 0,
-        .diagnostic = "tmux did not name the pane it made for the program: \"" +
-                      detail::without_trailing_newline(made.output) + "\""});
+        .diagnostic = "tmux did not name the pane it made for the program"});
     if (failure.delivery == DeliveryStatus::not_started) {
       return unexpected(std::move(failure));
     }
@@ -892,6 +891,10 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
                             mark + " and ends by itself";
     }
     if (!there.has_value()) {
+      if (found.has_value() && !made.failure.has_value()) {
+        // A later command of a user's `command-error` hook can hide the refusal.
+        failure.diagnostic = "tmux made no pane for the program and did not say why";
+      }
       return unexpected(std::move(failure));
     }
     place = *std::move(there);
