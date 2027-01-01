@@ -1781,12 +1781,12 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const Server real = connected();
   const std::string panes_before = panes_of(real);
   Cut cut;
-  bool forget = false;
+  std::string forgotten;
   std::string nameless;
   const Server server = over(
       std::make_shared<Forwarding>(
           real,
-          [&cut, &forget,
+          [&cut, &forgotten,
            &nameless](const CommandRequest& command,
                       const Server& forward) -> std::optional<Forwarding::Answer> {
             if (!nameless.empty() && names(command, nameless)) {
@@ -1796,12 +1796,13 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
                 return value == name ? std::string{} : value;
               }));
             }
-            if (forget && names(command, "respawn-pane")) {
+            if (!forgotten.empty() && names(command, "respawn-pane")) {
               // tmux gave up on the format this option is set from.
-              forget = false;
-              return forward.run(rewritten(command, kRecorded, [](const auto& value) {
-                return value == kRecorded ? std::string{"#{p10:pane_pid}"} : value;
-              }));
+              const std::string kept = std::exchange(forgotten, {});
+              return forward.run(
+                  rewritten(command, kRecorded, [&kept](const auto& value) {
+                    return value == kRecorded ? kept : value;
+                  }));
             }
             return cut(command, forward);
           }),
@@ -1836,15 +1837,18 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
       }
     }
   }
-  forget = true;
-  {
-    auto program = server.run_program({"sleep", "600"});
-    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-    EXPECT_FALSE(forget);
-    const auto status = program->status();
-    EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
+  for (const std::string kept : {"#{p10:pane_pid}", "#{pane_pid}"}) {
+    SCOPED_TRACE(kept);
+    forgotten = kept;
+    {
+      auto program = server.run_program({"sleep", "600"});
+      ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+      EXPECT_TRUE(forgotten.empty());
+      const auto status = program->status();
+      EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
+    }
+    EXPECT_EQ(panes_of(real), panes_before);
   }
-  EXPECT_EQ(panes_of(real), panes_before);
   for (const std::string option : {"remain-on-exit", "remain-on-exit-format"}) {
     SCOPED_TRACE(option);
     nameless = option;
@@ -1909,6 +1913,7 @@ TEST_F(ProgramRun, AStartThatTmuxDidNotRecordIsNotHandedOut) {
   for (const auto& [asked, record] :
        {std::pair<std::string_view, std::string>{kRecorded, ""},
         std::pair<std::string_view, std::string>{kRecorded, "77        "},
+        std::pair<std::string_view, std::string>{kRecorded, "77"},
         std::pair<std::string_view, std::string>{"@libtmux-program", ""}}) {
     SCOPED_TRACE(std::string{asked} + ": " + record);
     const std::string panes_before = panes_of(real);

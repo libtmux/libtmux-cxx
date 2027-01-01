@@ -266,9 +266,13 @@ standing_in(const detail::Backend::Answer& answer, const Place& place) {
   }
   std::string_view recorded = (*values)[2];
   recorded = recorded.substr(0, recorded.find(' '));
+  // tmux out of time for the command line leaves the process id alone, and out
+  // of time for the id's width as well, without the blanks behind it.
+  const std::string_view length = (*values)[3];
+  const bool alone = length.size() == 1U || length == std::to_string(kProcessWidth);
   return Standing{.server = std::string{(*values)[1]},
                   .recorded = std::string{recorded},
-                  .partial = (*values)[3] == std::to_string(kProcessWidth),
+                  .partial = alone && !recorded.empty(),
                   .holds = std::string{(*values)[4]},
                   .placeholder = std::string{(*values)[5]},
                   .terminal = std::string{(*values)[6]},

@@ -1329,6 +1329,18 @@ CATALOGUE: t.Final = (
         guards="a start tmux had no time for is asked for again or reported as that",
     ),
     Mutation(
+        mutation_id="program-start-knows-a-process-without-blanks",
+        path="src/program.cpp",
+        find="length.size() == 1U ||",
+        replace="length.empty() ||",
+        target="libtmux_program_test",
+        test_regex=(
+            r"^libtmux[.]program[.]ProgramRun[.]"
+            r"(AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind|AStartThatTmuxDidNotRecordIsNotHandedOut)$"
+        ),
+        guards="a process id tmux had no time to pad is not read as a replacement",
+    ),
+    Mutation(
         mutation_id="program-cut-answer-is-not-read",
         path="src/program.cpp",
         find="const std::size_t end = output.find(closing);",
