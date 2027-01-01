@@ -1389,6 +1389,17 @@ CATALOGUE: t.Final = (
         "respawned",
     ),
     Mutation(
+        mutation_id="program-signal-needs-a-running-program",
+        path="src/program.cpp",
+        find="#{pid} #{pane_dead_status}#{pane_dead_signal},",
+        replace="#{pid} ,",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProgramThatHasEndedIsNotSignalledByItsNumber$",
+        guards="the number of a program that has ended, which tmux 3.7 still "
+        "prints, is not signalled",
+    ),
+    Mutation(
         mutation_id="program-signal-needs-no-terminal",
         path="src/program.cpp",
         find="    if (seen->process.empty()) {",
