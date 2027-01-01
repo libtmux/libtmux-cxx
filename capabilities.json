@@ -201,6 +201,14 @@
           "flags": [
             "-t"
           ]
+        },
+        {
+          "command": "list-panes",
+          "flags": [
+            "-a",
+            "-f",
+            "-F"
+          ]
         }
       ],
       "error": "libtmux::CommandFailure",

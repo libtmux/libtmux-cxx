@@ -179,8 +179,8 @@ enum class ProgramSignal : std::uint8_t {
 /// The pane stands for the program only until somebody respawns it. From then
 /// on `status()`, `wait()`, `capture()` and `terminate()` fail with
 /// `FailureKind::missing` and leave the other process alone. The process id and
-/// the command line of the pane tell the two apart. The pane keeps the command
-/// line it was started with in its `@libtmux-program` option.
+/// the command line of the pane tell the two apart. The pane keeps those of the
+/// program in its `@libtmux-program` option.
 ///
 /// tmux 3.8 and newer print no process id once the pane's terminal is closed,
 /// because the process ended or closed it. Two cases are not told apart there:

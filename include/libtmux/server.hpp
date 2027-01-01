@@ -699,11 +699,19 @@ public:
   /// `FailureKind::unsupported` and makes no pane, because that tmux can close
   /// one with the end of the program's output unread.
   ///
-  /// Options are checked before tmux is asked for anything. If tmux then
-  /// refuses to start the program, the pane made for it is removed before the
-  /// failure is returned; a pane that could not be removed is named in the
-  /// diagnostic. If tmux makes a pane and its answer does not say which, that
-  /// pane stays. Windows psmux rejects the call, as it does `new_session`.
+  /// Options are checked before tmux is asked for anything. If the start then
+  /// fails, the pane made for it is removed before the failure is returned. The
+  /// pane is known by a random name in the command it is made with, also when
+  /// tmux did not get to say which one it made. Windows psmux rejects the call,
+  /// as it does `new_session`.
+  ///
+  /// Another client can respawn the pane while the call still runs, if a user's
+  /// hook holds it up for long enough. The call then fails with
+  /// `FailureKind::missing`. A start never changes or removes a pane that does
+  /// not show what the start put in it. Such a pane stays, and the diagnostic
+  /// names it. If tmux does not answer in time, it may still make the pane
+  /// later: the diagnostic then says by which name to find it, and the `sleep`
+  /// that runs there ends by itself.
   ///
   /// The hooks a user has set in tmux run as they do for any client. One that
   /// fails or prints does not fail the start. One that opens a pane or a window

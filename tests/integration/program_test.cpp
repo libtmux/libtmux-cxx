@@ -22,8 +22,10 @@
 #include <utility>
 #include <vector>
 
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include <gtest/gtest.h>
 
@@ -189,29 +191,33 @@ Server over(const std::shared_ptr<Forwarding>& executor, libtmux::Version versio
 
 libtmux::Version running(const Server& server);
 
-// `real`, which says that a program it starts is `process`.
+std::string replaced_in(std::string text, std::string_view from,
+                        const std::string& to) {
+  for (std::size_t at = text.find(from); at != std::string::npos;
+       at = text.find(from, at + to.size())) {
+    text.replace(at, from.size(), to);
+  }
+  return text;
+}
+
+// `real`, whose tmux prints `process` for the pane while a start is under way.
 Server starting_as(const Server& real, const std::string& process) {
   return over(
       std::make_shared<Forwarding>(
           real,
           [&process](const CommandRequest& command,
                      const Server& forward) -> std::optional<Forwarding::Answer> {
-            if (!names(command, "respawn-pane")) {
+            if (!names(command, "respawn-pane") && !names(command, "kill-pane")) {
               return std::nullopt;
             }
-            auto answer = forward.run(command);
-            if (answer.has_value()) {
-              std::size_t start = 0;
-              for (int field = 0; field < static_cast<int>(libtmux::Pane::Field::pid);
-                   ++field) {
-                start = answer->find(libtmux::kFormatSeparator, start) +
-                        libtmux::kFormatSeparator.size();
-              }
-              answer->replace(start,
-                              answer->find(libtmux::kFormatSeparator, start) - start,
-                              process);
-            }
-            return answer;
+            return forward.run(
+                rewritten(command, "pane_pid}", [&process](std::string format) {
+                  format = replaced_in(std::move(format), "#{pane_pid}", process);
+                  format = replaced_in(std::move(format), "#{p10:pane_pid}",
+                                       "#{p10:#{l:" + process + "}}");
+                  return replaced_in(std::move(format), ":pane_pid}",
+                                     ":#{l:" + process + "}}");
+                }));
           }),
       running(real));
 }
@@ -743,7 +749,7 @@ TEST_F(ProgramRun, APaneThatNamesNoTerminalNoLongerHoldsTheProgram) {
                  }
                  return forward.run(
                      rewritten(command, "#{pane_tty}", [](std::string format) {
-                       return format.replace(format.find("#{pane_tty}"), 11U, "");
+                       return replaced_in(std::move(format), "#{pane_tty}", "");
                      }));
                }),
            running(real));
@@ -1412,6 +1418,21 @@ TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
     ASSERT_TRUE(theirs.has_value()) << theirs.error().diagnostic;
     ASSERT_EQ(program->pane().id(), theirs->pane().id());
     const ProgramStatus before = command == "exit 3" ? ended(*theirs) : ProgramStatus{};
+    const std::string pane = theirs->pane().id().str();
+    const auto recorded = [&pane](const Server& on) {
+      std::string value =
+          on.run({"display-message", "-p", "-t", pane, "#{@libtmux-program}"})
+              .value_or("");
+      return value.substr(0, value.find('\n'));
+    };
+    const auto record = [&pane, &other](const std::string& value) {
+      const auto set =
+          other.run({"set-option", "-p", "-t", pane, "@libtmux-program", value});
+      EXPECT_TRUE(set.has_value()) << set.error().diagnostic;
+    };
+    const std::string own = recorded(other);
+    // As if both had started under one process id.
+    record(recorded(real));
 
     switched = true;
     const auto status = program->status();
@@ -1421,6 +1442,7 @@ TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
     const auto closed = program->close();
     EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
     EXPECT_FALSE(program->open());
+    record(own);
     const auto untouched = theirs->status();
     ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
     EXPECT_EQ(*untouched, before);
@@ -1475,27 +1497,75 @@ TEST_F(ProgramRun, AProgramTmuxCannotStartLeavesNoPaneBehind) {
   EXPECT_TRUE(named) << stranded.error().diagnostic;
 }
 
+#if defined(__linux__)
+// The pane then holds neither the placeholder nor the program, and no process.
+TEST_F(ProgramRun, AProgramTmuxCannotForkLeavesNoPaneBehind) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "the process limit does not hold for root";
+  }
+  const Server server = connected();
+  const std::string panes_before = panes_of(server);
+  const auto said = server.run({"display-message", "-p", "#{pid}"});
+  ASSERT_TRUE(said.has_value()) << said.error().diagnostic;
+  const auto process = static_cast<pid_t>(std::stol(*said));
+  rlimit before{};
+  ASSERT_EQ(::prlimit(process, RLIMIT_NPROC, nullptr, &before), 0);
+  // The start makes its pane first, and then tmux is out of processes.
+  const rlimit none{.rlim_cur = 1, .rlim_max = before.rlim_max};
+  const Server limited =
+      over(std::make_shared<Forwarding>(
+               server,
+               [process, &none](const CommandRequest& command,
+                                const Server&) -> std::optional<Forwarding::Answer> {
+                 if (names(command, "respawn-pane")) {
+                   EXPECT_EQ(::prlimit(process, RLIMIT_NPROC, &none, nullptr), 0);
+                 }
+                 return std::nullopt;
+               }),
+           running(server));
+  ASSERT_TRUE(
+      server.run({"set-hook", "-g", "command-error", "display-message -p '#{pane_id}'"})
+          .has_value());
+  const auto refused = limited.run_program({"sleep", "600"});
+  ASSERT_EQ(::prlimit(process, RLIMIT_NPROC, &before, nullptr), 0);
+  ASSERT_FALSE(refused.has_value());
+  EXPECT_EQ(refused.error().kind, FailureKind::refused);
+  EXPECT_NE(refused.error().diagnostic.find("fork failed"), std::string::npos)
+      << refused.error().diagnostic;
+  EXPECT_EQ(panes_of(server), panes_before) << refused.error().diagnostic;
+}
+#endif
+
 // From 3.7 tmux gives up on a format after 100 ms: it prints the values it has
-// and exits 0. This keeps `values` of them in the next `answers` descriptions.
+// and exits 0. This keeps `values` of them in the record that opens `kind`, in
+// the next `answers` answers that hold one, and leaves the other lines alone.
 struct Cut {
+  std::string_view kind{"-state"};
   std::size_t values{};
   int answers{};
 
   [[nodiscard]] std::optional<Forwarding::Answer>
   operator()(const CommandRequest& command, const Server& forward) {
-    if (answers == 0 || !names(command, "display-message")) {
+    if (answers == 0 || !names(command, "display-message") ||
+        !names(command, std::string{kind} + std::string{libtmux::kFormatSeparator})) {
       return std::nullopt;
     }
     --answers;
     auto answer = forward.run(command);
-    if (answer.has_value()) {
-      std::size_t end = 0;
-      for (std::size_t value = 0; value < values; ++value) {
-        end = answer->find(libtmux::kFormatSeparator, end) +
-              libtmux::kFormatSeparator.size();
-      }
-      answer->replace(end, std::string::npos, "\n");
+    // What tmux printed is in the diagnostic when a user's hook failed.
+    std::string& printed = answer.has_value() ? *answer : answer.error().diagnostic;
+    const std::size_t opening =
+        printed.find(std::string{kind} + std::string{libtmux::kFormatSeparator});
+    if (opening == std::string::npos) {
+      ADD_FAILURE() << "no record to cut in " << printed;
+      return answer;
     }
+    std::size_t end = values == 0 ? printed.rfind('\n', opening) + 1U : opening;
+    for (std::size_t value = 0; value < values; ++value) {
+      end = printed.find(libtmux::kFormatSeparator, end) +
+            libtmux::kFormatSeparator.size();
+    }
+    printed.erase(end, printed.find('\n', end) - end);
     return answer;
   }
 };
@@ -1507,6 +1577,9 @@ void expect_cut_short(const CommandFailure& failure) {
   EXPECT_EQ(failure.delivery, DeliveryStatus::replied) << failure.diagnostic;
 }
 
+// What a start keeps in its pane's option, in the step that starts the program.
+constexpr std::string_view kRecorded{"#{p10:pane_pid}#{pane_start_command}"};
+
 TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const Server real = connected();
   const std::string panes_before = panes_of(real);
@@ -1517,28 +1590,45 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
           real,
           [&cut, &forget](const CommandRequest& command,
                           const Server& forward) -> std::optional<Forwarding::Answer> {
-            if (forget && names(command, "@libtmux-program")) {
+            if (forget && names(command, "respawn-pane")) {
               // tmux gave up on the format this option is set from.
               forget = false;
-              return forward.run(
-                  rewritten(command, "#{pane_start_command}", [](const auto& value) {
-                    return value == "#{pane_start_command}" ? std::string{} : value;
-                  }));
+              return forward.run(rewritten(command, kRecorded, [](const auto& value) {
+                return value == kRecorded ? std::string{"#{p10:pane_pid}"} : value;
+              }));
             }
             return cut(command, forward);
           }),
       running(real));
 
-  for (const std::size_t values : {0U, 1U, 7U, 21U}) {
-    SCOPED_TRACE(values);
-    cut = {.values = values, .answers = 1};
-    auto program = server.run_program({"sleep", "600"});
-    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-    EXPECT_EQ(cut.answers, 0);
-    const auto status = program->status();
-    EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
-    EXPECT_TRUE(program->close().has_value());
-    EXPECT_EQ(panes_of(real), panes_before);
+  // Of a program that runs on, and of one that is over before tmux is asked
+  // again and has no process id any more on 3.8.
+  // The last round of each cuts nothing but the record's end.
+  const std::size_t pane_values = libtmux::Pane::kFields.size() + 2U;
+  for (const auto& [kind, count] :
+       {std::pair<std::string_view, std::size_t>{"-pane", pane_values},
+        std::pair<std::string_view, std::size_t>{"-state", 13U}}) {
+    for (std::size_t values = 0; values < count; ++values) {
+      for (const std::string command : {"exec sleep 600", "exit 7"}) {
+        SCOPED_TRACE(std::string{kind} + " " + std::to_string(values) + " " + command);
+        cut = {.kind = kind, .values = values, .answers = 1};
+        auto program = server.run_program({"sh", "-c", command});
+        ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+        EXPECT_EQ(cut.answers, 0);
+        EXPECT_EQ(program->pane().left(), 0);
+        EXPECT_EQ(program->pane().top(), 0);
+        EXPECT_GT(program->pane().pid(), 1);
+        if (command == "exit 7") {
+          EXPECT_EQ(ended(*program).exit_status, 7);
+        } else {
+          EXPECT_EQ(::kill(static_cast<pid_t>(program->pane().pid()), 0), 0);
+          const auto status = program->status();
+          EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
+        }
+        EXPECT_TRUE(program->close().has_value());
+        EXPECT_EQ(panes_of(real), panes_before);
+      }
+    }
   }
   forget = true;
   {
@@ -1550,23 +1640,73 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   }
   EXPECT_EQ(panes_of(real), panes_before);
 
-  cut = {.values = 1, .answers = kAlways};
+  cut = {.kind = "-pane", .values = 1, .answers = kAlways};
   const auto refused = server.run_program({"sleep", "600"});
   ASSERT_FALSE(refused.has_value());
   expect_cut_short(refused.error());
   EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
 }
 
-// `kill-pane -t ''` removes whichever pane tmux calls current.
-TEST_F(ProgramRun, AnAnswerThatNamesNoPaneIsNotUsedAsOne) {
+// Nothing then tells the program from what somebody else puts in the pane, so
+// the start neither hands it out nor removes it, and says so.
+TEST_F(ProgramRun, AStartThatTmuxDidNotRecordIsNotHandedOut) {
+  const Server real = connected();
+  // Nothing at all, and the process id alone of a program tmux no longer shows.
+  for (const std::string record : {"", "77        "}) {
+    SCOPED_TRACE(record);
+    const std::string panes_before = panes_of(real);
+    const Server server =
+        over(std::make_shared<Forwarding>(
+                 real,
+                 [&record](const CommandRequest& command,
+                           const Server& forward) -> std::optional<Forwarding::Answer> {
+                   if (!names(command, kRecorded)) {
+                     return std::nullopt;
+                   }
+                   return forward.run(rewritten(
+                       command, kRecorded, [&record](const auto&) { return record; }));
+                 }),
+             running(real));
+    const auto refused = server.run_program({"sleep", "600"});
+    ASSERT_FALSE(refused.has_value()) << "a program nothing identifies was handed out";
+    expect_cut_short(refused.error());
+    const auto listed = real.panes();
+    ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
+    int left = 0;
+    for (const libtmux::Pane& pane : *listed) {
+      if (panes_before.find(" " + pane.id().str() + "\n") == std::string::npos) {
+        ++left;
+        EXPECT_NE(refused.error().diagnostic.find(pane.id().str() + ", was left"),
+                  std::string::npos)
+            << refused.error().diagnostic;
+        EXPECT_TRUE(pane.kill().has_value());
+      }
+    }
+    EXPECT_EQ(left, 1);
+  }
+}
+
+// The pane is found by the start's mark, and no line without one names a pane.
+TEST_F(ProgramRun, AStartFindsThePaneTmuxDidNotName) {
   const Server real = connected();
   const std::string panes_before = panes_of(real);
+  const std::string users = panes_before.substr(
+      panes_before.find('%'), panes_before.find('\n') - panes_before.find('%') + 1U);
   std::string answered;
+  bool refuse_list = false;
   const Server server =
       over(std::make_shared<Forwarding>(
                real,
-               [&answered](const CommandRequest& command,
-                           const Server& forward) -> std::optional<Forwarding::Answer> {
+               [&answered, &refuse_list](
+                   const CommandRequest& command,
+                   const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (refuse_list && names(command, "list-panes")) {
+                   return libtmux::unexpected(
+                       CommandFailure{.kind = FailureKind::timeout,
+                                      .delivery = DeliveryStatus::indeterminate,
+                                      .exit_code = 0,
+                                      .diagnostic = "no answer"});
+                 }
                  if (!names(command, "new-session")) {
                    return std::nullopt;
                  }
@@ -1574,27 +1714,183 @@ TEST_F(ProgramRun, AnAnswerThatNamesNoPaneIsNotUsedAsOne) {
                  return answered;
                }),
            running(real));
-  for (const std::string_view answer : {"\n", "%\n", "%0x\n", "0\n"}) {
+  for (const std::string& answer : {std::string{"\n"}, std::string{"%0x\n"}, users}) {
     SCOPED_TRACE(answer);
     answered = answer;
-    const auto refused = server.run_program({"sleep", "600"});
-    ASSERT_FALSE(refused.has_value());
-    EXPECT_EQ(refused.error().kind, FailureKind::refused);
-    EXPECT_NE(refused.error().diagnostic.find("did not name the pane"),
-              std::string::npos)
-        << refused.error().diagnostic;
-    const auto listed = real.panes();
-    ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
-    std::size_t kept = 0;
-    for (const libtmux::Pane& pane : *listed) {
-      if (panes_before.find(" " + pane.id().str() + "\n") != std::string::npos) {
-        ++kept;
-      } else {
-        EXPECT_TRUE(pane.kill().has_value());
+    auto program = server.run_program({"sh", "-c", "exit 7"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    EXPECT_NE(program->pane().id().str() + "\n", users) << "the user's pane was taken";
+    EXPECT_EQ(ended(*program).exit_status, 7);
+    EXPECT_TRUE(program->close().has_value());
+    EXPECT_EQ(panes_of(real), panes_before);
+  }
+
+  // Nobody can say where it is then, so the failure names it by its mark.
+  refuse_list = true;
+  const auto lost = server.run_program({"sleep", "600"});
+  ASSERT_FALSE(lost.has_value());
+  EXPECT_EQ(lost.error().kind, FailureKind::refused) << lost.error().diagnostic;
+  const auto listed = real.panes();
+  ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
+  int named = 0;
+  for (const libtmux::Pane& pane : *listed) {
+    if (panes_before.find(" " + pane.id().str() + "\n") == std::string::npos) {
+      const std::string command = pane.expand("#{pane_start_command}").value_or("");
+      const std::size_t mark = command.find("libtmux-program-");
+      ASSERT_NE(mark, std::string::npos) << command;
+      EXPECT_NE(lost.error().diagnostic.find(command.substr(mark)), std::string::npos)
+          << lost.error().diagnostic;
+      ++named;
+      EXPECT_TRUE(pane.kill().has_value());
+    }
+  }
+  EXPECT_EQ(named, 1);
+}
+
+// tmux runs `command-error` hooks with the user's own pane as their target.
+TEST_F(ProgramRun, AHookThatPrintsAPaneWhileTmuxRefusesDoesNotHandItOver) {
+  const Server server = connected();
+  const auto processes = [&server] {
+    return server.run({"list-panes", "-a", "-F", "#{pane_id} #{pane_pid}"})
+        .value_or("unreadable");
+  };
+  const std::string before = processes();
+  for (const std::string hook :
+       {"display-message -p '#{pane_id}'", "list-panes -a -F '#{pane_id}'",
+        "display-message -p '#{hook_flag_F}'",
+        // Expanded for the user's pane, the start's own format and its mark.
+        "display-message -p '#{E:hook_flag_F}'"}) {
+    SCOPED_TRACE(hook);
+    ASSERT_TRUE(server.run({"set-hook", "-g", "command-error", hook}).has_value());
+    {
+      // Wider than tmux allows.
+      const auto refused = server.run_program(
+          ProgramOptions{.argv = {"sh", "-c", "exec sleep 600"}, .width = 100000});
+      EXPECT_FALSE(refused.has_value()) << "ran in " << refused->pane().id().str();
+      EXPECT_EQ(processes(), before);
+    }
+    EXPECT_EQ(processes(), before);
+  }
+}
+
+// tmux has the pane and its hook still holds the client up.
+TEST_F(ProgramRun, AStartThatRunsOutOfTimeLeavesNoPaneBehind) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  const auto hurried = Server::at_socket_path(
+      fixture().socket_path().string(), {},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{700}});
+  ASSERT_TRUE(hurried.has_value()) << hurried.error().diagnostic;
+  for (const std::string hook :
+       {"after-new-session", "after-set-option", "after-display-message"}) {
+    SCOPED_TRACE(hook);
+    ASSERT_TRUE(
+        real.run({"set-hook", "-g", hook, "if-shell 'sleep 2' ''"}).has_value());
+    const auto late = hurried->run_program({"sleep", "600"});
+    ASSERT_FALSE(late.has_value());
+    EXPECT_EQ(late.error().kind, FailureKind::timeout) << late.error().diagnostic;
+    EXPECT_TRUE(real.run({"set-hook", "-gu", hook}).has_value());
+    EXPECT_EQ(panes_of(real), panes_before) << late.error().diagnostic;
+  }
+}
+
+// A server that answers nobody may still make the pane once it carries on.
+TEST_F(ProgramRun, AStartTheServerDidNotAnswerNamesWhatMayBeLeft) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  const auto hurried = Server::at_socket_path(
+      fixture().socket_path().string(), {},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{400}});
+  ASSERT_TRUE(hurried.has_value()) << hurried.error().diagnostic;
+  // Asks for the version, which the stopped server could not give.
+  ASSERT_TRUE(hurried->run_program({"true"}).has_value());
+  const auto server_id = real.run({"display-message", "-p", "#{pid}"});
+  ASSERT_TRUE(server_id.has_value());
+  const auto process = static_cast<pid_t>(std::stol(*server_id));
+  ASSERT_EQ(::kill(process, SIGSTOP), 0);
+  const auto unanswered = hurried->run_program({"sleep", "600"});
+  ASSERT_EQ(::kill(process, SIGCONT), 0);
+  ASSERT_FALSE(unanswered.has_value());
+  EXPECT_EQ(unanswered.error().kind, FailureKind::timeout);
+  const std::string& said = unanswered.error().diagnostic;
+  const std::size_t mark = said.rfind("libtmux-program-");
+  ASSERT_NE(mark, std::string::npos) << said;
+  EXPECT_NE(said.find("may have made a pane"), std::string::npos) << said;
+  const std::string runs = said.substr(mark, said.find(' ', mark) - mark);
+
+  std::this_thread::sleep_for(std::chrono::milliseconds{300});
+  const auto listed = real.panes();
+  ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
+  for (const libtmux::Pane& pane : *listed) {
+    if (panes_before.find(" " + pane.id().str() + "\n") == std::string::npos) {
+      EXPECT_NE(pane.expand("#{pane_start_command}").value_or("").find(runs),
+                std::string::npos)
+          << "left unnamed: " << pane.id().str();
+    }
+  }
+}
+
+// A user's hook on a command of the start can hold it up for as long as it runs.
+TEST_F(ProgramRun, AProcessSomebodyElseStartsDuringTheStartIsNotTheProgram) {
+  const Server server = connected();
+  for (const std::string hook : {"after-set-option", "after-display-message"}) {
+    for (const std::string theirs : {"exit 42", "exec sleep 602"}) {
+      // The placeholder's name is in the pane first, and then the program's.
+      for (const std::string over : {"libtmux-program-", "sleep 601"}) {
+        SCOPED_TRACE(hook + ", " + theirs + " over " + over);
+        if (hook == "after-display-message" && over == "libtmux-program-") {
+          continue;
+        }
+        const std::string panes_before = panes_of(server);
+        ASSERT_TRUE(server.run({"set-hook", "-g", hook, "if-shell 'sleep 0.6' ''"})
+                        .has_value());
+        std::string taken;
+        std::thread other{[&server, &taken, &over, &theirs, &panes_before] {
+          const auto give_up = std::chrono::steady_clock::now() + kPatience;
+          while (taken.empty() && std::chrono::steady_clock::now() < give_up) {
+            const std::string listed =
+                server
+                    .run({"list-panes", "-a", "-F",
+                          "#{session_name} #{pane_id} #{pane_start_command}"})
+                    .value_or("");
+            std::istringstream lines{listed};
+            for (std::string line; std::getline(lines, line);) {
+              const std::size_t id = line.find('%');
+              const std::string pane = line.substr(id, line.find(' ', id) - id);
+              if (line.find(over) != std::string::npos &&
+                  panes_before.find(" " + pane + "\n") == std::string::npos) {
+                taken = pane;
+              }
+            }
+          }
+          const auto respawned =
+              server.run({"respawn-pane", "-k", "-t", taken, "--", "sh", "-c", theirs});
+          EXPECT_TRUE(respawned.has_value()) << respawned.error().diagnostic;
+        }};
+        {
+          const auto program =
+              server.run_program({"sh", "-c", "echo ours; exec sleep 601"});
+          other.join();
+          ASSERT_FALSE(program.has_value()) << "their process was handed out";
+          EXPECT_EQ(program.error().kind, FailureKind::missing)
+              << program.error().diagnostic;
+        }
+        const auto unset = server.run({"set-hook", "-gu", hook});
+        EXPECT_TRUE(unset.has_value()) << unset.error().diagnostic;
+        const std::string command =
+            server.run({"display-message", "-p", "-t", taken, "#{pane_start_command}"})
+                .value_or("");
+        if (theirs == "exit 42" && over == "libtmux-program-") {
+          // It can end before `remain-on-exit` is set, and the pane with it.
+          const auto gone = server.run({"kill-pane", "-t", taken});
+          static_cast<void>(gone);
+          continue;
+        }
+        EXPECT_NE(command.find(theirs), std::string::npos)
+            << "their pane was taken or removed: " << command;
+        EXPECT_TRUE(server.run({"kill-pane", "-t", taken}).has_value());
       }
     }
-    EXPECT_EQ(static_cast<std::ptrdiff_t>(kept), std::ranges::count(panes_before, '\n'))
-        << "a pane that is not the program's was removed";
   }
 }
 
@@ -1626,14 +1922,14 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
   const ProgramStatus killed = ended(*program);
   ASSERT_EQ(killed.signal, SIGKILL);
 
-  for (std::size_t values = 0; values < 9U; ++values) {
+  for (std::size_t values = 0; values < 13U; ++values) {
     SCOPED_TRACE(values);
-    cut = {.values = values, .answers = 2};
+    cut = {.kind = "-state", .values = values, .answers = 2};
     const auto status = program->status();
     ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
     EXPECT_EQ(*status, killed);
 
-    cut = {.values = values, .answers = kAlways};
+    cut = {.kind = "-state", .values = values, .answers = kAlways};
     const auto unanswered = program->status();
     ASSERT_FALSE(unanswered.has_value()) << "a shortened answer was read as a status";
     expect_cut_short(unanswered.error());
@@ -1642,16 +1938,67 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
     expect_cut_short(screen.error());
 
     // More than one read gives up on, and fewer than the wait has time for.
-    cut = {.values = values, .answers = 8};
+    cut = {.kind = "-state", .values = values, .answers = 8};
     const auto waited = program->wait(
         {.timeout = kPatience, .poll_interval = std::chrono::milliseconds{1}});
     ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
     EXPECT_EQ(*waited, killed);
   }
-  cut = {.values = 1, .answers = kAlways};
+  cut = {.kind = "-state", .values = 1, .answers = kAlways};
   const auto waited = program->wait({.timeout = std::chrono::milliseconds{100}});
   ASSERT_FALSE(waited.has_value());
   expect_cut_short(waited.error());
+}
+
+// The hook prints the format a read sends, as it was sent and not expanded.
+TEST_F(ProgramRun, AHookThatRepeatsTheReadIsNotItsAnswer) {
+  const Server real = connected();
+  Cut cut;
+  const Server server =
+      over(std::make_shared<Forwarding>(real, std::ref(cut)), running(real));
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_TRUE(real.run({"set-hook", "-g", "after-display-message",
+                        "display-message -p '#{hook_argument_0}'"})
+                  .has_value());
+  const auto repeated = real.run({"display-message", "-p", "--", "-state#{l:}"});
+  ASSERT_TRUE(repeated.has_value()) << repeated.error().diagnostic;
+  ASSERT_NE(repeated->find("-state#{l:}"), std::string::npos) << *repeated;
+  for (const std::size_t values : {0U, 3U}) {
+    SCOPED_TRACE(values);
+    cut = {.kind = "-state", .values = values, .answers = 1};
+    const auto status = program->status();
+    ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+    EXPECT_EQ(status->state, ProgramState::running);
+    EXPECT_EQ(cut.answers, 0);
+  }
+}
+
+// A hook's lines come before the program's, and do not cost a second question.
+TEST_F(ProgramRun, AStartReadsPastWhatAHookPrints) {
+  const Server real = connected();
+  int asked = 0;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&asked](const CommandRequest& command,
+                        const Server&) -> std::optional<Forwarding::Answer> {
+                 asked += names(command, "display-message") ? 1 : 0;
+                 return std::nullopt;
+               }),
+           running(real));
+  ASSERT_TRUE(
+      real.run({"set-hook", "-g", "after-set-option", "run-shell 'echo printed'"})
+          .has_value());
+  // A busy machine can cut an answer short, but hardly every time.
+  int fewest = kAlways;
+  for (int start = 0; start < 3; ++start) {
+    asked = 0;
+    const auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    fewest = std::min(fewest, asked);
+  }
+  EXPECT_EQ(fewest, 1);
 }
 
 // A user's hook runs after the command it names, prints to the same client and
@@ -1788,7 +2135,7 @@ TEST_F(ProgramRun, PanesThatAreNotTheProgramsStay) {
         EXPECT_NE(left->find(pane), std::string::npos) << pane << "was removed";
       }
       EXPECT_EQ(left->find("sleep 601"), std::string::npos) << *left;
-      EXPECT_EQ(left->find("sleep 2147483647"), std::string::npos) << *left;
+      EXPECT_EQ(left->find("libtmux-program-"), std::string::npos) << *left;
       // What the hook brought in keeps the program's session.
       EXPECT_NE(sessions_of(real), sessions_before) << "the hook did nothing";
     }
