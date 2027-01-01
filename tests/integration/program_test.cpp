@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -1607,6 +1608,54 @@ TEST_F(ProgramRun, AUsersHookThatSplitsTheWindowKeepsItsPane) {
     ASSERT_TRUE(
         server.run({"kill-session", "-t", pane.session_id().str()}).has_value());
     EXPECT_EQ(sessions_of(server), sessions_before);
+  }
+}
+
+// A hook can bring a user's own panes into the program's session.
+TEST_F(ProgramRun, PanesThatAreNotTheProgramsStay) {
+  for (const std::string hook :
+       {"link-window -d -s main:logs", "join-pane -d -s main:logs.1",
+        "split-window -d 'sleep 602'"}) {
+    for (const bool refused : {false, true}) {
+      SCOPED_TRACE(hook + (refused ? ", a refused start" : ", a closed program"));
+      auto fixture = libtmux::test::ScopedTmuxServer::start();
+      ASSERT_TRUE(fixture.has_value()) << fixture.error();
+      const Server real = connect(*fixture);
+      ASSERT_TRUE(
+          real.run({"new-session", "-d", "-s", "main", "sleep 602"}).has_value());
+      ASSERT_TRUE(
+          real.run({"new-window", "-d", "-t", "main:", "-n", "logs", "sleep 602"})
+              .has_value());
+      ASSERT_TRUE(
+          real.run({"split-window", "-d", "-t", "main:logs", "sleep 602"}).has_value());
+      const std::string sessions_before = sessions_of(real);
+      const auto theirs = real.run({"list-panes", "-a", "-F", "#{pane_id} "});
+      ASSERT_TRUE(theirs.has_value()) << theirs.error().diagnostic;
+      ASSERT_TRUE(real.run({"set-hook", "-g", "after-new-session", hook}).has_value());
+
+      if (refused) {
+        const std::string process{"0"};
+        const auto started = starting_as(real, process).run_program({"sleep", "601"});
+        ASSERT_FALSE(started.has_value());
+      } else {
+        auto program = real.run_program({"sleep", "601"});
+        ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+        const auto closed = program->close();
+        ASSERT_TRUE(closed.has_value()) << closed.error().diagnostic;
+      }
+
+      const auto left =
+          real.run({"list-panes", "-a", "-F", "#{pane_id} #{pane_start_command}"});
+      ASSERT_TRUE(left.has_value()) << left.error().diagnostic;
+      std::istringstream lines{*theirs};
+      for (std::string pane; std::getline(lines, pane);) {
+        EXPECT_NE(left->find(pane), std::string::npos) << pane << "was removed";
+      }
+      EXPECT_EQ(left->find("sleep 601"), std::string::npos) << *left;
+      EXPECT_EQ(left->find("sleep 2147483647"), std::string::npos) << *left;
+      // What the hook brought in keeps the program's session.
+      EXPECT_NE(sessions_of(real), sessions_before) << "the hook did nothing";
+    }
   }
 }
 
