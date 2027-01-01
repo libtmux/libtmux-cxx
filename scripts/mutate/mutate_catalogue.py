@@ -1336,6 +1336,41 @@ CATALOGUE: t.Final = (
         guards="a record tmux cut short is not completed from the next line",
     ),
     Mutation(
+        mutation_id="program-cut-answer-beside-a-failed-hook",
+        path="src/program.cpp",
+        find="answer.failure.has_value() && !begun ?",
+        replace='answer.failure.has_value() && place.mark != (begun ? "1" : "") ?',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AHookThatFailsDoesNotHideThatAnAnswerWasCutShort$",
+        guards="a hook that fails does not hide that tmux cut its answer short",
+    ),
+    Mutation(
+        mutation_id="program-empty-answer-beside-a-failed-hook",
+        path="src/program.cpp",
+        find="(seen.error().kind == FailureKind::refused &&",
+        replace="(seen.error().kind == FailureKind::cancelled &&",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AHookThatFailsDoesNotHideThatAnAnswerWasCutShort$",
+        guards="an answer with nothing in it is asked for again beside a failed hook",
+    ),
+    Mutation(
+        mutation_id="program-cut-pane-beside-a-failed-hook",
+        path="src/program.cpp",
+        find=(
+            "    return unexpected(cut_short(place.pane));\n"
+            "  }\n"
+            "  std::string_view& shown"
+        ),
+        replace=(
+            "    return unexpected(answer.failure.value_or(cut_short(place.pane)));\n"
+            "  }\n"
+            "  std::string_view& shown"
+        ),
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AHookThatFailsDoesNotHideThatAnAnswerWasCutShort$",
+        guards="a start asks again for a pane tmux had no time to describe",
+    ),
+    Mutation(
         mutation_id="program-wait-outlasts-a-cut-answer",
         path="src/program.cpp",
         find="if (!current.has_value() && !is_cut_short(current.error())) {",

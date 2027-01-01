@@ -1647,6 +1647,43 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
 }
 
+// tmux then reports the hook's failure, with a record that is cut short.
+TEST_F(ProgramRun, AHookThatFailsDoesNotHideThatAnAnswerWasCutShort) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  Cut cut;
+  const Server server =
+      over(std::make_shared<Forwarding>(real, std::ref(cut)), running(real));
+  ASSERT_TRUE(
+      real.run({"set-hook", "-g", "after-display-message", "run-shell 'exit 1'"})
+          .has_value());
+  for (const std::string_view kind : {"-pane", "-state"}) {
+    for (const std::size_t values : {0U, 1U, 5U}) {
+      SCOPED_TRACE(std::string{kind} + " " + std::to_string(values));
+      cut = {.kind = kind, .values = values, .answers = 1};
+      auto program = server.run_program({"sh", "-c", "read line; exit 7"});
+      ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+      EXPECT_EQ(cut.answers, 0);
+      cut = {.kind = "-state", .values = values, .answers = 2};
+      const auto status = program->status();
+      ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+      EXPECT_EQ(status->state, ProgramState::running);
+      EXPECT_TRUE(program->close().has_value());
+      EXPECT_EQ(panes_of(real), panes_before);
+    }
+  }
+  cut = {};
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  cut = {.kind = "-state", .values = 3, .answers = kAlways};
+  const auto began = std::chrono::steady_clock::now();
+  const auto waited = program->wait({.timeout = std::chrono::milliseconds{500}});
+  EXPECT_GE(std::chrono::steady_clock::now() - began, std::chrono::milliseconds{500});
+  ASSERT_FALSE(waited.has_value());
+  expect_cut_short(waited.error());
+  cut = {};
+}
+
 // Nothing then tells the program from what somebody else puts in the pane, so
 // the start neither hands it out nor removes it, and says so.
 TEST_F(ProgramRun, AStartThatTmuxDidNotRecordIsNotHandedOut) {

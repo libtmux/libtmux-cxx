@@ -242,12 +242,16 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
       place.pane,        "--", record_request(place.mark, "state", fields_of(fields))};
 }
 
-// tmux answers for some other pane, or with nothing, when `pane` has gone.
+// tmux answers for some other pane, or with nothing, when `pane` has gone. A
+// user's hook can fail a command whose answer is there, and also cut short.
 [[nodiscard]] expected<Standing, CommandFailure>
 standing_in(const detail::Backend::Answer& answer, const Place& place) {
   const auto values = record_in(answer.output, place.mark, "state", 11U);
   if (!values.has_value()) {
-    return unexpected(answer.failure.value_or(cut_short(place.pane)));
+    const bool begun = answer.output.starts_with(place.mark) ||
+                       answer.output.find("\n" + place.mark) != std::string::npos;
+    return unexpected(answer.failure.has_value() && !begun ? *answer.failure
+                                                           : cut_short(place.pane));
   }
   if (values->front() != place.pane) {
     return unexpected(missing_pane(place.pane));
@@ -269,7 +273,14 @@ standing_in(const detail::Backend::Answer& answer, const Place& place) {
 [[nodiscard]] expected<Standing, CommandFailure> standing(const Place& place) {
   for (int attempt = 1;; ++attempt) {
     auto seen = standing_in(ask(*place.backend, standing_request(place)), place);
-    if (seen.has_value() || !is_cut_short(seen.error()) || attempt == kAttempts) {
+    if (seen.has_value() || attempt == kAttempts) {
+      return seen;
+    }
+    // A failed hook hides that tmux had no time for a single value.
+    const bool again =
+        is_cut_short(seen.error()) ||
+        (seen.error().kind == FailureKind::refused && !server_ended(seen.error()));
+    if (!again) {
       return seen;
     }
   }
@@ -590,7 +601,7 @@ pane_in(const detail::Backend::Answer& answer, const Place& place,
   const auto fields = detail::entity_fields<Pane>();
   auto values = record_in(answer.output, place.mark, "pane", fields.size());
   if (!values.has_value()) {
-    return unexpected(answer.failure.value_or(cut_short(place.pane)));
+    return unexpected(cut_short(place.pane));
   }
   std::string_view& shown = (*values)[static_cast<std::size_t>(Pane::Field::pid)];
   if (shown.empty()) {
