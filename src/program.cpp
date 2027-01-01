@@ -977,6 +977,10 @@ Program::wait(const ProgramWaitOptions& options) const {
     detail::Deadline piped;
   };
   std::optional<Rest> rest;
+  // How the program ended, once a look has said so. No later one takes it back:
+  // the pane may go or change hands while the rest of the output is awaited.
+  std::optional<ProgramStatus> known;
+  bool piped = false;
   for (;;) {
     if (options.cancel.stop_requested()) {
       return unexpected(CommandFailure{.kind = FailureKind::cancelled,
@@ -987,24 +991,31 @@ Program::wait(const ProgramWaitOptions& options) const {
     const auto seen = origin_->seen();
     auto current = status_of(seen);
     if (!current.has_value() && !is_cut_short(current.error())) {
-      return current;
+      return known.has_value() ? *known : std::move(current);
+    }
+    if (current.has_value() && current->ended()) {
+      known = *current;
+      piped = seen->pipe == "1";
+      if (seen->dead == "1") {
+        return current;
+      }
     }
     auto nap = pause;
-    if (current.has_value() && current->ended()) {
+    if (known.has_value()) {
       if (!rest.has_value()) {
         rest = Rest{.drained = detail::Deadline::within(kDrain),
                     .piped = options.timeout.has_value()
                                  ? deadline
                                  : detail::Deadline::within(kPiped)};
       }
-      const detail::Deadline& last = seen->pipe == "1" ? rest->piped : rest->drained;
-      if (seen->dead == "1" || last.expired()) {
-        return current;
+      const detail::Deadline& last = piped ? rest->piped : rest->drained;
+      if (last.expired()) {
+        return *known;
       }
       nap = std::min(nap, last.remaining().value_or(nap));
     }
     if (deadline.expired()) {
-      return current;
+      return known.has_value() ? *known : std::move(current);
     }
     std::this_thread::sleep_for(std::min(nap, deadline.remaining().value_or(nap)));
   }

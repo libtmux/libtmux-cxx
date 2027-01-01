@@ -414,6 +414,103 @@ TEST_F(ProgramRun, AUsersPipeGetsTheWholeOutput) {
   EXPECT_EQ(status->exit_status, 7) << "the deadline hid an end that was known";
 }
 
+// A wait goes on after the program's end, to let tmux read what is left.
+TEST_F(ProgramRun, AnEndThatWasReadIsReportedWhateverComesNext) {
+  const Server real = connected();
+  bool known = false;
+  int reads_after = 0;
+  std::function<std::optional<Forwarding::Answer>(const std::string&)> next;
+  const Server server = over(
+      std::make_shared<Forwarding>(
+          real,
+          [&known, &reads_after,
+           &next](const CommandRequest& command,
+                  const Server& forward) -> std::optional<Forwarding::Answer> {
+            if (!names(command, "#{pane_dead}") || names(command, "respawn-pane")) {
+              return std::nullopt;
+            }
+            const std::string pane{command.arguments()[3].value()};
+            if (known) {
+              ++reads_after;
+              if (auto answered = next(pane); answered.has_value()) {
+                return answered;
+              }
+            }
+            known =
+                forward
+                    .run({"display-message", "-p", "-t", pane, "#{pane_dead_status}"})
+                    .value_or("")
+                    .starts_with('7');
+            // As if a process the program left there still held its terminal.
+            return forward.run(
+                rewritten(command, "#{pane_dead}", [](const std::string& format) {
+                  return replaced_in(format, "#{pane_dead}", "0");
+                }));
+          }),
+      running(real));
+  const auto fails = [](DeliveryStatus delivery) {
+    return [delivery](const std::string&) -> std::optional<Forwarding::Answer> {
+      return libtmux::unexpected(CommandFailure{.kind = FailureKind::timeout,
+                                                .delivery = delivery,
+                                                .exit_code = 0,
+                                                .diagnostic = "no answer"});
+    };
+  };
+  const auto runs = [&real](std::vector<std::string> words) {
+    return
+        [&real, words](const std::string& pane) -> std::optional<Forwarding::Answer> {
+          CommandRequest command;
+          for (const std::string& word : words) {
+            command.push_back(word == "PANE" ? pane : word);
+          }
+          const auto ran = real.run(command);
+          static_cast<void>(ran);
+          return std::nullopt;
+        };
+  };
+  const auto cut = [](const std::string&) -> std::optional<Forwarding::Answer> {
+    return "\n";
+  };
+  for (const auto& [what, happens] :
+       {std::pair<std::string, decltype(next)>{"killed",
+                                               runs({"kill-pane", "-t", "PANE"})},
+        std::pair<std::string, decltype(next)>{
+            "respawned", runs({"respawn-pane", "-k", "-t", "PANE", "sleep 30"})},
+        std::pair<std::string, decltype(next)>{"unanswered",
+                                               fails(DeliveryStatus::indeterminate)},
+        std::pair<std::string, decltype(next)>{"cut short", cut}}) {
+    for (const bool limited : {false, true}) {
+      SCOPED_TRACE(what + (limited ? ", with a deadline" : ""));
+      known = false;
+      reads_after = 0;
+      next = happens;
+      auto program = server.run_program({"sh", "-c", "exit 7"});
+      ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+      const std::string pane = program->pane().id().str();
+      const auto give_up = std::chrono::steady_clock::now() + kPatience;
+      while (!real.run({"display-message", "-p", "-t", pane, "#{pane_dead_status}"})
+                  .value_or("")
+                  .starts_with('7') &&
+             std::chrono::steady_clock::now() < give_up) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+      }
+      const auto status =
+          limited ? program->wait({.timeout = std::chrono::milliseconds{300}})
+                  : program->wait();
+      ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+      EXPECT_EQ(status->state, ProgramState::exited);
+      EXPECT_EQ(status->exit_status, 7);
+      if (!limited) {
+        EXPECT_GT(reads_after, 0) << "nothing came after the end";
+      }
+      known = false;
+      EXPECT_TRUE(program->close().has_value());
+      const auto left = real.run({"kill-pane", "-t", pane});
+      EXPECT_EQ(left.has_value(), what == "respawned");
+    }
+  }
+}
+
 // The terminal never runs dry then, and the end is known all the same.
 TEST_F(ProgramRun, AProcessThatNeverStopsWritingDoesNotHoldUpTheWait) {
   const Server server = connected();

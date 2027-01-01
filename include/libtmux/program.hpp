@@ -247,8 +247,11 @@ public:
   ///
   /// If a user pipes the pane with `pipe-pane`, the wait goes on until that
   /// command has all of the output, because closing the program cuts off the
-  /// rest. It ends at the deadline, or after 30 seconds without one, and then
-  /// still reports how the program ended.
+  /// rest. It ends at the deadline, or after 30 seconds without one.
+  ///
+  /// Once the wait has read how the program ended it reports that, also if the
+  /// pane goes, somebody respawns it or tmux stops answering before the output
+  /// is complete.
   [[nodiscard]] expected<ProgramStatus, CommandFailure>
   wait(const ProgramWaitOptions& options = {}) const;
 

@@ -1586,8 +1586,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-wait-lets-tmux-read-the-rest",
         path="src/program.cpp",
-        find='if (seen->dead == "1" || last.expired()) {',
-        replace='if (seen->dead == "1" || rest.has_value()) {',
+        find="if (last.expired()) {",
+        replace="if (rest.has_value()) {",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
@@ -1597,17 +1597,45 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-wait-stops-beside-a-writer",
         path="src/program.cpp",
-        find='if (seen->dead == "1" || last.expired()) {',
-        replace='if (seen->dead == "1") {',
+        find="if (last.expired()) {",
+        replace="if (last.expired() && known->running()) {",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProcessThatNeverStopsWritingDoesNotHoldUpTheWait$",
         guards="a process that goes on writing does not hold up the wait",
     ),
     Mutation(
+        mutation_id="program-wait-keeps-a-known-end",
+        path="src/program.cpp",
+        find=(
+            "return known.has_value() ? *known : std::move(current);\n"
+            "    }\n"
+            "    if (current.has_value()"
+        ),
+        replace="return current;\n    }\n    if (current.has_value()",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AnEndThatWasReadIsReportedWhateverComesNext$",
+        guards="an end the wait has read is reported when the pane goes, changes "
+        "hands or is not answered for",
+    ),
+    Mutation(
+        mutation_id="program-deadline-keeps-a-known-end",
+        path="src/program.cpp",
+        find=(
+            "return known.has_value() ? *known : std::move(current);\n"
+            "    }\n"
+            "    std::this_thread"
+        ),
+        replace="return current;\n    }\n    std::this_thread",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AnEndThatWasReadIsReportedWhateverComesNext$",
+        guards="an end the wait has read is reported when its deadline passes "
+        "after an answer tmux cut short",
+    ),
+    Mutation(
         mutation_id="program-wait-lets-a-pipe-finish",
         path="src/program.cpp",
-        find='seen->pipe == "1" ?',
-        replace='seen->pipe == "none" ?',
+        find='piped = seen->pipe == "1";',
+        replace='piped = seen->pipe == "none";',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AUsersPipeGetsTheWholeOutput$",
         guards="a log a user's pipe is still writing is not cut off by the close",
