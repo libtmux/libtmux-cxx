@@ -1338,20 +1338,29 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-signal-job-is-waited-for",
         path="src/program.cpp",
-        find='server->run({"run-shell", "-t", pane, "--", std::move(command)});',
-        replace='server->run({"run-shell", "-b", "-t", pane, "--", '
-        "std::move(command)});",
+        find='{"if-shell", "-t", pane, "--", command,',
+        replace='{"if-shell", "-b", "-t", pane, "--", command,',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"TerminatingWaitsForTheJobThatSignals$",
         guards="a signal has been sent when terminate() returns",
     ),
     Mutation(
+        mutation_id="program-failed-signal-is-reported",
+        path="src/program.cpp",
+        find='"libtmux-program-not-signalled"',
+        replace='""',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"(ASignalThatCouldNotBeSentIsReported"
+        r"|AProgramThatClosedItsTerminalIsStillReadAndSignalled)$",
+        guards="terminate() does not report success when nothing was signalled",
+    ),
+    Mutation(
         mutation_id="program-signal-names-its-pane-and-process",
         path="src/program.cpp",
-        find='  command += " 2>/dev/null,true}; true";\n',
-        replace='  command = "kill -s " + std::string{kill_name(signal)} +\n'
-        '            " #{pane_pid} 2>/dev/null; true";\n',
+        find="  std::string command = kill + origin_->signalled(process);",
+        replace='  std::string command = kill + "#{pane_pid}";',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"(TerminatingAProgramWhosePaneIsGoneSignalsNothingElse"
@@ -1361,11 +1370,32 @@ CATALOGUE: t.Final = (
         "respawned",
     ),
     Mutation(
+        mutation_id="program-signal-needs-no-terminal",
+        path="src/program.cpp",
+        find="    if (seen->process.empty()) {",
+        replace="    if (seen->process.empty() && attempt > kAttempts) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProgramThatClosedItsTerminalIsStillReadAndSignalled$",
+        guards="a live program that closed its terminal is signalled, though "
+        "tmux 3.8 prints no process id for it",
+    ),
+    Mutation(
+        mutation_id="program-signal-needs-the-servers-child",
+        path="src/program.cpp",
+        find='      command = "test \\"$(ps -o ppid= -p " + process + ")\\" -eq " +',
+        replace='      command = "test " +',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProcessThatIsNotTheServersIsNotSignalledForAnEmptyPane$",
+        guards="a process id tmux no longer prints is signalled only while the "
+        "process is a child of the tmux server",
+    ),
+    Mutation(
         mutation_id="program-signal-needs-an-open-owner",
         path="src/program.cpp",
-        find="  if (!open_) {\n    return {};\n  }\n"
-        "  const auto server = pane_.server();",
-        replace="  const auto server = pane_.server();",
+        find="  if (!open_) {\n    return unexpected(",
+        replace="  if (pane.empty()) {\n    return unexpected(",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AClosedOrMovedFromOwnerSignalsNothing$",
@@ -1375,8 +1405,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-status-names-its-process",
         path="src/program.cpp",
-        find="  if (process.empty() || process == started) {",
-        replace="  if (!process.empty() || process == started) {",
+        find="seen.process.empty() || seen.process == process;",
+        replace="!seen.process.empty() || seen.process == process;",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
@@ -1384,11 +1414,21 @@ CATALOGUE: t.Final = (
         "the program, by status(), wait() or capture()",
     ),
     Mutation(
+        mutation_id="program-status-names-its-command",
+        path="src/program.cpp",
+        find='seen.started == "1" && ',
+        replace="",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AReplacementWithNoProcessIdIsNotReadAsTheProgram$",
+        guards="a process somebody else started in the pane is told apart when "
+        "tmux 3.8 prints no process id for it",
+    ),
+    Mutation(
         mutation_id="program-capture-names-its-process",
         path="src/program.cpp",
-        find="  if (auto other = replaced(pane_, seen->process); "
-        "other.has_value()) {\n    return unexpected(std::move(*other));\n  }\n"
-        "  return screen;",
+        find="  if (const auto seen = origin_->seen(); !seen.has_value()) {\n"
+        "    return unexpected(seen.error());\n  }\n  return screen;",
         replace="  return screen;",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"

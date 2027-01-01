@@ -35,17 +35,30 @@ constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 // tmux gives up on a format after 100 ms, and a busy machine can use that up.
 constexpr int kAttempts{3};
 
-// How a pane stands, in the order `standing` asks for it.
+// The option that keeps the command line tmux started the program from, to
+// compare the pane's own with: a respawn with another command changes that one.
+constexpr std::string_view kStartCommand{"@libtmux-program"};
+
+// How a pane stands. The comparison comes before a field that is plain, so an
+// answer that holds that field holds a comparison tmux had the time for.
 struct Standing {
+  std::string server;
+  std::string started;
   std::string process;
   std::string dead;
   std::string exit_status;
   std::string signal;
 };
 constexpr std::string_view kStandingOpening{"libtmux-program␞"};
-constexpr std::array<std::string_view, 6> kStandingFields{
-    "libtmux-program", "#{pane_id}",          "#{pane_pid}",
-    "#{pane_dead}",    "#{pane_dead_status}", "#{pane_dead_signal}"};
+constexpr std::array<std::string_view, 8> kStandingFields{
+    "libtmux-program",
+    "#{pane_id}",
+    "#{pid}",
+    "#{==:#{@libtmux-program},#{pane_start_command}}",
+    "#{pane_pid}",
+    "#{pane_dead}",
+    "#{pane_dead_status}",
+    "#{pane_dead_signal}"};
 
 // The signals every POSIX platform numbers alike. Outside this list one
 // number is a different signal on a different platform.
@@ -175,10 +188,12 @@ standing_in(const detail::Backend::Answer& answer, const std::string& pane) {
       values[1] != pane) {
     return unexpected(missing_pane(pane));
   }
-  return Standing{.process = std::string{values[2]},
-                  .dead = std::string{values[3]},
-                  .exit_status = std::string{values[4]},
-                  .signal = std::string{values[5]}};
+  return Standing{.server = std::string{values[2]},
+                  .started = std::string{values[3]},
+                  .process = std::string{values[4]},
+                  .dead = std::string{values[5]},
+                  .exit_status = std::string{values[6]},
+                  .signal = std::string{values[7]}};
 }
 
 [[nodiscard]] expected<Standing, CommandFailure>
@@ -191,23 +206,64 @@ standing(const detail::Backend& backend, const std::string& pane) {
   }
 }
 
-// A pane somebody respawned holds a process this did not start. tmux 3.8
-// answers no process id for a pane whose process has ended, which says nothing.
-[[nodiscard]] std::optional<CommandFailure> replaced(const Pane& pane,
-                                                     std::string_view process) {
-  const std::string started = std::to_string(pane.pid());
-  if (process.empty() || process == started) {
-    return std::nullopt;
+} // namespace
+
+// What the pane held when the program started, to tell it from what somebody
+// puts there later.
+struct Program::Origin {
+  std::shared_ptr<const detail::Backend> backend;
+  std::string pane;
+  std::string server;
+  std::string process;
+
+  // The failure for a pane that holds something else. tmux 3.8 prints no
+  // process id once a pane's terminal is closed, and the command line is then
+  // all there is to compare.
+  [[nodiscard]] std::optional<CommandFailure> replaced(const Standing& seen) const {
+    const bool same_process = seen.process.empty() || seen.process == process;
+    if (seen.server == server && seen.started == "1" && same_process) {
+      return std::nullopt;
+    }
+    std::string now{"something else was started in it"};
+    if (seen.server != server) {
+      now = "another tmux server answers, process " + seen.server;
+    } else if (!same_process) {
+      now = "tmux reports process " + seen.process;
+    }
+    return CommandFailure{.kind = FailureKind::missing,
+                          .delivery = DeliveryStatus::replied,
+                          .exit_code = 0,
+                          .diagnostic = "pane " + pane +
+                                        " no longer runs the program started in it "
+                                        "as process " +
+                                        process + ": " + now};
   }
-  return CommandFailure{.kind = FailureKind::missing,
-                        .delivery = DeliveryStatus::replied,
-                        .exit_code = 0,
-                        .diagnostic = "pane " + pane.id().str() +
-                                      " no longer runs the program started in it "
-                                      "as process " +
-                                      started + ": tmux reports process " +
-                                      std::string{process}};
-}
+
+  // How the pane stands, while the program is what it holds.
+  [[nodiscard]] expected<Standing, CommandFailure> seen() const {
+    auto now = standing(*backend, pane);
+    if (now.has_value()) {
+      if (auto other = replaced(*now); other.has_value()) {
+        return unexpected(std::move(*other));
+      }
+    }
+    return now;
+  }
+
+  // The program's process id where tmux still shows this pane, on this server,
+  // with `shown` for its process and that process not collected. Nothing
+  // otherwise: whatever runs out of time expands to nothing as well.
+  [[nodiscard]] std::string signalled(std::string_view shown) const {
+    std::string format{
+        "#{?#{&&:#{==:#{pane_id} #{pid} #{pane_dead_status}#{pane_dead_signal},"};
+    format += pane + " " + server + " },#{==:#{pane_pid},";
+    format += shown;
+    format += "}}," + process + ",}";
+    return format;
+  }
+};
+
+namespace {
 
 [[nodiscard]] std::optional<int> whole_number(std::string_view text) {
   int value = 0;
@@ -428,18 +484,35 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   }
   append_argv(launch, std::move(options.argv));
   start.add(std::move(launch));
-  const CommandRequest describe{"display-message",
-                                "-p",
-                                "-t",
-                                pane,
-                                "--",
-                                detail::format_request(detail::entity_fields<Pane>())};
-  start.add(describe);
-  auto started = started_pane(backend_, pane, ask(*backend_, start.request()));
-  for (int attempt = 1;
-       attempt < kAttempts && !started.has_value() && is_cut_short(started.error());
-       ++attempt) {
-    started = started_pane(backend_, pane, ask(*backend_, describe));
+  CommandBatch description;
+  description.add({"display-message", "-p", "-t", pane, "--",
+                   detail::format_request(detail::entity_fields<Pane>())});
+  description.add({"set-option", "-p", "-F", "-t", pane, std::string{kStartCommand},
+                   "#{pane_start_command}"});
+  description.add(standing_request(pane));
+  for (const CommandRequest& command : description.commands()) {
+    start.add(command);
+  }
+  auto answer = ask(*backend_, start.request());
+  auto started = started_pane(backend_, pane, answer);
+  auto seen = standing_in(answer, pane);
+  // An option set from a format tmux gave up on holds nothing, so both are
+  // asked for again.
+  for (int attempt = 1; attempt < kAttempts; ++attempt) {
+    const bool cut =
+        (!started.has_value() && is_cut_short(started.error())) ||
+        (seen.has_value() ? seen->started != "1" : is_cut_short(seen.error()));
+    if (!cut) {
+      break;
+    }
+    answer = ask(*backend_, description.request());
+    if (!started.has_value()) {
+      started = started_pane(backend_, pane, answer);
+    }
+    seen = standing_in(answer, pane);
+  }
+  if (started.has_value() && (!seen.has_value() || seen->started != "1")) {
+    started = unexpected(seen.has_value() ? cut_short(pane) : seen.error());
   }
   if (!started.has_value()) {
     CommandFailure failure = std::move(started.error());
@@ -454,14 +527,20 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
     }
     return unexpected(std::move(failure));
   }
-  return Program{backend_, *std::move(started)};
+  const long long process = started->pid();
+  return Program{*std::move(started),
+                 std::make_shared<const Program::Origin>(
+                     Program::Origin{.backend = backend_,
+                                     .pane = pane,
+                                     .server = std::move(seen->server),
+                                     .process = std::to_string(process)})};
 }
 
-Program::Program(std::shared_ptr<const detail::Backend> backend, Pane pane) noexcept
-    : backend_{std::move(backend)}, pane_{std::move(pane)} {}
+Program::Program(Pane pane, std::shared_ptr<const Origin> origin) noexcept
+    : pane_{std::move(pane)}, origin_{std::move(origin)} {}
 
 Program::Program(Program&& other) noexcept
-    : backend_{other.backend_}, pane_{other.pane_},
+    : pane_{other.pane_}, origin_{other.origin_},
       open_{std::exchange(other.open_, false)} {}
 
 Program& Program::operator=(Program&& other) noexcept {
@@ -471,8 +550,8 @@ Program& Program::operator=(Program&& other) noexcept {
       static_cast<void>(closed);
     } catch (...) {
     }
-    backend_ = other.backend_;
     pane_ = other.pane_;
+    origin_ = other.origin_;
     open_ = std::exchange(other.open_, false);
   }
   return *this;
@@ -487,12 +566,9 @@ Program::~Program() noexcept {
 }
 
 expected<ProgramStatus, CommandFailure> Program::status() const {
-  const auto seen = standing(*backend_, pane_.id().str());
+  const auto seen = origin_->seen();
   if (!seen.has_value()) {
     return unexpected(seen.error());
-  }
-  if (auto other = replaced(pane_, seen->process); other.has_value()) {
-    return unexpected(std::move(*other));
   }
   return parsed_status(*seen);
 }
@@ -525,48 +601,69 @@ expected<std::string, CommandFailure> Program::capture(CaptureOptions options) c
   if (!screen.has_value()) {
     return screen;
   }
-  // Asked after the screen was read: a respawn changes the process id for
-  // good, so one that still matches was in the pane when the screen was read.
-  const auto seen = standing(*backend_, pane_.id().str());
-  if (!seen.has_value()) {
+  // Asked after the screen was read: a program that is still there was there
+  // when the screen was read.
+  if (const auto seen = origin_->seen(); !seen.has_value()) {
     return unexpected(seen.error());
-  }
-  if (auto other = replaced(pane_, seen->process); other.has_value()) {
-    return unexpected(std::move(*other));
   }
   return screen;
 }
 
 expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
+  const std::string& pane = origin_->pane;
+  const std::string& process = origin_->process;
   // A closed or moved-from owner still names the pane: the program there may
   // be another owner's by now.
   if (!open_) {
-    return {};
+    return unexpected(CommandFailure{
+        .kind = FailureKind::missing,
+        .delivery = DeliveryStatus::not_started,
+        .exit_code = 0,
+        .diagnostic = "the program in pane " + pane +
+                      " is not signalled for an owner that was closed or moved from"});
   }
-  const auto server = pane_.server();
-  if (!server.has_value()) {
-    return unexpected(server.error());
+  const std::string kill = "kill -s " + std::string{kill_name(signal)} + " ";
+  // tmux expands a target it cannot find against an attached client's pane, so
+  // the format names the pane. Given no process, `kill` fails.
+  std::string command = kill + origin_->signalled(process);
+  for (int attempt = 1;; ++attempt) {
+    // A job tmux waits for and runs in `/bin/sh`. The last word is no command, so
+    // the call fails when the job does.
+    const auto asked = ask(*origin_->backend, {"if-shell", "-t", pane, "--", command,
+                                               "", "libtmux-program-not-signalled"});
+    if (!asked.failure.has_value()) {
+      return {};
+    }
+    if (asked.failure->kind != FailureKind::refused) {
+      return unexpected(*asked.failure);
+    }
+    const auto seen = origin_->seen();
+    if (!seen.has_value()) {
+      return unexpected(seen.error());
+    }
+    if (!seen->exit_status.empty() || !seen->signal.empty()) {
+      return {};
+    }
+    if (attempt == kAttempts) {
+      return unexpected(CommandFailure{
+          .kind = FailureKind::refused,
+          .delivery = DeliveryStatus::replied,
+          .exit_code = asked.failure->exit_code,
+          .diagnostic = "process " + process + " of the program in pane " + pane +
+                        " was not signalled: " +
+                        (seen->process.empty()
+                             ? "`ps` does not show it as the tmux server's, or `kill` "
+                               "failed"
+                             : "`kill` failed")});
+    }
+    if (seen->process.empty()) {
+      // tmux prints no process id here, and a respawn it does not show may have
+      // ended the program and freed the number. The server's own child has it
+      // for as long as the server has not collected it.
+      command = "test \"$(ps -o ppid= -p " + process + ")\" -eq " + origin_->server +
+                " && " + kill + origin_->signalled("");
+    }
   }
-  // tmux expands a target it cannot find against an attached client's pane,
-  // so the command names this pane and this process and signals nothing else.
-  const std::string pane = pane_.id().str();
-  const std::string process = std::to_string(pane_.pid());
-  std::string command{"#{?#{&&:#{==:#{pane_id},"};
-  command += pane;
-  command += "},#{&&:#{==:#{pane_pid},";
-  command += process;
-  command += "},#{?pane_dead,0,1}}},kill -s ";
-  command += kill_name(signal);
-  command += " ";
-  command += process;
-  // Silent and successful: tmux shows a job's output, or its failed status, in
-  // a pane.
-  command += " 2>/dev/null,true}; true";
-  const auto asked = server->run({"run-shell", "-t", pane, "--", std::move(command)});
-  if (!asked.has_value()) {
-    return unexpected(asked.error());
-  }
-  return {};
 }
 
 expected<void, CommandFailure> Program::close() {
@@ -577,7 +674,7 @@ expected<void, CommandFailure> Program::close() {
   if (!killed.has_value()) {
     // Somebody else removing the pane, or the server ending, leaves nothing
     // to close. Anything else leaves the pane owned, so a caller can retry.
-    const auto still = standing(*backend_, pane_.id().str());
+    const auto still = standing(*origin_->backend, origin_->pane);
     if (still.has_value() || still.error().kind != FailureKind::missing) {
       return killed;
     }

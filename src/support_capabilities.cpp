@@ -59,17 +59,18 @@ constexpr std::array<std::string_view, 6> kProgramOwnedApis{
     "libtmux::Program::terminate",  "libtmux::Program::close"};
 constexpr std::array<std::string_view, 5> kProgramSessionFlags{"-d", "-P", "-F", "-x",
                                                                "-y"};
+constexpr std::array<std::string_view, 3> kProgramOptionFlags{"-p", "-t", "-F"};
 constexpr std::array<std::string_view, 2> kProgramPaneFlags{"-p", "-t"};
 constexpr std::array<std::string_view, 7> kProgramCaptureFlags{"-p", "-t", "-S", "-E",
                                                                "-J", "-e", "-N"};
 constexpr std::array<std::string_view, 1> kProgramTargetFlags{"-t"};
 constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
     CommandUse{"new-session", kProgramSessionFlags},
-    CommandUse{"set-option", kProgramPaneFlags},
+    CommandUse{"set-option", kProgramOptionFlags},
     CommandUse{"respawn-pane", kProgramRespawnFlags},
     CommandUse{"display-message", kProgramPaneFlags},
     CommandUse{"capture-pane", kProgramCaptureFlags},
-    CommandUse{"run-shell", kProgramTargetFlags},
+    CommandUse{"if-shell", kProgramTargetFlags},
     CommandUse{"kill-pane", kProgramTargetFlags},
 };
 

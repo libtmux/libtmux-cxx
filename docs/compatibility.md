@@ -132,6 +132,14 @@ Runs of `seq 1 5000; exit 7` that lost the end, on one busy machine:
 | 3.7c | 6 of 400 |
 | 3.8 | 4 of 400 |
 
+tmux 3.8 and newer print no `#{pane_pid}` once a pane's terminal is closed, by
+the end of its process or by the process itself
+([3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2580-L2585)). There
+`Program` tells a respawned pane by its command line alone, and
+`Program::terminate` signals a program that closed its terminal only if `ps`
+shows it as a child of the tmux server. The comment on `Program` lists the two
+cases that cannot be told apart.
+
 ### Named buffers
 
 Below 3.4, `delete-buffer -b NAME` and `set-buffer -b NAME -n` act on the

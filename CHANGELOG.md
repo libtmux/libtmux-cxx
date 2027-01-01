@@ -24,8 +24,10 @@ was recorded as it landed.
 - Add `Server::run_program()` and the move-only `Program` it returns: start a
   program from an argument vector that no shell reads, in a pane of its own,
   read its exit status or signal with `status()` and `wait()`, capture its
-  screen, signal it with `terminate()`, and remove the pane with `close()` or
-  by dropping the owner. Needs tmux 3.7; an older daemon is refused with
+  screen, signal it with `terminate()`, which fails if nothing was signalled,
+  and remove the pane with `close()` or by dropping the owner. Once somebody
+  respawns the pane, every call but `close()` fails with
+  `FailureKind::missing`. Needs tmux 3.7; an older daemon is refused with
   `FailureKind::unsupported` before a pane is made. Listed in
   `capabilities.json` as `program-argv` and `program-owned`.
   `examples/api/run-program.cpp` is a complete program. (#294)

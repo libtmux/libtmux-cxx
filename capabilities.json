@@ -157,7 +157,8 @@
           "command": "set-option",
           "flags": [
             "-p",
-            "-t"
+            "-t",
+            "-F"
           ]
         },
         {
@@ -189,7 +190,7 @@
           ]
         },
         {
-          "command": "run-shell",
+          "command": "if-shell",
           "flags": [
             "-t"
           ]

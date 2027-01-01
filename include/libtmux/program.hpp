@@ -161,22 +161,36 @@ enum class ProgramSignal : std::uint8_t {
 /// Move-only, because it owns the pane: `close()` removes it, and so does the
 /// destructor. Removing the pane hangs up the program's terminal and sends no
 /// other signal, so a program that ignores or handles `SIGHUP` outlives its
-/// pane. `terminate(ProgramSignal::kill)` and then `wait()` end one first. The
-/// pane is the only one in a detached session `Server::run_program` created,
-/// so tmux removes that session with it and no other session is touched.
+/// pane. `terminate(ProgramSignal::kill)` and then `wait()` end one first.
+///
+/// The pane is the only one in a detached session `Server::run_program` created.
+/// tmux removes a session with its last pane, so that session goes when the
+/// program is closed, unless another client or a user's hook has put a pane or a
+/// window in it. A session of somebody else's goes the same way if the program's
+/// pane is all it holds by then, after a `swap-pane` or a `link-window`, or
+/// because the two are grouped. No other session is touched.
 ///
 /// Reading does not end anything. `status()`, `wait()` and `capture()` only
 /// observe, and a wait that times out or is cancelled leaves the program
 /// running. `pane()` reaches the pane for input: `send_text`, `send_key` and
 /// `wait_for_text` work on it as on any other.
 ///
-/// The pane stands for the program only while the process in it is the one
-/// started here. Once somebody else respawns the pane, `status()`, `wait()`
-/// and `capture()` fail with `FailureKind::missing` rather than describe that
-/// process, and `terminate()` signals nothing. tmux 3.8 and newer answer no
-/// process id for a pane whose process has ended, so there a replacement that
-/// has itself ended is still read as this program. `close()` removes the pane
-/// whatever runs in it.
+/// The pane stands for the program only until somebody respawns it. From then
+/// on `status()`, `wait()`, `capture()` and `terminate()` fail with
+/// `FailureKind::missing` and leave the other process alone. The process id and
+/// the command line of the pane tell the two apart. The pane keeps the command
+/// line it was started with in its `@libtmux-program` option.
+///
+/// tmux 3.8 and newer print no process id once the pane's terminal is closed,
+/// because the process ended or closed it. Two cases are not told apart there:
+///
+/// - A respawn with the same command line, or with none, which repeats it. Once
+///   that process has ended or closed its terminal it is read as this program.
+/// - A pane emptied with `respawn-pane -E`. It reports the program's end, by
+///   `SIGHUP`, or reads as running if the program had already ended. Its screen
+///   can hold somebody else's text.
+///
+/// `close()` removes the pane whatever is in it.
 ///
 /// tmux keeps the pane after the program ends so that its status and its last
 /// screen can still be read. The exit status and signal are exact. The end of
@@ -229,7 +243,9 @@ public:
   /// or the server's limit when that is absent. A screen that does not fit is a
   /// failure rather than a shortened answer. Works after the program has
   /// ended, until the pane is closed. The screen of a process somebody else
-  /// started in the pane is a failure too, as it is for `status()`.
+  /// started in the pane is a failure too, as it is for `status()`. A user's
+  /// `after-capture-pane` hook runs: what it prints follows the screen, and one
+  /// that fails makes this fail, as it does `Pane::capture`.
   ///
   /// The text is the screen tmux holds, as UTF-8: a wide or combining character
   /// comes back as the program wrote it, and a byte that is not valid UTF-8
@@ -246,12 +262,19 @@ public:
 
   /// Send the program a signal, on the machine the server is on.
   ///
-  /// tmux has run `kill` when this returns. The program may not have ended yet:
-  /// `wait()` says when it has, and how. A signal the system does not allow, such
-  /// as one for a program running as another user, is not reported. Only the
-  /// process tmux started is signalled, not what it started in turn. A program
-  /// that has already ended is left alone, and a `Program` that was closed or
-  /// moved from asks tmux for nothing.
+  /// Success means that `kill` sent it, or that the program had already ended
+  /// and there was nothing to send. The program may still be running: `wait()`
+  /// says when it has ended, and how. Only the process tmux started is
+  /// signalled, not what it started in turn.
+  ///
+  /// A signal that was not sent is a failure. It is `FailureKind::refused` when
+  /// `kill` failed, as it does for a program running as another user, and
+  /// `FailureKind::missing` when the pane has gone or holds something else, or
+  /// when this `Program` was closed or moved from.
+  ///
+  /// tmux 3.8 and newer print no process id for a program that closed its
+  /// terminal. The one it started with is signalled then, if `ps` shows it as a
+  /// child of the tmux server.
   [[nodiscard]] expected<void, CommandFailure>
   terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 
@@ -266,10 +289,12 @@ public:
 private:
   friend class Server;
 
-  Program(std::shared_ptr<const detail::Backend> backend, Pane pane) noexcept;
+  struct Origin;
 
-  std::shared_ptr<const detail::Backend> backend_;
+  Program(Pane pane, std::shared_ptr<const Origin> origin) noexcept;
+
   Pane pane_;
+  std::shared_ptr<const Origin> origin_;
   bool open_{true};
 };
 

@@ -163,6 +163,19 @@ bool names(const CommandRequest& command, std::string_view word) {
   return false;
 }
 
+// `command` with the arguments that hold `word` passed through `change`.
+CommandRequest rewritten(const CommandRequest& command, std::string_view word,
+                         const std::function<std::string(const std::string&)>& change) {
+  CommandRequest changed;
+  for (const libtmux::CommandArgument& argument : command.arguments()) {
+    const std::string value{argument.value()};
+    changed.push_back(value.find(word) == std::string::npos
+                          ? argument
+                          : libtmux::CommandArgument{change(value)});
+  }
+  return changed;
+}
+
 Server over(const std::shared_ptr<Forwarding>& executor, libtmux::Version version) {
   auto server =
       Server::over(executor, {.implementation = libtmux::ServerImplementation::tmux,
@@ -342,6 +355,165 @@ private:
   bool attached_{false};
 };
 
+// A program can hang up its own terminal and carry on. tmux 3.8 then prints no
+// process id for its pane.
+constexpr std::string_view kDetached{
+    "trap '' HUP; exec <&- >&- 2>&-; echo >\"$0\"; exec sleep 600"};
+
+// Runs one, and waits until tmux has seen its terminal close.
+libtmux::expected<Program, CommandFailure>
+without_a_terminal(const Server& server, const std::filesystem::path& ready) {
+  auto program =
+      server.run_program({"sh", "-c", std::string{kDetached}, ready.string()});
+  if (!program.has_value()) {
+    return program;
+  }
+  const bool says_so = running(server) >= libtmux::Version{.major = 3, .minor = 8};
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (!std::filesystem::exists(ready) ||
+         (says_so && program->pane().expand("#{pane_pid}").value_or("?") != "")) {
+    if (std::chrono::steady_clock::now() > give_up) {
+      ADD_FAILURE() << "the program still has its terminal";
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds{100});
+  return program;
+}
+
+TEST_F(ProgramRun, AProgramThatClosedItsTerminalIsStillReadAndSignalled) {
+  const Server server = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  for (const auto& [signal, number] : {std::pair{ProgramSignal::terminate, SIGTERM},
+                                       std::pair{ProgramSignal::kill, SIGKILL}}) {
+    SCOPED_TRACE(number);
+    auto program =
+        without_a_terminal(server, directory.path() / std::to_string(number));
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const auto process = static_cast<pid_t>(program->pane().pid());
+    const auto before = program->status();
+    ASSERT_TRUE(before.has_value()) << before.error().diagnostic;
+    EXPECT_EQ(before->state, ProgramState::running);
+    ASSERT_EQ(::kill(process, 0), 0);
+
+    const auto asked = program->terminate(signal);
+    EXPECT_TRUE(asked.has_value()) << asked.error().diagnostic;
+    const auto after = program->wait({.timeout = std::chrono::seconds{5}});
+    ASSERT_TRUE(after.has_value()) << after.error().diagnostic;
+    EXPECT_EQ(after->signal, number) << "the program was not signalled";
+    if (!after->ended()) {
+      EXPECT_EQ(::kill(process, SIGKILL), 0);
+    }
+  }
+}
+
+void expect_missing(const libtmux::expected<void, CommandFailure>& answer) {
+  ASSERT_FALSE(answer.has_value()) << "nothing was signalled, and it was not said";
+  EXPECT_EQ(answer.error().kind, FailureKind::missing) << answer.error().diagnostic;
+}
+
+TEST_F(ProgramRun, ASignalThatCouldNotBeSentIsReported) {
+  const Server real = connected();
+  bool fail = true;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&fail](const CommandRequest& command,
+                       const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!fail) {
+                   return std::nullopt;
+                 }
+                 // As `kill` does for a program of another user's.
+                 return forward.run(rewritten(command, "kill -s", [](const auto&) {
+                   return std::string{"exit 1"};
+                 }));
+               }),
+           running(real));
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+
+  const auto asked = program->terminate();
+  ASSERT_FALSE(asked.has_value()) << "nothing was signalled, and it was not said";
+  EXPECT_EQ(asked.error().kind, FailureKind::refused) << asked.error().diagnostic;
+  EXPECT_NE(asked.error().diagnostic.find(std::to_string(program->pane().pid())),
+            std::string::npos)
+      << asked.error().diagnostic;
+  const auto status = program->status();
+  ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+  EXPECT_EQ(status->state, ProgramState::running);
+
+  fail = false;
+  EXPECT_TRUE(program->terminate().has_value());
+  EXPECT_EQ(ended(*program).signal, SIGTERM);
+}
+
+// 3.7 still prints the process id of a program that has ended, and the system
+// may have given that number to somebody else.
+TEST_F(ProgramRun, AProgramThatHasEndedIsNotSignalledByItsNumber) {
+  const Server real = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const std::string log = (directory.path() / "log").string();
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&log](const CommandRequest& command,
+                      const Server& forward) -> std::optional<Forwarding::Answer> {
+                 return forward.run(
+                     rewritten(command, "kill -s", [&log](const std::string& job) {
+                       return "echo " + job + " >>'" + log + "'; " + job;
+                     }));
+               }),
+           running(real));
+
+  auto live = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(live.has_value()) << live.error().diagnostic;
+  ASSERT_TRUE(live->terminate().has_value());
+  ASSERT_EQ(slurp(log), "kill -s TERM " + std::to_string(live->pane().pid()) + "\n");
+
+  auto over = server.run_program({"sh", "-c", "exit 7"});
+  ASSERT_TRUE(over.has_value()) << over.error().diagnostic;
+  ASSERT_EQ(ended(*over).exit_status, 7);
+  EXPECT_TRUE(over->terminate().has_value());
+  EXPECT_EQ(slurp(log).find(std::to_string(over->pane().pid())), std::string::npos)
+      << slurp(log);
+}
+
+// From 3.8 a pane can lose the record of how its program ended, and then looks
+// like one whose program closed its terminal. The system may have given the
+// number to somebody else by then.
+TEST_F(ProgramRun, AProcessThatIsNotTheServersIsNotSignalledForAnEmptyPane) {
+  const Server real = connected();
+  if (running(real) < libtmux::Version{.major = 3, .minor = 8}) {
+    GTEST_SKIP() << "tmux cannot empty a pane before 3.8";
+  }
+  auto elsewhere = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(elsewhere.has_value()) << elsewhere.error();
+  auto somebodys = connect(*elsewhere).run_program({"sleep", "600"});
+  ASSERT_TRUE(somebodys.has_value()) << somebodys.error().diagnostic;
+  const std::string process = std::to_string(somebodys->pane().pid());
+
+  auto program = starting_as(real, process).run_program({"sh", "-c", "exit 7"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_EQ(ended(*program).exit_status, 7);
+  const std::string pane = program->pane().id().str();
+  ASSERT_TRUE(real.run({"respawn-pane", "-E", "-t", pane}).has_value());
+  ASSERT_EQ(real.pane(program->pane().id())->expand("#{pane_dead}|#{pane_pid}|"),
+            "0||");
+
+  for (const ProgramSignal signal : {ProgramSignal::terminate, ProgramSignal::kill}) {
+    const auto asked = program->terminate(signal);
+    ASSERT_FALSE(asked.has_value()) << "nothing was signalled, and it was not said";
+    EXPECT_EQ(asked.error().kind, FailureKind::refused) << asked.error().diagnostic;
+  }
+  const auto untouched = somebodys->wait({.timeout = std::chrono::milliseconds{300}});
+  ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
+  EXPECT_EQ(untouched->state, ProgramState::running)
+      << "a process that is not the server's was signalled";
+}
+
 // tmux expands a target it cannot find against an attached client's pane, so
 // a signal for a pane that has gone would otherwise land on that one.
 TEST_F(ProgramRun, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
@@ -358,8 +530,8 @@ TEST_F(ProgramRun, TerminatingAProgramWhosePaneIsGoneSignalsNothingElse) {
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(server.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
 
-  EXPECT_TRUE(program->terminate().has_value());
-  EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
+  expect_missing(program->terminate());
+  expect_missing(program->terminate(ProgramSignal::kill));
   EXPECT_TRUE(answers(*watched))
       << "the pane the attached client was looking at was signalled";
 }
@@ -377,8 +549,8 @@ TEST_F(ProgramRun, AProcessSomebodyElseStartedInThePaneIsNotSignalled) {
   ASSERT_TRUE(replaced.has_value()) << replaced.error().diagnostic;
   ASSERT_NE(replaced->pid(), program->pane().pid());
 
-  EXPECT_TRUE(program->terminate().has_value());
-  EXPECT_TRUE(program->terminate(ProgramSignal::kill).has_value());
+  expect_missing(program->terminate());
+  expect_missing(program->terminate(ProgramSignal::kill));
   EXPECT_TRUE(answers(*replaced)) << "the process somebody else started was signalled";
 }
 
@@ -414,33 +586,84 @@ TEST_F(ProgramRun, AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram) {
   EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
 }
 
-// tmux 3.8 answers no process id for a pane whose process has ended, so a
-// replacement that has itself ended is told apart only before that release.
-TEST_F(ProgramRun, AReplacementThatHasEndedIsToldApartWhereTmuxKeepsItsProcessId) {
+// tmux 3.8 prints no process id for these panes, and the command they were
+// started with is what tells them from the program.
+TEST_F(ProgramRun, AReplacementWithNoProcessIdIsNotReadAsTheProgram) {
   const Server server = connected();
-  auto program = server.run_program({"sleep", "600"});
-  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  const libtmux::Pane started = program->pane();
-  ASSERT_TRUE(server
-                  .run({"respawn-pane", "-k", "-t", started.id().str(), "--", "sh",
-                        "-c", "exit 9"})
-                  .has_value());
-  std::string ended_with;
-  const auto give_up = std::chrono::steady_clock::now() + kPatience;
-  while (ended_with != "9" && std::chrono::steady_clock::now() < give_up) {
-    std::this_thread::sleep_for(std::chrono::milliseconds{20});
-    ended_with = started.expand("#{pane_dead_status}").value_or("");
-  }
-  ASSERT_EQ(ended_with, "9");
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const bool newest = running(server) >= libtmux::Version{.major = 3, .minor = 8};
 
-  const auto status = program->status();
-  if (running(server) < libtmux::Version{.major = 3, .minor = 8}) {
+  const auto refuses = [&server](const Program& program) {
+    const auto status = program.status();
     ASSERT_FALSE(status.has_value()) << "another process was read as this program";
     EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
-  } else {
-    ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
-    EXPECT_EQ(status->exit_status, 9);
+    const auto screen = program.capture();
+    ASSERT_FALSE(screen.has_value()) << *screen;
+    EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
+    expect_missing(program.terminate(ProgramSignal::kill));
+    // The pane is still the one made for the program, so it goes with it.
+    ASSERT_TRUE(server.pane(program.pane().id()).has_value());
+  };
+  const auto in_the_pane_of = [&server](const Program& program,
+                                        std::vector<std::string> words) {
+    std::vector<std::string> command{"respawn-pane", "-k", "-t",
+                                     program.pane().id().str(), "--"};
+    command.insert(command.end(), words.begin(), words.end());
+    const auto respawned = server.run(command);
+    EXPECT_TRUE(respawned.has_value()) << respawned.error().diagnostic;
+  };
+
+  {
+    SCOPED_TRACE("it has ended");
+    auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    in_the_pane_of(*program, {"sh", "-c", "exit 9"});
+    std::string ended_with;
+    const auto give_up = std::chrono::steady_clock::now() + kPatience;
+    while (ended_with != "9" && std::chrono::steady_clock::now() < give_up) {
+      std::this_thread::sleep_for(std::chrono::milliseconds{20});
+      ended_with = program->pane().expand("#{pane_dead_status}").value_or("");
+    }
+    ASSERT_EQ(ended_with, "9");
+    refuses(*program);
   }
+  {
+    SCOPED_TRACE("it closed its terminal");
+    auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const auto ready = directory.path() / "ready";
+    const auto process = directory.path() / "process";
+    in_the_pane_of(*program, {"sh", "-c", "echo $$ >\"$1\"; " + std::string{kDetached},
+                              ready.string(), process.string()});
+    const auto give_up = std::chrono::steady_clock::now() + kPatience;
+    while (!std::filesystem::exists(ready) ||
+           (newest && program->pane().expand("#{pane_pid}").value_or("?") != "")) {
+      ASSERT_LT(std::chrono::steady_clock::now(), give_up);
+      std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    }
+    const auto theirs = static_cast<pid_t>(std::stol(slurp(process)));
+    refuses(*program);
+    EXPECT_EQ(::kill(theirs, 0), 0)
+        << "the process somebody else started was signalled";
+    EXPECT_EQ(::kill(theirs, SIGKILL), 0);
+  }
+}
+
+// tmux still says how the program ended, which was by losing its terminal.
+TEST_F(ProgramRun, AnEmptiedPaneReportsTheProgramsOwnEnd) {
+  const Server server = connected();
+  if (running(server) < libtmux::Version{.major = 3, .minor = 8}) {
+    GTEST_SKIP() << "tmux cannot empty a pane before 3.8";
+  }
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const std::string pane = program->pane().id().str();
+  ASSERT_TRUE(server.run({"respawn-pane", "-k", "-E", "-t", pane}).has_value());
+  const ProgramStatus status = ended(*program);
+  EXPECT_EQ(status.state, ProgramState::signalled);
+  EXPECT_EQ(status.signal, SIGHUP);
+  EXPECT_TRUE(program->terminate().has_value());
 }
 
 TEST_F(ProgramRun, AProgramThatEndsAtOnceIsStillObserved) {
@@ -564,15 +787,15 @@ TEST_F(ProgramRun, AClosedOrMovedFromOwnerSignalsNothing) {
   ASSERT_FALSE(started->open());
 
   const int before = executor->calls;
-  EXPECT_TRUE(started->terminate().has_value());
-  EXPECT_TRUE(started->terminate(ProgramSignal::kill).has_value());
+  expect_missing(started->terminate());
+  expect_missing(started->terminate(ProgramSignal::kill));
   EXPECT_EQ(executor->calls, before) << "a moved-from owner asked tmux to signal";
   EXPECT_TRUE(answers(owner.pane())) << "the new owner's program was signalled";
 
   ASSERT_TRUE(owner.close().has_value());
   const int closed = executor->calls;
-  EXPECT_TRUE(owner.terminate().has_value());
-  EXPECT_TRUE(owner.terminate(ProgramSignal::kill).has_value());
+  expect_missing(owner.terminate());
+  expect_missing(owner.terminate(ProgramSignal::kill));
   EXPECT_EQ(executor->calls, closed) << "a closed owner asked tmux to signal";
 }
 
@@ -837,7 +1060,7 @@ TEST_F(ProgramRun, APaneSomebodyElseRemovedIsMissingAndCountsAsClosed) {
   const auto waited = program->wait({.timeout = kPatience});
   ASSERT_FALSE(waited.has_value());
   EXPECT_EQ(waited.error().kind, FailureKind::missing);
-  EXPECT_TRUE(program->terminate().has_value());
+  expect_missing(program->terminate());
 
   EXPECT_TRUE(program->open());
   const auto closed = program->close();
@@ -990,8 +1213,23 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const Server real = connected();
   const std::string panes_before = panes_of(real);
   Cut cut;
-  const Server server =
-      over(std::make_shared<Forwarding>(real, std::ref(cut)), running(real));
+  bool forget = false;
+  const Server server = over(
+      std::make_shared<Forwarding>(
+          real,
+          [&cut, &forget](const CommandRequest& command,
+                          const Server& forward) -> std::optional<Forwarding::Answer> {
+            if (forget && names(command, "@libtmux-program")) {
+              // tmux gave up on the format this option is set from.
+              forget = false;
+              return forward.run(
+                  rewritten(command, "#{pane_start_command}", [](const auto& value) {
+                    return value == "#{pane_start_command}" ? std::string{} : value;
+                  }));
+            }
+            return cut(command, forward);
+          }),
+      running(real));
 
   for (const std::size_t values : {0U, 1U, 7U, 21U}) {
     SCOPED_TRACE(values);
@@ -1004,6 +1242,16 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
     EXPECT_TRUE(program->close().has_value());
     EXPECT_EQ(panes_of(real), panes_before);
   }
+  forget = true;
+  {
+    auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    EXPECT_FALSE(forget);
+    const auto status = program->status();
+    EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
+  }
+  EXPECT_EQ(panes_of(real), panes_before);
+
   cut = {.values = 1, .answers = kAlways};
   const auto refused = server.run_program({"sleep", "600"});
   ASSERT_FALSE(refused.has_value());
@@ -1080,7 +1328,7 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
   const ProgramStatus killed = ended(*program);
   ASSERT_EQ(killed.signal, SIGKILL);
 
-  for (std::size_t values = 0; values < 6U; ++values) {
+  for (std::size_t values = 0; values < 8U; ++values) {
     SCOPED_TRACE(values);
     cut = {.values = values, .answers = 2};
     const auto status = program->status();
