@@ -138,7 +138,8 @@ the end of its process or by the process itself
 `Program` tells a respawned pane by its command line alone, and
 `Program::terminate` signals a program that closed its terminal only if `ps`
 shows it as a child of the tmux server. The comment on `Program` lists the two
-cases that cannot be told apart.
+cases that cannot be told apart. `Program::close` removes the pane in those two
+and otherwise leaves one that somebody respawned or emptied.
 
 ### Named buffers
 

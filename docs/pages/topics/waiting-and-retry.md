@@ -63,7 +63,8 @@ if (status->exited()) return *status->exit_status;
 A wait whose deadline passes returns a status that still says `running`, and the
 program carries on. A process the program leaves in the background does not hold
 up the wait. `Program::terminate` signals the program, and fails if the signal was
-not sent. `Program::close`, or dropping the `Program`, removes the pane.
+not sent. `Program::close`, or dropping the `Program`, removes the pane, unless
+somebody respawned it: what runs there is then theirs, and it stays.
 
 `Program::capture` reads the screen, also after the program has ended. The last
 lines can be missing when a program exits right after writing them, so have it

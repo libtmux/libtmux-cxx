@@ -26,9 +26,9 @@ was recorded as it landed.
   read its exit status or signal with `status()` and `wait()`, capture its
   screen, signal it with `terminate()`, which fails if nothing was signalled,
   and remove the pane with `close()` or by dropping the owner. Once somebody
-  respawns the pane, every call but `close()` fails with
-  `FailureKind::missing`. Needs tmux 3.7; an older daemon is refused with
-  `FailureKind::unsupported` before a pane is made. Listed in
+  respawns the pane, every other call fails with `FailureKind::missing`, and
+  closing leaves the pane as it is. Needs tmux 3.7; an older daemon is refused
+  with `FailureKind::unsupported` before a pane is made. Listed in
   `capabilities.json` as `program-argv` and `program-owned`.
   `examples/api/run-program.cpp` is a complete program. (#294)
 

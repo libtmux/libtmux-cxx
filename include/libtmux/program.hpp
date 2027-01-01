@@ -191,7 +191,8 @@ enum class ProgramSignal : std::uint8_t {
 ///   ended. Its screen can hold somebody else's text. From 3.8a it is told
 ///   apart, as a respawn is.
 ///
-/// `close()` removes the pane whatever is in it.
+/// `close()` goes by the same signs: it leaves a pane that somebody respawned or
+/// emptied, and removes it in these two cases.
 ///
 /// tmux keeps the pane after the program ends so that its status and its last
 /// screen can still be read. The exit status and signal are exact. The end of
@@ -285,6 +286,10 @@ public:
 
   /// Remove the pane, and with it the session made for the program. The
   /// program is hung up, not waited for, and may still be running afterwards.
+  ///
+  /// A pane that somebody respawned or emptied holds nothing of this program's.
+  /// It stays, with what runs in it, and this succeeds and gives it up. tmux
+  /// compares and removes in one step.
   ///
   /// A pane that is already gone counts as closed, and so does one whose tmux
   /// server has ended or been replaced. A socket somebody removed does not say

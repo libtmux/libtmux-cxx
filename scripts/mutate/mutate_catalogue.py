@@ -1323,10 +1323,30 @@ CATALOGUE: t.Final = (
         "call can be made again",
     ),
     Mutation(
+        mutation_id="program-close-removes-only-its-program",
+        path="src/program.cpp",
+        find="origin_->holds(),",
+        replace='"#{==:#{pane_id} #{pid}," + pane + " " + origin_->server + "}",',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProcessSomebodyElseStartedInThePaneOutlivesTheOwner$",
+        guards="closing a program leaves the pane when somebody else's process is "
+        "in it",
+    ),
+    Mutation(
+        mutation_id="program-close-outlasts-a-cut-answer",
+        path="src/program.cpp",
+        find="? origin_->replaced(*still).has_value()",
+        replace="? !still->server.empty()",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]ACloseTmuxCutShortIsAskedAgain$",
+        guards="a close tmux ran out of time for does not give up the program's pane",
+    ),
+    Mutation(
         mutation_id="program-close-names-its-server",
         path="src/program.cpp",
-        find='origin_->server + "},1,}",',
-        replace='"#{pid}},1,}",',
+        find='format += pane + " " + server + " 1 1 "',
+        replace='format += pane + " #{pid} 1 1 "',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"APaneOfAnotherServerIsNotTakenForTheProgram$",

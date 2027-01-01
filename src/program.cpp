@@ -268,6 +268,18 @@ struct Program::Origin {
     return now;
   }
 
+  // True while the pane holds the program, on the terms of `replaced()`, for a
+  // command that tmux judges and acts on in one step. One comparison with the
+  // process last: tmux out of time cuts it short, and then it does not hold.
+  [[nodiscard]] std::string holds() const {
+    std::string format{"#{?#{==:#{pane_id} #{pid} "
+                       "#{==:#{@libtmux-program},#{pane_start_command}} "
+                       "#{?#{pane_tty},1,0} "};
+    format += "#{?#{pane_pid},#{pane_pid}," + process + "},";
+    format += pane + " " + server + " 1 1 " + process + "},1,}";
+    return format;
+  }
+
   // The program's process id where tmux still shows this pane, on this server,
   // with `shown` for its process and that process not collected. Nothing
   // otherwise: whatever runs out of time expands to nothing as well.
@@ -705,25 +717,25 @@ expected<void, CommandFailure> Program::close() {
   if (!open_) {
     return {};
   }
-  // A server that took this one's place can hold a pane with the same id.
+  // What somebody else put in the pane is not this owner's to remove, nor is a
+  // pane with the same id on a server that took this one's place.
   const std::string& pane = origin_->pane;
   const CommandRequest remove{"if-shell",
                               "-F",
                               "-t",
                               pane,
                               "--",
-                              "#{?#{==:#{pane_id} #{pid}," + pane + " " +
-                                  origin_->server + "},1,}",
+                              origin_->holds(),
                               "kill-pane -t " + pane,
                               "libtmux-program-not-removed"};
   for (int attempt = 1;; ++attempt) {
     const auto removed = ask(*origin_->backend, remove);
     bool gone = !removed.failure.has_value() || server_ended(*removed.failure);
     if (!gone) {
-      // Somebody else may have removed the pane, or a hook failed the call once
-      // it was gone.
+      // Somebody else may have removed the pane or taken it over, or a hook failed
+      // the call once it was gone.
       const auto still = standing(*origin_->backend, pane);
-      gone = still.has_value() ? still->server != origin_->server
+      gone = still.has_value() ? origin_->replaced(*still).has_value()
                                : still.error().kind == FailureKind::missing ||
                                      server_ended(still.error());
     }

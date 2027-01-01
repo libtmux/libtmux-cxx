@@ -458,6 +458,15 @@ void expect_missing(const libtmux::expected<void, CommandFailure>& answer) {
   EXPECT_EQ(answer.error().kind, FailureKind::missing) << answer.error().diagnostic;
 }
 
+// Closing gives up a pane that no longer holds the program, and leaves it.
+void expect_left_by_close(const Server& server, Program& program) {
+  const auto closed = program.close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(program.open());
+  EXPECT_TRUE(server.pane(program.pane().id()).has_value())
+      << "a pane that holds somebody else's process was removed";
+}
+
 TEST_F(ProgramRun, ASignalThatCouldNotBeSentIsReported) {
   const Server real = connected();
   bool fail = true;
@@ -640,7 +649,7 @@ TEST_F(ProgramRun, AReplacementWithNoProcessIdIsNotReadAsTheProgram) {
   ASSERT_FALSE(directory.path().empty());
   const bool newest = running(server) >= libtmux::Version{.major = 3, .minor = 8};
 
-  const auto refuses = [&server](const Program& program) {
+  const auto refuses = [&server](Program& program) {
     const auto status = program.status();
     ASSERT_FALSE(status.has_value()) << "another process was read as this program";
     EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
@@ -648,8 +657,7 @@ TEST_F(ProgramRun, AReplacementWithNoProcessIdIsNotReadAsTheProgram) {
     ASSERT_FALSE(screen.has_value()) << *screen;
     EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
     expect_missing(program.terminate(ProgramSignal::kill));
-    // The pane is still the one made for the program, so it goes with it.
-    ASSERT_TRUE(server.pane(program.pane().id()).has_value());
+    expect_left_by_close(server, program);
   };
   const auto in_the_pane_of = [&server](const Program& program,
                                         std::vector<std::string> words) {
@@ -712,8 +720,7 @@ TEST_F(ProgramRun, AnEmptiedPaneReportsTheProgramsOwnEndOrNone) {
     ASSERT_FALSE(waited.has_value()) << "an empty pane was read as the program";
     EXPECT_EQ(waited.error().kind, FailureKind::missing) << waited.error().diagnostic;
     expect_missing(program->terminate());
-    const auto closed = program->close();
-    EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+    expect_left_by_close(server, *program);
     return;
   }
   const ProgramStatus status = ended(*program);
@@ -751,6 +758,7 @@ TEST_F(ProgramRun, APaneThatNamesNoTerminalNoLongerHoldsTheProgram) {
   const auto screen = program->capture();
   ASSERT_FALSE(screen.has_value()) << *screen;
   EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
+  expect_left_by_close(server, *program);
 }
 
 TEST_F(ProgramRun, AProgramThatEndsAtOnceIsStillObserved) {
@@ -797,6 +805,77 @@ TEST_F(ProgramRun, ClosingRemovesThePaneAndLeavesOtherSessionsAlone) {
   const auto status = program->status();
   ASSERT_FALSE(status.has_value());
   EXPECT_EQ(status.error().kind, FailureKind::missing);
+}
+
+// The pane was made for the program, and what runs in it now was not.
+TEST_F(ProgramRun, AProcessSomebodyElseStartedInThePaneOutlivesTheOwner) {
+  const Server server = connected();
+  const auto taken_over = [&server](const Program& program) {
+    const auto respawned =
+        server.run({"respawn-pane", "-k", "-t", program.pane().id().str(), "--", "sh",
+                    "-c", std::string{kAnswering}});
+    EXPECT_TRUE(respawned.has_value()) << respawned.error().diagnostic;
+  };
+  const auto expect_untouched = [&server](const libtmux::PaneId& id) {
+    const auto pane = server.pane(id);
+    ASSERT_TRUE(pane.has_value()) << "their pane was removed";
+    EXPECT_TRUE(answers(*pane)) << "their process was ended";
+  };
+
+  auto closed = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  taken_over(*closed);
+  expect_left_by_close(server, *closed);
+  expect_untouched(closed->pane().id());
+
+  // The same command line again is another process all the same.
+  auto repeated = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(repeated.has_value()) << repeated.error().diagnostic;
+  const auto respawned =
+      server.run({"respawn-pane", "-k", "-t", repeated->pane().id().str()});
+  ASSERT_TRUE(respawned.has_value()) << respawned.error().diagnostic;
+  expect_left_by_close(server, *repeated);
+
+  std::optional<libtmux::PaneId> dropped;
+  {
+    const auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    taken_over(*program);
+    dropped = program->pane().id();
+  }
+  expect_untouched(*dropped);
+
+  auto owner = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(owner.has_value()) << owner.error().diagnostic;
+  const libtmux::PaneId first = owner->pane().id();
+  taken_over(*owner);
+  auto next = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(next.has_value()) << next.error().diagnostic;
+  *owner = std::move(*next);
+  expect_untouched(first);
+}
+
+// tmux shows less of these two, and the pane is still the program's.
+TEST_F(ProgramRun, ClosingRemovesAProgramThatClosedItsTerminalOrEnded) {
+  const Server server = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+
+  auto detached = without_a_terminal(server, directory.path() / "ready");
+  ASSERT_TRUE(detached.has_value()) << detached.error().diagnostic;
+  const auto process = static_cast<pid_t>(detached->pane().pid());
+  const auto closed = detached->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(server.pane(detached->pane().id()).has_value());
+  // It ignores the hangup, and this case started it.
+  EXPECT_EQ(::kill(process, SIGKILL), 0);
+
+  auto finished = server.run_program({"sh", "-c", "exit 3"});
+  ASSERT_TRUE(finished.has_value()) << finished.error().diagnostic;
+  ASSERT_EQ(ended(*finished).exit_status, 3);
+  const auto removed = finished->close();
+  EXPECT_TRUE(removed.has_value()) << removed.error().diagnostic;
+  EXPECT_FALSE(server.pane(finished->pane().id()).has_value());
 }
 
 // Removing a pane hangs up its terminal and sends nothing else.
@@ -1227,6 +1306,40 @@ TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
   EXPECT_FALSE(real.pane(pane).has_value());
 }
 
+// A comparison tmux ran out of time for does not say the pane was taken over.
+TEST_F(ProgramRun, ACloseTmuxCutShortIsAskedAgain) {
+  const Server real = connected();
+  int cuts = 0;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&cuts](const CommandRequest& command,
+                       const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (cuts == 0 || !names(command, "kill-pane")) {
+                   return std::nullopt;
+                 }
+                 --cuts;
+                 return forward.run(rewritten(
+                     command, "#{pane_id}", [](const auto&) { return std::string{}; }));
+               }),
+           running(real));
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const libtmux::PaneId pane = program->pane().id();
+
+  cuts = 1 << 20;
+  const auto failed = program->close();
+  ASSERT_FALSE(failed.has_value()) << "the pane was given up, and the program is in it";
+  EXPECT_TRUE(program->open());
+  ASSERT_TRUE(real.pane(pane).has_value());
+
+  cuts = 2;
+  const auto closed = program->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(program->open());
+  EXPECT_FALSE(real.pane(pane).has_value());
+}
+
 // Ends a server that a case started for itself, also if the case gives up.
 class EndsServer {
 public:
@@ -1288,26 +1401,32 @@ TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
                  return switched ? std::optional{other.run(command)} : std::nullopt;
                }),
            running(real));
-  // Of the same command, so that only the server tells the two apart.
-  auto program = server.run_program({"sleep", "600"});
-  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  auto theirs = other.run_program({"sleep", "600"});
-  ASSERT_TRUE(theirs.has_value()) << theirs.error().diagnostic;
-  ASSERT_EQ(program->pane().id(), theirs->pane().id());
+  // Of the same command, and 3.8 names no process for one that has ended: only
+  // the server tells the two apart then.
+  for (const std::string command : {"exec sleep 600", "exit 3"}) {
+    SCOPED_TRACE(command);
+    switched = false;
+    auto program = server.run_program({"sh", "-c", command});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    auto theirs = other.run_program({"sh", "-c", command});
+    ASSERT_TRUE(theirs.has_value()) << theirs.error().diagnostic;
+    ASSERT_EQ(program->pane().id(), theirs->pane().id());
+    const ProgramStatus before = command == "exit 3" ? ended(*theirs) : ProgramStatus{};
 
-  switched = true;
-  const auto status = program->status();
-  ASSERT_FALSE(status.has_value());
-  EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
-  expect_missing(program->terminate(ProgramSignal::kill));
-  const auto closed = program->close();
-  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
-  EXPECT_FALSE(program->open());
-  const auto untouched = theirs->status();
-  ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
-  EXPECT_EQ(untouched->state, ProgramState::running);
+    switched = true;
+    const auto status = program->status();
+    ASSERT_FALSE(status.has_value());
+    EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+    expect_missing(program->terminate(ProgramSignal::kill));
+    const auto closed = program->close();
+    EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+    EXPECT_FALSE(program->open());
+    const auto untouched = theirs->status();
+    ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
+    EXPECT_EQ(*untouched, before);
 
-  EXPECT_TRUE(real.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
+    EXPECT_TRUE(real.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
+  }
 }
 
 TEST_F(ProgramRun, AProgramTmuxCannotStartLeavesNoPaneBehind) {
