@@ -61,6 +61,8 @@ static_assert(!std::is_default_constructible_v<Program>);
 
 constexpr std::chrono::seconds kPatience{20};
 constexpr libtmux::Version kNeeded{.major = 3, .minor = 7};
+// The first release that names no terminal for a pane somebody emptied.
+constexpr libtmux::Version kSaysEmptied{.major = 3, .minor = 8, .revision = 1};
 
 Server connect(const libtmux::test::ScopedTmuxServer& fixture) {
   auto server = Server::at_socket_path(fixture.socket_path().string());
@@ -506,7 +508,9 @@ TEST_F(ProgramRun, AProcessThatIsNotTheServersIsNotSignalledForAnEmptyPane) {
   for (const ProgramSignal signal : {ProgramSignal::terminate, ProgramSignal::kill}) {
     const auto asked = program->terminate(signal);
     ASSERT_FALSE(asked.has_value()) << "nothing was signalled, and it was not said";
-    EXPECT_EQ(asked.error().kind, FailureKind::refused) << asked.error().diagnostic;
+    EXPECT_EQ(asked.error().kind, running(real) >= kSaysEmptied ? FailureKind::missing
+                                                                : FailureKind::refused)
+        << asked.error().diagnostic;
   }
   const auto untouched = somebodys->wait({.timeout = std::chrono::milliseconds{300}});
   ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
@@ -650,8 +654,9 @@ TEST_F(ProgramRun, AReplacementWithNoProcessIdIsNotReadAsTheProgram) {
   }
 }
 
-// tmux still says how the program ended, which was by losing its terminal.
-TEST_F(ProgramRun, AnEmptiedPaneReportsTheProgramsOwnEnd) {
+// 3.8 still says how the program ended, which was by losing its terminal. Later
+// releases lose that, and name no terminal for the pane.
+TEST_F(ProgramRun, AnEmptiedPaneReportsTheProgramsOwnEndOrNone) {
   const Server server = connected();
   if (running(server) < libtmux::Version{.major = 3, .minor = 8}) {
     GTEST_SKIP() << "tmux cannot empty a pane before 3.8";
@@ -660,10 +665,50 @@ TEST_F(ProgramRun, AnEmptiedPaneReportsTheProgramsOwnEnd) {
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   const std::string pane = program->pane().id().str();
   ASSERT_TRUE(server.run({"respawn-pane", "-k", "-E", "-t", pane}).has_value());
+  if (running(server) >= kSaysEmptied) {
+    const auto waited = program->wait({.timeout = kPatience});
+    ASSERT_FALSE(waited.has_value()) << "an empty pane was read as the program";
+    EXPECT_EQ(waited.error().kind, FailureKind::missing) << waited.error().diagnostic;
+    expect_missing(program->terminate());
+    const auto closed = program->close();
+    EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+    return;
+  }
   const ProgramStatus status = ended(*program);
   EXPECT_EQ(status.state, ProgramState::signalled);
   EXPECT_EQ(status.signal, SIGHUP);
   EXPECT_TRUE(program->terminate().has_value());
+}
+
+// As a release after 3.8 describes a pane somebody emptied, on any release.
+TEST_F(ProgramRun, APaneThatNamesNoTerminalNoLongerHoldsTheProgram) {
+  const Server real = connected();
+  bool emptied = false;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&emptied](const CommandRequest& command,
+                          const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!emptied || !names(command, "#{pane_tty}")) {
+                   return std::nullopt;
+                 }
+                 return forward.run(
+                     rewritten(command, "#{pane_tty}", [](std::string format) {
+                       return format.replace(format.find("#{pane_tty}"), 11U, "");
+                     }));
+               }),
+           running(real));
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const auto before = program->status();
+  ASSERT_TRUE(before.has_value()) << before.error().diagnostic;
+  emptied = true;
+  const auto waited = program->wait({.timeout = std::chrono::seconds{2}});
+  ASSERT_FALSE(waited.has_value()) << "an empty pane was read as the program";
+  EXPECT_EQ(waited.error().kind, FailureKind::missing) << waited.error().diagnostic;
+  const auto screen = program->capture();
+  ASSERT_FALSE(screen.has_value()) << *screen;
+  EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
 }
 
 TEST_F(ProgramRun, AProgramThatEndsAtOnceIsStillObserved) {
@@ -1403,7 +1448,7 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
   const ProgramStatus killed = ended(*program);
   ASSERT_EQ(killed.signal, SIGKILL);
 
-  for (std::size_t values = 0; values < 8U; ++values) {
+  for (std::size_t values = 0; values < 9U; ++values) {
     SCOPED_TRACE(values);
     cut = {.values = values, .answers = 2};
     const auto status = program->status();

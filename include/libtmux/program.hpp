@@ -186,9 +186,10 @@ enum class ProgramSignal : std::uint8_t {
 ///
 /// - A respawn with the same command line, or with none, which repeats it. Once
 ///   that process has ended or closed its terminal it is read as this program.
-/// - A pane emptied with `respawn-pane -E`. It reports the program's end, by
-///   `SIGHUP`, or reads as running if the program had already ended. Its screen
-///   can hold somebody else's text.
+/// - On 3.8 itself, a pane emptied with `respawn-pane -E`. It reports the
+///   program's end, by `SIGHUP`, or reads as running if the program had already
+///   ended. Its screen can hold somebody else's text. From 3.8a it is told
+///   apart, as a respawn is.
 ///
 /// `close()` removes the pane whatever is in it.
 ///

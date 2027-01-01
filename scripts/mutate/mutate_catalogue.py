@@ -1444,6 +1444,17 @@ CATALOGUE: t.Final = (
         "tmux 3.8 prints no process id for it",
     ),
     Mutation(
+        mutation_id="program-status-notices-an-emptied-pane",
+        path="src/program.cpp",
+        find="    const bool emptied = seen.terminal.empty();",
+        replace='    const bool emptied = seen.terminal == "none";',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"APaneThatNamesNoTerminalNoLongerHoldsTheProgram$",
+        guards="a pane somebody emptied is not waited for, because tmux never "
+        "reports an end for it",
+    ),
+    Mutation(
         mutation_id="program-capture-names-its-process",
         path="src/program.cpp",
         find="  if (const auto seen = origin_->seen(); !seen.has_value()) {\n"

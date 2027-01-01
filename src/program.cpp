@@ -44,17 +44,19 @@ constexpr std::string_view kStartCommand{"@libtmux-program"};
 struct Standing {
   std::string server;
   std::string started;
+  std::string terminal;
   std::string process;
   std::string dead;
   std::string exit_status;
   std::string signal;
 };
 constexpr std::string_view kStandingOpening{"libtmux-program␞"};
-constexpr std::array<std::string_view, 8> kStandingFields{
+constexpr std::array<std::string_view, 9> kStandingFields{
     "libtmux-program",
     "#{pane_id}",
     "#{pid}",
     "#{==:#{@libtmux-program},#{pane_start_command}}",
+    "#{pane_tty}",
     "#{pane_pid}",
     "#{pane_dead}",
     "#{pane_dead_status}",
@@ -197,10 +199,11 @@ standing_in(const detail::Backend::Answer& answer, const std::string& pane) {
   }
   return Standing{.server = std::string{values[2]},
                   .started = std::string{values[3]},
-                  .process = std::string{values[4]},
-                  .dead = std::string{values[5]},
-                  .exit_status = std::string{values[6]},
-                  .signal = std::string{values[7]}};
+                  .terminal = std::string{values[4]},
+                  .process = std::string{values[5]},
+                  .dead = std::string{values[6]},
+                  .exit_status = std::string{values[7]},
+                  .signal = std::string{values[8]}};
 }
 
 [[nodiscard]] expected<Standing, CommandFailure>
@@ -225,15 +228,19 @@ struct Program::Origin {
 
   // The failure for a pane that holds something else. tmux 3.8 prints no
   // process id once a pane's terminal is closed, and the command line is then
-  // all there is to compare.
+  // all there is to compare. From 3.8a a pane somebody emptied has no terminal
+  // name, and how its program ended is lost.
   [[nodiscard]] std::optional<CommandFailure> replaced(const Standing& seen) const {
     const bool same_process = seen.process.empty() || seen.process == process;
-    if (seen.server == server && seen.started == "1" && same_process) {
+    const bool emptied = seen.terminal.empty();
+    if (seen.server == server && seen.started == "1" && !emptied && same_process) {
       return std::nullopt;
     }
     std::string now{"something else was started in it"};
     if (seen.server != server) {
       now = "another tmux server answers, process " + seen.server;
+    } else if (emptied) {
+      now = "it was emptied";
     } else if (!same_process) {
       now = "tmux reports process " + seen.process;
     }
