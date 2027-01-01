@@ -358,6 +358,7 @@ TEST_F(ProgramRun, AUsersPipeGetsTheWholeOutput) {
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   const auto log = directory.path() / "log";
+  const auto go = directory.path() / "go";
   const auto piped_to = [&server](const std::string& command) {
     // More than the system holds for a command that does not read.
     auto program =
@@ -371,10 +372,25 @@ TEST_F(ProgramRun, AUsersPipeGetsTheWholeOutput) {
     return program;
   };
   {
-    auto program = piped_to("sleep 2; exec cat >'" + log.string() + "'");
+    // Reads nothing until tmux has known the end for a while.
+    auto program =
+        piped_to("for i in $(seq 600); do [ -e '" + go.string() +
+                 "' ] && break; sleep 0.1; done; exec cat >'" + log.string() + "'");
     ASSERT_TRUE(program.has_value());
+    std::thread reader{[&server, &go, pane = program->pane().id().str()] {
+      const auto give_up = std::chrono::steady_clock::now() + kPatience;
+      while (!server.run({"display-message", "-p", "-t", pane, "#{pane_dead_status}"})
+                  .value_or("")
+                  .starts_with('7') &&
+             std::chrono::steady_clock::now() < give_up) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds{1500});
+      std::ofstream{go} << "go\n";
+    }};
     EXPECT_EQ(ended(*program).exit_status, 7);
     EXPECT_TRUE(program->close().has_value());
+    reader.join();
   }
   const auto logged = [&log] {
     std::ifstream file{log};
