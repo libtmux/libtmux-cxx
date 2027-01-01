@@ -1192,8 +1192,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-lone-word-is-not-a-command-line",
         path="src/program.cpp",
-        find='  if (argv.size() == 1U) {\n    command.emplace_back("sh");',
-        replace=('  if (argv.size() == 987654321U) {\n    command.emplace_back("sh");'),
+        find="  if (argv.size() == 1U) {\n    for (",
+        replace="  if (argv.size() == 987654321U) {\n    for (",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramWithNoArgumentsIsNotReadByAShell$",

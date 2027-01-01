@@ -265,11 +265,6 @@ invalid_program(const ProgramOptions& options) {
       return rejected("a program argument cannot hold a NUL byte");
     }
   }
-  if (options.argv.size() == 1U && options.argv.front().front() == '-') {
-    return rejected("a program run with no arguments cannot have a name starting "
-                    "with '-'; name it by path, such as ./" +
-                    options.argv.front());
-  }
   if ((options.width.has_value() && *options.width < 1) ||
       (options.height.has_value() && *options.height < 1)) {
     return rejected("a program's terminal needs at least one column and one row");
@@ -278,14 +273,15 @@ invalid_program(const ProgramOptions& options) {
 }
 
 // tmux runs two or more words with `execvp` and hands a lone word to the
-// user's shell as a command line, so `sh` execs the lone word from its argv.
+// user's shell as a command line. `nice` with nothing to add makes it more than
+// one: it execs what follows, whatever its name holds, and touches neither the
+// environment nor the terminal.
 void append_argv(CommandRequest& command, std::vector<std::string> argv) {
   command.emplace_back("--");
   if (argv.size() == 1U) {
-    command.emplace_back("sh");
-    command.emplace_back("-c");
-    command.emplace_back("exec \"$@\"");
-    command.emplace_back("sh");
+    for (const std::string_view word : {"nice", "-n", "0", "--"}) {
+      command.emplace_back(word);
+    }
   }
   for (std::string& argument : argv) {
     command.push_back(CommandArgument::sensitive(std::move(argument)));

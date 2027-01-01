@@ -610,6 +610,9 @@ TEST_F(ProgramRun, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
   auto program = server.run_program({"-k", "argument"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   EXPECT_EQ(ended(*program).exit_status, 9);
+  auto lone = server.run_program({"-k"});
+  ASSERT_TRUE(lone.has_value()) << lone.error().diagnostic;
+  EXPECT_EQ(ended(*lone).exit_status, 9);
 }
 
 TEST_F(ProgramRun, AProgramWithNoArgumentsIsNotReadByAShell) {
@@ -626,6 +629,45 @@ TEST_F(ProgramRun, AProgramWithNoArgumentsIsNotReadByAShell) {
   auto plain = server.run_program({"true"});
   ASSERT_TRUE(plain.has_value()) << plain.error().diagnostic;
   EXPECT_EQ(ended(*plain).exit_status, 0);
+}
+
+// What starts a lone word must not read the program's environment, drop a name
+// from it, or write to its terminal.
+TEST_F(ProgramRun, AProgramWithNoArgumentsKeepsItsEnvironmentAndItsScreen) {
+  const Server server = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  if (std::filesystem::exists("/bin/bash")) {
+    // A `sh` that reports what it does when the environment says so.
+    std::filesystem::create_symlink("/bin/bash", directory.path() / "sh");
+  }
+  const char* const path = std::getenv("PATH");
+  const libtmux::test::EnvironmentGuard found{
+      "PATH", directory.path().string() + ":" + (path != nullptr ? path : "/usr/bin")};
+
+  auto echo = server.run_program(ProgramOptions{
+      .argv = {"cat"},
+      .environment = {{"SHELLOPTS", "xtrace"}, {"LC_ALL", "xx_XX.UTF-8"}}});
+  ASSERT_TRUE(echo.has_value()) << echo.error().diagnostic;
+  ASSERT_TRUE(echo->pane().send_text("typed").has_value());
+  ASSERT_TRUE(echo->pane().send_key("Enter").has_value());
+  EXPECT_TRUE(shows(*echo, "typed\ntyped\n"));
+  const auto screen = echo->capture();
+  ASSERT_TRUE(screen.has_value()) << screen.error().diagnostic;
+  EXPECT_TRUE(screen->starts_with("typed\ntyped\n")) << *screen;
+
+  // `env` ends at once, which can lose its output, so it is given a few turns.
+  bool kept = false;
+  for (int attempt = 0; attempt < 10 && !kept; ++attempt) {
+    auto listed = server.run_program(
+        ProgramOptions{.argv = {"env"}, .environment = {{"my.key", "kept"}}});
+    ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
+    EXPECT_EQ(ended(*listed).exit_status, 0);
+    const auto variables = listed->capture({.whole_history = true});
+    ASSERT_TRUE(variables.has_value()) << variables.error().diagnostic;
+    kept = variables->find("my.key=kept\n") != std::string::npos;
+  }
+  EXPECT_TRUE(kept) << "a variable was dropped on the way to the program";
 }
 
 TEST_F(ProgramRun, TheDirectoryEnvironmentAndSizeReachTheProgram) {
@@ -1023,7 +1065,6 @@ TEST(ProgramRefusal, WhatCannotBeStartedIsRefusedBeforeAnythingIsSent) {
       {"no executable", ProgramOptions{}},
       {"an empty executable", ProgramOptions{.argv = {"", "argument"}}},
       {"a NUL byte", ProgramOptions{.argv = {"sh", std::string{"a\0b", 3}}}},
-      {"a lone name starting with a dash", ProgramOptions{.argv = {"-sh"}}},
       {"no columns", ProgramOptions{.argv = {"true"}, .width = 0}},
       {"no rows", ProgramOptions{.argv = {"true"}, .height = 0}},
       {"a variable name holding an equals sign",

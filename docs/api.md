@@ -5616,7 +5616,7 @@ struct ProgramOptions;
 ```cpp
 std::vector<std::string> argv{};
 ```
-The executable, then its arguments. Required and non-empty.  Every element reaches the program as one argument, byte for byte: no shell reads a space, a `$`, a quote or a `;` in it, and an empty element stays an empty argument. tmux finds the executable on `PATH` the way `execvp` does.  tmux hands a lone word to the user's shell as a command line, so a program with no arguments is started through ``sh -c 'exec "$@"'``, which replaces itself with the program. A lone executable whose name starts with `-` is refused, because shells disagree on what `exec` does with one. Name it by path, such as `./-name`.
+The executable, then its arguments. Required and non-empty.  Every element reaches the program as one argument, byte for byte: no shell reads a space, a `$`, a quote or a `;` in it, and an empty element stays an empty argument. tmux finds the executable on `PATH` the way `execvp` does.  tmux hands a lone word to the user's shell as a command line, so a program with no arguments is started through `nice -n 0`, which tmux has to find on `PATH` too. It replaces itself with the program, at the same priority and with the same environment.
 
 <a id="libtmux-program-hpp-programoptions-start-directory"></a>
 #### `ProgramOptions::start_directory`
@@ -5676,7 +5676,7 @@ Ended by a signal.
 <a id="libtmux-program-hpp-programstatus"></a>
 ### `ProgramStatus`
 
-How a program stood when tmux was asked.  tmux starts a program it cannot find and then reports it as one that exited: with status 1 from its own failed `exec`, or status 127 and a line from `sh` for a program with no arguments. Neither is told apart from a program that returned that status itself.  versionadded: 0.3.0
+How a program stood when tmux was asked.  tmux starts a program it cannot find and then reports it as one that exited: with status 1 from its own failed `exec`, or status 127 and a line from `nice` for a program with no arguments. Neither is told apart from a program that returned that status itself.  versionadded: 0.3.0
 
 ```cpp
 struct ProgramStatus;
