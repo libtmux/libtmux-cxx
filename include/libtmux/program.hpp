@@ -263,6 +263,10 @@ public:
   /// ([window.c](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)), so
   /// output still on its way at that moment is lost. A caller that needs the end
   /// of the output has the program stay until it is read.
+  ///
+  /// tmux also deletes rows below the cursor when the window gets lower
+  /// ([screen.c](https://github.com/tmux/tmux/blob/3.7/screen.c#L424-L433)), which
+  /// a client that attaches can cause. Nothing here says that rows are missing.
   [[nodiscard]] expected<std::string, CommandFailure>
   capture(CaptureOptions options = {}) const;
 
