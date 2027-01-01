@@ -281,9 +281,11 @@ public:
   /// Remove the pane, and with it the session made for the program. The
   /// program is hung up, not waited for, and may still be running afterwards.
   ///
-  /// A pane that is already gone counts as closed. On any other failure this
-  /// still owns the pane, so the call can be made again. Calling it on a
-  /// closed `Program` does nothing.
+  /// A pane that is already gone counts as closed, and so does one whose tmux
+  /// server has ended or been replaced. A socket somebody removed does not say
+  /// that its server ended, so it is a failure. On a failure this still owns the
+  /// pane, and the call can be made again. Calling it on a closed `Program` does
+  /// nothing.
   [[nodiscard]] expected<void, CommandFailure> close();
 
 private:

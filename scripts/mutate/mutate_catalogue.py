@@ -1304,8 +1304,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-close-removes-its-pane",
         path="src/program.cpp",
-        find="  auto killed = pane_.kill();",
-        replace="  expected<void, CommandFailure> killed{};",
+        find='"kill-pane -t " + pane,',
+        replace='"",',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"(ClosingRemovesThePaneAndLeavesOtherSessionsAlone"
@@ -1315,14 +1315,33 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-failed-close-stays-owned",
         path="src/program.cpp",
-        find="    if (still.has_value() || "
-        "still.error().kind != FailureKind::missing) {\n      return killed;",
-        replace="    if (static_cast<void>(still); killed.has_value()) {\n"
-        "      return killed;",
+        find="still.error().kind == FailureKind::missing ||",
+        replace="!still.error().diagnostic.empty() ||",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AFailedCloseKeepsThePaneOwned$",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AFailedCloseKeepsThePaneOwned$",
         guards="a close tmux did not carry out leaves the pane owned, so the "
         "call can be made again",
+    ),
+    Mutation(
+        mutation_id="program-close-names-its-server",
+        path="src/program.cpp",
+        find='origin_->server + "},1,}",',
+        replace='"#{pid}},1,}",',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"APaneOfAnotherServerIsNotTakenForTheProgram$",
+        guards="closing does not remove a pane that another server gave the same id",
+    ),
+    Mutation(
+        mutation_id="program-close-after-its-server-ended",
+        path="src/program.cpp",
+        find='"no server running on "',
+        replace='"no such server on "',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AServerThatEndedLeavesNothingToClose$",
+        guards="a program whose tmux server has ended can be closed",
     ),
     Mutation(
         mutation_id="program-needs-the-registry-release",

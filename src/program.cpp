@@ -159,6 +159,13 @@ record_in(std::string_view output, std::string_view opening, std::size_t fields)
          failure.delivery == DeliveryStatus::replied;
 }
 
+// Nothing listens on the socket. One that is not there says less: a server
+// whose socket somebody removed runs on.
+[[nodiscard]] bool server_ended(const CommandFailure& failure) {
+  return failure.kind == FailureKind::refused &&
+         failure.diagnostic.find("no server running on ") != std::string::npos;
+}
+
 [[nodiscard]] CommandFailure missing_pane(std::string_view pane) {
   return CommandFailure{.kind = FailureKind::missing,
                         .delivery = DeliveryStatus::replied,
@@ -670,17 +677,39 @@ expected<void, CommandFailure> Program::close() {
   if (!open_) {
     return {};
   }
-  auto killed = pane_.kill();
-  if (!killed.has_value()) {
-    // Somebody else removing the pane, or the server ending, leaves nothing
-    // to close. Anything else leaves the pane owned, so a caller can retry.
-    const auto still = standing(*origin_->backend, origin_->pane);
-    if (still.has_value() || still.error().kind != FailureKind::missing) {
-      return killed;
+  // A server that took this one's place can hold a pane with the same id.
+  const std::string& pane = origin_->pane;
+  const CommandRequest remove{"if-shell",
+                              "-F",
+                              "-t",
+                              pane,
+                              "--",
+                              "#{?#{==:#{pane_id} #{pid}," + pane + " " +
+                                  origin_->server + "},1,}",
+                              "kill-pane -t " + pane,
+                              "libtmux-program-not-removed"};
+  for (int attempt = 1;; ++attempt) {
+    const auto removed = ask(*origin_->backend, remove);
+    bool gone = !removed.failure.has_value() || server_ended(*removed.failure);
+    if (!gone) {
+      // Somebody else may have removed the pane, or a hook failed the call once
+      // it was gone.
+      const auto still = standing(*origin_->backend, pane);
+      gone = still.has_value() ? still->server != origin_->server
+                               : still.error().kind == FailureKind::missing ||
+                                     server_ended(still.error());
+    }
+    if (gone) {
+      open_ = false;
+      return {};
+    }
+    // tmux answered, and may have run out of time for the comparison.
+    const bool answered = removed.failure->kind == FailureKind::refused ||
+                          removed.failure->kind == FailureKind::unsupported;
+    if (!answered || attempt == kAttempts) {
+      return unexpected(*removed.failure);
     }
   }
-  open_ = false;
-  return {};
 }
 
 LIBTMUX_NAMESPACE_END

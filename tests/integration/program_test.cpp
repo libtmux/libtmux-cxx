@@ -1100,11 +1100,12 @@ TEST_F(ProgramRun, AGonePaneIsNotReadAsTheOneAnAttachedClientWatches) {
 TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
   const Server real = connected();
   bool refuse_kill = true;
+  bool refuse_all = false;
   const auto executor = std::make_shared<Forwarding>(
       real,
-      [&refuse_kill](const CommandRequest& command,
-                     const Server&) -> std::optional<Forwarding::Answer> {
-        if (refuse_kill && names(command, "kill-pane")) {
+      [&refuse_kill, &refuse_all](const CommandRequest& command,
+                                  const Server&) -> std::optional<Forwarding::Answer> {
+        if (refuse_all || (refuse_kill && names(command, "kill-pane"))) {
           return libtmux::unexpected(
               CommandFailure{.kind = FailureKind::timeout,
                              .delivery = DeliveryStatus::indeterminate,
@@ -1124,11 +1125,85 @@ TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
   EXPECT_TRUE(program->open()) << "the pane is still there, so it is still owned";
   ASSERT_TRUE(real.pane(pane).has_value());
 
+  // Asked whether the pane is there, tmux does not answer that either.
+  refuse_all = true;
+  const auto unanswered = program->close();
+  ASSERT_FALSE(unanswered.has_value()) << "no answer was read as no pane";
+  EXPECT_TRUE(program->open());
+  ASSERT_TRUE(real.pane(pane).has_value());
+
+  refuse_all = false;
   refuse_kill = false;
   const auto closed = program->close();
   EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
   EXPECT_FALSE(program->open());
   EXPECT_FALSE(real.pane(pane).has_value());
+}
+
+TEST_F(ProgramRun, AServerThatEndedLeavesNothingToClose) {
+  const Server server = connected();
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const std::string pane = program->pane().id().str();
+  ASSERT_TRUE(server.run({"kill-server"}).has_value());
+  ASSERT_TRUE(process_is_gone(program->pane().pid()));
+  EXPECT_FALSE(program->status().has_value());
+  EXPECT_FALSE(program->terminate().has_value());
+  EXPECT_TRUE(program->open());
+
+  // Another server on the socket, with a pane that has the program's id.
+  const auto next =
+      Server::startable_at_socket_path(fixture().socket_path().string(), "/dev/null");
+  ASSERT_TRUE(next.has_value());
+  std::string panes;
+  while (panes.find(" " + pane + "\n") == std::string::npos) {
+    const auto made = next->run({"new-session", "-d", "sleep", "600"});
+    ASSERT_TRUE(made.has_value()) << made.error().diagnostic;
+    panes = panes_of(*next);
+  }
+
+  const auto closed = program->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(program->open());
+  EXPECT_EQ(panes_of(*next), panes) << "a pane of another server was removed";
+  EXPECT_TRUE(next->run({"kill-server"}).has_value());
+}
+
+// A transport that reaches tmux by path reaches whichever server is there.
+TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
+  const Server real = connected();
+  auto second = libtmux::test::ScopedTmuxServer::start();
+  ASSERT_TRUE(second.has_value()) << second.error();
+  const Server other = connect(*second);
+  bool switched = false;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&switched, &other](const CommandRequest& command,
+                                   const Server&) -> std::optional<Forwarding::Answer> {
+                 return switched ? std::optional{other.run(command)} : std::nullopt;
+               }),
+           running(real));
+  // Of the same command, so that only the server tells the two apart.
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  auto theirs = other.run_program({"sleep", "600"});
+  ASSERT_TRUE(theirs.has_value()) << theirs.error().diagnostic;
+  ASSERT_EQ(program->pane().id(), theirs->pane().id());
+
+  switched = true;
+  const auto status = program->status();
+  ASSERT_FALSE(status.has_value());
+  EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+  expect_missing(program->terminate(ProgramSignal::kill));
+  const auto closed = program->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_FALSE(program->open());
+  const auto untouched = theirs->status();
+  ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
+  EXPECT_EQ(untouched->state, ProgramState::running);
+
+  EXPECT_TRUE(real.run({"kill-pane", "-t", program->pane().id().str()}).has_value());
 }
 
 TEST_F(ProgramRun, AProgramTmuxCannotStartLeavesNoPaneBehind) {

@@ -63,6 +63,7 @@ constexpr std::array<std::string_view, 3> kProgramOptionFlags{"-p", "-t", "-F"};
 constexpr std::array<std::string_view, 2> kProgramPaneFlags{"-p", "-t"};
 constexpr std::array<std::string_view, 7> kProgramCaptureFlags{"-p", "-t", "-S", "-E",
                                                                "-J", "-e", "-N"};
+constexpr std::array<std::string_view, 2> kProgramConditionFlags{"-t", "-F"};
 constexpr std::array<std::string_view, 1> kProgramTargetFlags{"-t"};
 constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
     CommandUse{"new-session", kProgramSessionFlags},
@@ -70,7 +71,7 @@ constexpr std::array<CommandUse, 7> kProgramOwnedCommands{
     CommandUse{"respawn-pane", kProgramRespawnFlags},
     CommandUse{"display-message", kProgramPaneFlags},
     CommandUse{"capture-pane", kProgramCaptureFlags},
-    CommandUse{"if-shell", kProgramTargetFlags},
+    CommandUse{"if-shell", kProgramConditionFlags},
     CommandUse{"kill-pane", kProgramTargetFlags},
 };
 
