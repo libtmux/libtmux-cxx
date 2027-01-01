@@ -1579,9 +1579,16 @@ TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
                }),
            running(real));
   // Of the same command, and 3.8 names no process for one that has ended: only
-  // the server tells the two apart then.
-  for (const std::string command : {"exec sleep 600", "exit 3"}) {
-    SCOPED_TRACE(command);
+  // the server tells the two apart then. Each call finds out by itself, because
+  // an owner remembers what an earlier one saw.
+  for (const auto& [command, first] :
+       {std::pair<std::string, std::string>{"exec sleep 600", "status"},
+        std::pair<std::string, std::string>{"exec sleep 600", "terminate"},
+        std::pair<std::string, std::string>{"exec sleep 600", "close"},
+        std::pair<std::string, std::string>{"exit 3", "status"},
+        std::pair<std::string, std::string>{"exit 3", "terminate"},
+        std::pair<std::string, std::string>{"exit 3", "close"}}) {
+    SCOPED_TRACE(command + ", first " + first);
     switched = false;
     auto program = server.run_program({"sh", "-c", command});
     ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
@@ -1606,10 +1613,13 @@ TEST_F(ProgramRun, APaneOfAnotherServerIsNotTakenForTheProgram) {
     record(recorded(real));
 
     switched = true;
-    const auto status = program->status();
-    ASSERT_FALSE(status.has_value());
-    EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
-    expect_missing(program->terminate(ProgramSignal::kill));
+    if (first == "status") {
+      const auto status = program->status();
+      ASSERT_FALSE(status.has_value());
+      EXPECT_EQ(status.error().kind, FailureKind::missing) << status.error().diagnostic;
+    } else if (first == "terminate") {
+      expect_missing(program->terminate(ProgramSignal::kill));
+    }
     const auto closed = program->close();
     EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
     EXPECT_FALSE(program->open());
