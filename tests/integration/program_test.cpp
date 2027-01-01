@@ -352,6 +352,52 @@ TEST_F(ProgramRun, AProcessLeftOnTheTerminalDoesNotHideTheEnd) {
   }
 }
 
+// tmux keeps what a pipe's command has not taken, and drops it with the pane.
+TEST_F(ProgramRun, AUsersPipeGetsTheWholeOutput) {
+  const Server server = connected();
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const auto log = directory.path() / "log";
+  const auto piped_to = [&server](const std::string& command) {
+    // More than the system holds for a command that does not read.
+    auto program =
+        server.run_program({"sh", "-c", "read line; seq 1 100000; sleep 0.3; exit 7"});
+    EXPECT_TRUE(program.has_value()) << program.error().diagnostic;
+    if (program.has_value()) {
+      const std::string pane = program->pane().id().str();
+      EXPECT_TRUE(server.run({"pipe-pane", "-t", pane, command}).has_value());
+      EXPECT_TRUE(server.run({"send-keys", "-t", pane, "Enter"}).has_value());
+    }
+    return program;
+  };
+  {
+    auto program = piped_to("sleep 2; exec cat >'" + log.string() + "'");
+    ASSERT_TRUE(program.has_value());
+    EXPECT_EQ(ended(*program).exit_status, 7);
+    EXPECT_TRUE(program->close().has_value());
+  }
+  const auto logged = [&log] {
+    std::ifstream file{log};
+    std::string last;
+    for (std::string line; std::getline(file, line);) {
+      last = line;
+    }
+    return last.substr(0, last.find('\r'));
+  };
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (logged() != "100000" && std::chrono::steady_clock::now() < give_up) {
+    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+  }
+  EXPECT_EQ(logged(), "100000") << "the user's log was cut off";
+
+  // One that never reads holds up the wait until its deadline, and no longer.
+  auto program = piped_to("exec sleep 30");
+  ASSERT_TRUE(program.has_value());
+  const auto status = program->wait({.timeout = std::chrono::seconds{4}});
+  ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+  EXPECT_EQ(status->exit_status, 7) << "the deadline hid an end that was known";
+}
+
 // The terminal never runs dry then, and the end is known all the same.
 TEST_F(ProgramRun, AProcessThatNeverStopsWritingDoesNotHoldUpTheWait) {
   const Server server = connected();
@@ -1732,7 +1778,7 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const std::size_t pane_values = libtmux::Pane::kFields.size() + 2U;
   for (const auto& [kind, count] :
        {std::pair<std::string_view, std::size_t>{"-pane", pane_values},
-        std::pair<std::string_view, std::size_t>{"-state", 13U}}) {
+        std::pair<std::string_view, std::size_t>{"-state", 14U}}) {
     for (std::size_t values = 0; values < count; ++values) {
       for (const std::string command : {"exec sleep 600", "exit 7"}) {
         SCOPED_TRACE(std::string{kind} + " " + std::to_string(values) + " " + command);
@@ -2084,7 +2130,7 @@ TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
   const ProgramStatus killed = ended(*program);
   ASSERT_EQ(killed.signal, SIGKILL);
 
-  for (std::size_t values = 0; values < 13U; ++values) {
+  for (std::size_t values = 0; values < 14U; ++values) {
     SCOPED_TRACE(values);
     cut = {.kind = "-state", .values = values, .answers = 2};
     const auto status = program->status();

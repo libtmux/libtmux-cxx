@@ -1521,8 +1521,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-wait-lets-tmux-read-the-rest",
         path="src/program.cpp",
-        find='if (seen->dead == "1" || drained->expired()) {',
-        replace="if (drained.has_value()) {",
+        find='if (seen->dead == "1" || last.expired()) {',
+        replace='if (seen->dead == "1" || rest.has_value()) {',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
@@ -1532,11 +1532,20 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-wait-stops-beside-a-writer",
         path="src/program.cpp",
-        find='if (seen->dead == "1" || drained->expired()) {',
+        find='if (seen->dead == "1" || last.expired()) {',
         replace='if (seen->dead == "1") {',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProcessThatNeverStopsWritingDoesNotHoldUpTheWait$",
         guards="a process that goes on writing does not hold up the wait",
+    ),
+    Mutation(
+        mutation_id="program-wait-lets-a-pipe-finish",
+        path="src/program.cpp",
+        find='seen->pipe == "1" ?',
+        replace='seen->pipe == "none" ?',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AUsersPipeGetsTheWholeOutput$",
+        guards="a log a user's pipe is still writing is not cut off by the close",
     ),
     Mutation(
         mutation_id="program-signal-needs-a-running-program",

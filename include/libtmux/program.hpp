@@ -243,6 +243,11 @@ public:
   ///
   /// A process the program left on its terminal does not hold up the wait for
   /// longer than half a second, in which tmux reads what the program wrote last.
+  ///
+  /// If a user pipes the pane with `pipe-pane`, the wait goes on until that
+  /// command has all of the output, because closing the program cuts off the
+  /// rest. It ends at the deadline, or after 30 seconds without one, and then
+  /// still reports how the program ended.
   [[nodiscard]] expected<ProgramStatus, CommandFailure>
   wait(const ProgramWaitOptions& options = {}) const;
 

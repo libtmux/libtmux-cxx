@@ -37,6 +37,10 @@ constexpr int kAttempts{3};
 // holds the terminal open, which can be for good.
 constexpr std::chrono::milliseconds kDrain{500};
 
+// What the command of a user's `pipe-pane` gets to take the rest of the output in
+// a wait without a deadline. tmux calls the pane dead only once it has.
+constexpr std::chrono::seconds kPiped{30};
+
 // The option that keeps what tmux started: the process id in a fixed width, and
 // the command line behind it. A respawn with another command changes the
 // pane's own command line, and one while the program runs the process id.
@@ -82,6 +86,7 @@ struct Standing {
   std::string terminal;
   std::string process;
   std::string dead;
+  std::string pipe;
   std::string exit_status;
   std::string signal;
 };
@@ -228,7 +233,7 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
 
 [[nodiscard]] CommandRequest standing_request(const Place& place) {
   const std::string made_with = placeholder(place.mark);
-  const std::array<std::string_view, 11> fields{"#{pane_id}",
+  const std::array<std::string_view, 12> fields{"#{pane_id}",
                                                 "#{pid}",
                                                 "#{=10:@libtmux-program}",
                                                 "#{n:@libtmux-program}",
@@ -237,6 +242,7 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
                                                 "#{pane_tty}",
                                                 "#{pane_pid}",
                                                 "#{pane_dead}",
+                                                "#{pane_pipe}",
                                                 "#{pane_dead_status}",
                                                 "#{pane_dead_signal}"};
   return {
@@ -248,7 +254,7 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
 // user's hook can fail a command whose answer is there, and also cut short.
 [[nodiscard]] expected<Standing, CommandFailure>
 standing_in(const detail::Backend::Answer& answer, const Place& place) {
-  const auto values = record_in(answer.output, place.mark, "state", 11U);
+  const auto values = record_in(answer.output, place.mark, "state", 12U);
   if (!values.has_value()) {
     const bool begun = answer.output.starts_with(place.mark) ||
                        answer.output.find("\n" + place.mark) != std::string::npos;
@@ -268,8 +274,9 @@ standing_in(const detail::Backend::Answer& answer, const Place& place) {
                   .terminal = std::string{(*values)[6]},
                   .process = std::string{(*values)[7]},
                   .dead = std::string{(*values)[8]},
-                  .exit_status = std::string{(*values)[9]},
-                  .signal = std::string{(*values)[10]}};
+                  .pipe = std::string{(*values)[9]},
+                  .exit_status = std::string{(*values)[10]},
+                  .signal = std::string{(*values)[11]}};
 }
 
 [[nodiscard]] expected<Standing, CommandFailure> standing(const Place& place) {
@@ -926,7 +933,12 @@ expected<ProgramStatus, CommandFailure>
 Program::wait(const ProgramWaitOptions& options) const {
   const auto deadline = detail::Deadline::within(options.timeout);
   const auto pause = std::max(options.poll_interval, std::chrono::milliseconds{1});
-  std::optional<detail::Deadline> drained;
+  // How long the end may be known before the pane is dead, without and with a pipe.
+  struct Rest {
+    detail::Deadline drained;
+    detail::Deadline piped;
+  };
+  std::optional<Rest> rest;
   for (;;) {
     if (options.cancel.stop_requested()) {
       return unexpected(CommandFailure{.kind = FailureKind::cancelled,
@@ -939,22 +951,24 @@ Program::wait(const ProgramWaitOptions& options) const {
     if (!current.has_value() && !is_cut_short(current.error())) {
       return current;
     }
+    auto nap = pause;
     if (current.has_value() && current->ended()) {
-      if (!drained.has_value()) {
-        drained = detail::Deadline::within(kDrain);
+      if (!rest.has_value()) {
+        rest = Rest{.drained = detail::Deadline::within(kDrain),
+                    .piped = options.timeout.has_value()
+                                 ? deadline
+                                 : detail::Deadline::within(kPiped)};
       }
-      if (seen->dead == "1" || drained->expired()) {
+      const detail::Deadline& last = seen->pipe == "1" ? rest->piped : rest->drained;
+      if (seen->dead == "1" || last.expired()) {
         return current;
       }
+      nap = std::min(nap, last.remaining().value_or(nap));
     }
     if (deadline.expired()) {
       return current;
     }
-    auto nap = std::min(pause, deadline.remaining().value_or(pause));
-    if (drained.has_value()) {
-      nap = std::min(nap, drained->remaining().value_or(nap));
-    }
-    std::this_thread::sleep_for(nap);
+    std::this_thread::sleep_for(std::min(nap, deadline.remaining().value_or(nap)));
   }
 }
 

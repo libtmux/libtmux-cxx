@@ -62,7 +62,9 @@ if (status->exited()) return *status->exit_status;
 
 A wait whose deadline passes returns a status that still says `running`, and the
 program carries on. A process the program leaves in the background does not hold
-up the wait. `Program::terminate` signals the program, and fails if the signal was
+up the wait. While a user's `pipe-pane` still takes output, the wait goes on until
+its deadline, or for 30 seconds without one, so that closing does not cut that
+log. `Program::terminate` signals the program, and fails if the signal was
 not sent. `Program::close`, or dropping the `Program`, removes the pane, unless
 somebody respawned it: what runs there is then theirs, and it stays.
 
