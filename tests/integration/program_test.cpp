@@ -525,6 +525,56 @@ TEST_F(ProgramRun, ASignalThatCouldNotBeSentIsReported) {
   EXPECT_EQ(ended(*program).signal, SIGTERM);
 }
 
+// What replaced it runs the same command, and on 3.8 it looks like the program
+// again once it has ended as well.
+TEST_F(ProgramRun, AProgramThatWasReplacedStaysReplaced) {
+  const Server server = connected();
+  for (const std::string first : {"status", "wait", "capture", "terminate"}) {
+    SCOPED_TRACE(first);
+    auto program = server.run_program({"sh", "-c", "read line; exit 7"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const std::string pane = program->pane().id().str();
+    ASSERT_TRUE(server.run({"respawn-pane", "-k", "-t", pane}).has_value());
+    const auto failed = [&program](const std::string& call) {
+      if (call == "terminate") {
+        const auto sent = program->terminate();
+        return sent.has_value() ? std::optional<CommandFailure>{}
+                                : std::optional{sent.error()};
+      }
+      if (call == "capture") {
+        const auto screen = program->capture();
+        return screen.has_value() ? std::optional<CommandFailure>{}
+                                  : std::optional{screen.error()};
+      }
+      const auto status =
+          call == "wait" ? program->wait({.timeout = kPatience}) : program->status();
+      return status.has_value() ? std::optional<CommandFailure>{}
+                                : std::optional{status.error()};
+    };
+    const auto told = failed(first);
+    ASSERT_TRUE(told.has_value()) << "another process was taken for the program";
+    EXPECT_EQ(told->kind, FailureKind::missing) << told->diagnostic;
+
+    ASSERT_TRUE(server.run({"send-keys", "-t", pane, "Enter"}).has_value());
+    const auto give_up = std::chrono::steady_clock::now() + kPatience;
+    while (server.run({"display-message", "-p", "-t", pane, "#{pane_dead}"})
+                   .value_or("")
+                   .substr(0, 1) != "1" &&
+           std::chrono::steady_clock::now() < give_up) {
+      std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    }
+    for (const std::string call : {"status", "wait", "capture", "terminate"}) {
+      SCOPED_TRACE("then " + call);
+      const auto again = failed(call);
+      ASSERT_TRUE(again.has_value()) << "the other process is read as the program now";
+      EXPECT_EQ(again->kind, FailureKind::missing);
+      EXPECT_EQ(again->diagnostic, told->diagnostic);
+    }
+    expect_left_by_close(server, *program);
+    EXPECT_TRUE(server.run({"kill-pane", "-t", pane}).has_value());
+  }
+}
+
 // tmux 3.5 to 3.7c end with every session when they have something to say to a
 // client that was ended while it waited for a job or for a user's hook.
 TEST_F(ProgramRun, ACallThatRunsOutOfTimeLeavesTheUsersServerRunning) {

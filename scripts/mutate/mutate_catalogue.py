@@ -1611,6 +1611,15 @@ CATALOGUE: t.Final = (
         guards="a replacement whose process tmux does not show is not the program",
     ),
     Mutation(
+        mutation_id="program-replaced-stays-replaced",
+        path="src/program.cpp",
+        find=("      lost_ = replaced(place, process, now);\n"),
+        replace=("      return replaced(place, process, now);\n"),
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProgramThatWasReplacedStaysReplaced$",
+        guards="a program that was replaced is not read from the same pane later",
+    ),
+    Mutation(
         mutation_id="program-status-notices-an-emptied-pane",
         path="src/program.cpp",
         find='"#{&&:#{?#{pane_tty},1,0},',

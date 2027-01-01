@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -369,11 +370,33 @@ struct Program::Origin {
   Place place;
   std::string process;
 
+  Origin(Place where, std::string started)
+      : place{std::move(where)}, process{std::move(started)} {}
+
+  // Why the pane is no longer the program's. That is for good: on tmux 3.8 what
+  // replaced the program can look like it again once it has ended as well.
+  [[nodiscard]] std::optional<CommandFailure> lost() const {
+    const std::scoped_lock lock{mutex_};
+    return lost_;
+  }
+
+  // Whether `now` shows something else than the program in the pane.
+  [[nodiscard]] std::optional<CommandFailure> lost(const Standing& now) const {
+    const std::scoped_lock lock{mutex_};
+    if (!lost_.has_value()) {
+      lost_ = replaced(place, process, now);
+    }
+    return lost_;
+  }
+
   // How the pane stands, while the program is what it holds.
   [[nodiscard]] expected<Standing, CommandFailure> seen() const {
+    if (auto before = lost(); before.has_value()) {
+      return unexpected(std::move(*before));
+    }
     auto now = standing(place);
     if (now.has_value()) {
-      if (auto other = replaced(place, process, *now); other.has_value()) {
+      if (auto other = lost(*now); other.has_value()) {
         return unexpected(std::move(*other));
       }
     }
@@ -399,6 +422,10 @@ struct Program::Origin {
     format += "}}," + process + ",}";
     return format;
   }
+
+private:
+  mutable std::mutex mutex_{};
+  mutable std::optional<CommandFailure> lost_{};
 };
 
 namespace {
@@ -857,10 +884,9 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   if (!started.has_value()) {
     return unexpected(abandoned(*place, std::move(started.error())));
   }
-  return Program{
-      std::move(started->first),
-      std::make_shared<const Program::Origin>(Program::Origin{
-          .place = *std::move(place), .process = std::move(started->second)})};
+  return Program{std::move(started->first),
+                 std::make_shared<const Program::Origin>(*std::move(place),
+                                                         std::move(started->second))};
 }
 
 Program::Program(Pane pane, std::shared_ptr<const Origin> origin) noexcept
@@ -958,6 +984,9 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
         .diagnostic = "the program in pane " + pane +
                       " is not signalled for an owner that was closed or moved from"});
   }
+  if (auto other = origin_->lost(); other.has_value()) {
+    return unexpected(std::move(*other));
+  }
   const std::string kill = "kill -s " + std::string{kill_name(signal)} + " ";
   // tmux expands a target it cannot find against an attached client's pane, so
   // the format names the pane. Given no process, `kill` fails.
@@ -1011,9 +1040,13 @@ expected<void, CommandFailure> Program::close() {
   }
   // What somebody else put in the pane is not this owner's to remove, nor is a
   // pane with the same id on a server that took this one's place.
+  if (origin_->lost().has_value()) {
+    open_ = false;
+    return {};
+  }
   const auto removed =
       remove_pane(origin_->place, origin_->holds(), [this](const Standing& seen) {
-        return !replaced(origin_->place, origin_->process, seen).has_value();
+        return !origin_->lost(seen).has_value();
       });
   if (!removed.has_value()) {
     return unexpected(removed.error());
