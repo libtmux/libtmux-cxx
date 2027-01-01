@@ -543,6 +543,12 @@ void expect_missing(const libtmux::expected<void, CommandFailure>& answer) {
   EXPECT_EQ(answer.error().kind, FailureKind::missing) << answer.error().diagnostic;
 }
 
+template <typename Value>
+std::optional<CommandFailure>
+failure_of(const libtmux::expected<Value, CommandFailure>& answer) {
+  return answer.has_value() ? std::nullopt : std::optional{answer.error()};
+}
+
 // Closing gives up a pane that no longer holds the program, and leaves it.
 void expect_left_by_close(const Server& server, Program& program) {
   const auto closed = program.close();
@@ -1774,7 +1780,8 @@ void expect_cut_short(const CommandFailure& failure) {
   EXPECT_EQ(failure.delivery, DeliveryStatus::replied) << failure.diagnostic;
 }
 
-// What a start keeps in its pane's option, in the step that starts the program.
+// What a start keeps in its pane's option behind its mark, in the step that
+// starts the program.
 constexpr std::string_view kRecorded{"#{p10:pane_pid}#{pane_start_command}"};
 
 TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
@@ -1801,7 +1808,7 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
               const std::string kept = std::exchange(forgotten, {});
               return forward.run(
                   rewritten(command, kRecorded, [&kept](const auto& value) {
-                    return value == kRecorded ? kept : value;
+                    return replaced_in(value, kRecorded, kept);
                   }));
             }
             return cut(command, forward);
@@ -1908,27 +1915,35 @@ TEST_F(ProgramRun, AHookThatFailsDoesNotHideThatAnAnswerWasCutShort) {
 // the start neither hands it out nor removes it, and says so.
 TEST_F(ProgramRun, AStartThatTmuxDidNotRecordIsNotHandedOut) {
   const Server real = connected();
-  // Nothing at all, the process id alone of a program tmux no longer shows, and
-  // an option whose name tmux had no time for.
-  for (const auto& [asked, record] :
-       {std::pair<std::string_view, std::string>{kRecorded, ""},
-        std::pair<std::string_view, std::string>{kRecorded, "77        "},
-        std::pair<std::string_view, std::string>{kRecorded, "77"},
-        std::pair<std::string_view, std::string>{"@libtmux-program", ""}}) {
-    SCOPED_TRACE(std::string{asked} + ": " + record);
+  // Nothing at all, the start's mark alone, the process id alone of a program
+  // tmux no longer shows, and an option whose name tmux had no time for.
+  const auto keeping = [](std::string_view what) {
+    return [what](const std::string& value) {
+      return replaced_in(value, kRecorded, std::string{what});
+    };
+  };
+  const auto nothing = [](const std::string& value) {
+    return value.ends_with(kRecorded) || value == "@libtmux-program" ? std::string{}
+                                                                     : value;
+  };
+  using Change = std::function<std::string(const std::string&)>;
+  for (const auto& [asked, change] :
+       {std::pair<std::string_view, Change>{kRecorded, nothing},
+        std::pair<std::string_view, Change>{kRecorded, keeping("")},
+        std::pair<std::string_view, Change>{kRecorded, keeping("77        ")},
+        std::pair<std::string_view, Change>{kRecorded, keeping("77")},
+        std::pair<std::string_view, Change>{"@libtmux-program", nothing}}) {
+    SCOPED_TRACE(std::string{asked} + ": " + change(std::string{asked}));
     const std::string panes_before = panes_of(real);
     const Server server =
         over(std::make_shared<Forwarding>(
                  real,
-                 [&asked, &record](const CommandRequest& command, const Server& forward)
+                 [&asked, &change](const CommandRequest& command, const Server& forward)
                      -> std::optional<Forwarding::Answer> {
                    if (!names(command, asked)) {
                      return std::nullopt;
                    }
-                   return forward.run(
-                       rewritten(command, asked, [&asked, &record](const auto& value) {
-                         return value == asked ? record : value;
-                       }));
+                   return forward.run(rewritten(command, asked, change));
                  }),
              running(real));
     const auto refused = server.run_program({"sleep", "600"});
@@ -2011,29 +2026,153 @@ TEST_F(ProgramRun, AStartFindsThePaneTmuxDidNotName) {
   EXPECT_EQ(named, 1);
 }
 
-// tmux runs `command-error` hooks with the user's own pane as their target.
+// tmux runs `command-error` hooks with some pane as their target, the user's or
+// that of a program started before, and a hook can name either.
 TEST_F(ProgramRun, AHookThatPrintsAPaneWhileTmuxRefusesDoesNotHandItOver) {
   const Server server = connected();
+  const std::string panes_before = panes_of(server);
+  const std::string users = panes_before.substr(
+      panes_before.find('%'), panes_before.find('\n') - panes_before.find('%'));
+  const auto earlier = server.run_program({"sh", "-c", std::string{kAnswering}});
+  ASSERT_TRUE(earlier.has_value()) << earlier.error().diagnostic;
+  const std::string theirs = earlier->pane().id().str();
   const auto processes = [&server] {
     return server.run({"list-panes", "-a", "-F", "#{pane_id} #{pane_pid}"})
         .value_or("unreadable");
   };
   const std::string before = processes();
-  for (const std::string hook :
-       {"display-message -p '#{pane_id}'", "list-panes -a -F '#{pane_id}'",
-        "display-message -p '#{hook_flag_F}'",
-        // Expanded for the user's pane, the start's own format and its mark.
-        "display-message -p '#{E:hook_flag_F}'"}) {
+  for (const std::string& hook : std::vector<std::string>{
+           "display-message -p '#{pane_id}'", "list-panes -a -F '#{pane_id}'",
+           "display-message -p '#{hook_flag_F}'",
+           // The start's own format, mark included, expanded for another pane.
+           "display-message -p '#{E:hook_flag_F}'",
+           "display-message -p -t " + users + " '#{E:hook_flag_F}'",
+           "display-message -p -t " + theirs + " '#{E:hook_flag_F}'"}) {
     SCOPED_TRACE(hook);
     ASSERT_TRUE(server.run({"set-hook", "-g", "command-error", hook}).has_value());
     {
       // Wider than tmux allows.
       const auto refused = server.run_program(
           ProgramOptions{.argv = {"sh", "-c", "exec sleep 600"}, .width = 100000});
-      EXPECT_FALSE(refused.has_value()) << "ran in " << refused->pane().id().str();
+      ASSERT_FALSE(refused.has_value()) << "ran in " << refused->pane().id().str();
+      EXPECT_EQ(refused.error().diagnostic.find("made for"), std::string::npos)
+          << refused.error().diagnostic;
       EXPECT_EQ(processes(), before);
     }
     EXPECT_EQ(processes(), before);
+  }
+  EXPECT_TRUE(answers(earlier->pane())) << "the program started before was signalled";
+}
+
+// The start's own row comes first, and tmux had no time for it.
+TEST_F(ProgramRun, AHooksCopyOfTheRecordDoesNotNameThePane) {
+  const Server real = connected();
+  const std::string panes_first = panes_of(real);
+  const std::string users = panes_first.substr(
+      panes_first.find('%'), panes_first.find('\n') - panes_first.find('%'));
+  const auto earlier = real.run_program({"sh", "-c", std::string{kAnswering}});
+  ASSERT_TRUE(earlier.has_value()) << earlier.error().diagnostic;
+  const std::string theirs = earlier->pane().id().str();
+  const std::string panes_before = panes_of(real);
+  std::string copied;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&copied](const CommandRequest& command,
+                         const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!names(command, "new-session")) {
+                   return std::nullopt;
+                 }
+                 auto answer = forward.run(command);
+                 EXPECT_TRUE(answer.has_value()) << answer.error().diagnostic;
+                 copied = answer.has_value() ? answer->substr(answer->find('\n')) : "";
+                 return copied;
+               }),
+           running(real));
+  for (const std::string hook : {"after-new-session", "after-list-panes"}) {
+    for (const std::string& other : {users, theirs}) {
+      SCOPED_TRACE(hook + " printing " + other);
+      ASSERT_TRUE(real.run({"set-hook", "-g", hook,
+                            "display-message -p -t " + other + " '#{E:hook_flag_F}'"})
+                      .has_value());
+      auto program = server.run_program({"sh", "-c", "exit 7"});
+      EXPECT_TRUE(real.run({"set-hook", "-gu", hook}).has_value());
+      ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+      if (hook == "after-new-session") {
+        EXPECT_NE(copied.find(other), std::string::npos) << "no copy in " << copied;
+      }
+      EXPECT_EQ(panes_before.find(" " + program->pane().id().str() + "\n"),
+                std::string::npos)
+          << "a pane that was there was taken";
+      EXPECT_EQ(ended(*program).exit_status, 7);
+      EXPECT_TRUE(program->close().has_value());
+      EXPECT_EQ(panes_of(real), panes_before);
+    }
+  }
+  EXPECT_TRUE(answers(earlier->pane())) << "the program started before was signalled";
+}
+
+// A hook can open a pane with the command line of the one tmux has just made.
+TEST_F(ProgramRun, AHookThatRepeatsThePlaceholderKeepsItsPane) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  const std::string users = panes_before.substr(
+      panes_before.find('%'), panes_before.find('\n') - panes_before.find('%'));
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [](const CommandRequest& command,
+                  const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!names(command, "new-session")) {
+                   return std::nullopt;
+                 }
+                 EXPECT_TRUE(forward.run(command).has_value());
+                 return "\n";
+               }),
+           running(real));
+  ASSERT_TRUE(real.run({"set-hook", "-g", "after-new-session",
+                        "run-shell \"tmux -S '#{socket_path}' split-window -d -t " +
+                            users + " -- sh -c 'exec sleep 77' '#{hook_argument_3}'\""})
+                  .has_value());
+  auto program = server.run_program({"sleep", "601"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const auto beside =
+      real.run({"list-panes", "-t", users, "-F", "#{pane_id} #{pane_start_command}"});
+  ASSERT_TRUE(beside.has_value()) << beside.error().diagnostic;
+  EXPECT_NE(beside->find("sleep 77"), std::string::npos) << *beside;
+  EXPECT_NE(beside->find("libtmux-program-"), std::string::npos) << *beside;
+  EXPECT_EQ(beside->find(program->pane().id().str() + " "), std::string::npos)
+      << *beside;
+}
+
+// A pane says which start it belongs to, as well as what it holds.
+TEST_F(ProgramRun, APaneWithTheMarkOfAnotherStartIsNotTheProgram) {
+  const Server server = connected();
+  for (const std::string first : {"status", "wait", "capture", "terminate", "close"}) {
+    SCOPED_TRACE(first);
+    auto program = server.run_program({"sh", "-c", std::string{kAnswering}});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const libtmux::Pane pane = program->pane();
+    const std::string recorded = pane.expand("#{@libtmux-program}").value_or("");
+    const std::string other = std::string{"libtmux-program-"} + std::string(32U, '0');
+    ASSERT_TRUE(recorded.starts_with("libtmux-program-")) << recorded;
+    ASSERT_TRUE(server
+                    .run({"set-option", "-p", "-t", pane.id().str(), "@libtmux-program",
+                          other + recorded.substr(other.size())})
+                    .has_value());
+    if (first == "terminate") {
+      expect_missing(program->terminate(ProgramSignal::kill));
+    } else if (first != "close") {
+      const auto failure = first == "status" ? failure_of(program->status())
+                           : first == "wait"
+                               ? failure_of(program->wait({.timeout = kPatience}))
+                               : failure_of(program->capture());
+      ASSERT_TRUE(failure.has_value()) << "another start's pane was read";
+      EXPECT_EQ(failure->kind, FailureKind::missing) << failure->diagnostic;
+    }
+    EXPECT_TRUE(program->close().has_value());
+    EXPECT_TRUE(answers(pane)) << "another start's program was ended";
+    EXPECT_TRUE(pane.kill().has_value());
   }
 }
 
@@ -2248,6 +2387,7 @@ TEST_F(ProgramRun, AStartReadsPastWhatAHookPrints) {
                [&asked](const CommandRequest& command,
                         const Server&) -> std::optional<Forwarding::Answer> {
                  asked += names(command, "display-message") ? 1 : 0;
+                 EXPECT_FALSE(names(command, "list-panes")) << "tmux named the pane";
                  return std::nullopt;
                }),
            running(real));

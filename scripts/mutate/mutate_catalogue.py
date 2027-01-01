@@ -1241,6 +1241,47 @@ CATALOGUE: t.Final = (
         guards="a pane tmux made and did not name is found by the mark of its start",
     ),
     Mutation(
+        mutation_id="program-start-believes-only-its-placeholder",
+        path="src/program.cpp",
+        find='if (!values.has_value() || values->back() != "1") {',
+        replace="if (!values.has_value() || values->back().empty()) {",
+        target="libtmux_program_test",
+        test_regex=(
+            r"^libtmux[.]program[.]ProgramRun[.]"
+            r"(AHookThatPrintsAPaneWhileTmuxRefusesDoesNotHandItOver|AHooksCopyOfTheRecordDoesNotNameThePane)$"
+        ),
+        guards="a hook that prints the start's own record for another pane does "
+        "not hand that pane over",
+    ),
+    Mutation(
+        mutation_id="program-start-takes-the-first-placeholder",
+        path="src/program.cpp",
+        find="std::pair{place->pane.size(), place->pane} <",
+        replace="std::pair{place->pane.size(), place->pane} >",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AHookThatRepeatsThePlaceholderKeepsItsPane$",
+        guards="a pane a hook opened with the placeholder's command line is not "
+        "taken for the one tmux made",
+    ),
+    Mutation(
+        mutation_id="program-is-known-by-its-start",
+        path="src/program.cpp",
+        find='kept(mark.size()) + "," + mark +',
+        replace='kept(mark.size()) + "," + kept(mark.size()) +',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]APaneWithTheMarkOfAnotherStartIsNotTheProgram$",
+        guards="a pane that holds another start's program is not read as this one's",
+    ),
+    Mutation(
+        mutation_id="program-signal-names-its-start",
+        path="src/program.cpp",
+        find='place.server + " " + place.mark;',
+        replace='place.server + " " + kept(place.mark.size());',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]APaneWithTheMarkOfAnotherStartIsNotTheProgram$",
+        guards="a program another start put in the pane is not signalled",
+    ),
+    Mutation(
         mutation_id="program-start-outlives-a-failed-hook",
         path="src/program.cpp",
         find="DeliveryStatus::replied) {\n    return unexpected(abandoned(",
@@ -1331,8 +1372,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-start-knows-a-process-without-blanks",
         path="src/program.cpp",
-        find="length.size() == 1U ||",
-        replace="length.empty() ||",
+        find="static_cast<std::size_t>(*length) <=",
+        replace="static_cast<std::size_t>(*length) ==",
         target="libtmux_program_test",
         test_regex=(
             r"^libtmux[.]program[.]ProgramRun[.]"
@@ -1574,8 +1615,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-signal-needs-a-running-program",
         path="src/program.cpp",
-        find="#{pid} #{pane_dead_status}#{pane_dead_signal},",
-        replace="#{pid} ,",
+        find='" #{pane_dead_status}#{pane_dead_signal},"',
+        replace='" ,"',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProgramThatHasEndedIsNotSignalledByItsNumber$",
@@ -1618,11 +1659,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-status-names-its-process",
         path="src/program.cpp",
-        find=(
-            '"#{?#{pane_pid},#{p10:pane_pid},#{=10:@libtmux-program}}'
-            '#{pane_start_command}}}"'
-        ),
-        replace='"#{=10:@libtmux-program}#{pane_start_command}}}"',
+        find='"},#{?#{pane_pid}," +',
+        replace='"},#{?0," +',
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProcessSomebodyElseStartedInThePaneOutlivesTheOwner$",
         guards="the same command line started again is another process while it runs",
@@ -1631,13 +1669,16 @@ CATALOGUE: t.Final = (
         mutation_id="program-status-names-its-command",
         path="src/program.cpp",
         find=(
-            '"#{&&:#{?#{pane_tty},1,0},#{==:#{@libtmux-program},"\n'
-            '    "#{?#{pane_pid},#{p10:pane_pid},#{=10:@libtmux-program}}'
-            '#{pane_start_command}}}"'
+            '#{==:#{" + std::string{kOption} + "},#{?#{pane_pid}," + '
+            "kept(mark.size()) +\n"
+            '         "#{p10:pane_pid}," + kept(mark.size() + kProcessWidth) +\n'
+            '         "}#{pane_start_command}}}"'
         ),
         replace=(
-            '"#{&&:#{?#{pane_tty},1,0},#{==:#{=10:@libtmux-program},"\n'
-            '    "#{?#{pane_pid},#{p10:pane_pid},#{=10:@libtmux-program}}}}"'
+            '#{==:" + kept(mark.size() + kProcessWidth) + ",#{?#{pane_pid}," + '
+            "kept(mark.size()) +\n"
+            '         "#{p10:pane_pid}," + kept(mark.size() + kProcessWidth) +\n'
+            '         "}}}"'
         ),
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AReplacementWithNoProcessIdIsNotReadAsTheProgram$",

@@ -41,19 +41,29 @@ constexpr std::chrono::milliseconds kDrain{500};
 // a wait without a deadline. tmux calls the pane dead only once it has.
 constexpr std::chrono::seconds kPiped{30};
 
-// The option that keeps what tmux started: the process id in a fixed width, and
-// the command line behind it. A respawn with another command changes the
-// pane's own command line, and one while the program runs the process id.
+// The option that keeps what tmux started: the start's mark, the process id in a
+// fixed width, and the command line behind it. A respawn with another command
+// changes the pane's own command line, and one while the program runs the
+// process id.
 constexpr std::string_view kOption{"@libtmux-program"};
 constexpr std::size_t kProcessWidth{10};
-constexpr std::string_view kRecorded{"#{p10:pane_pid}#{pane_start_command}"};
+constexpr std::string_view kStarted{"#{p10:pane_pid}#{pane_start_command}"};
 
-// 1 while the pane holds what that option keeps. tmux 3.8 prints no process id
-// once the pane's terminal is closed, and the option's own stands in for it.
-// From 3.8a a pane somebody emptied has no terminal name.
-constexpr std::string_view kHolds{
-    "#{&&:#{?#{pane_tty},1,0},#{==:#{@libtmux-program},"
-    "#{?#{pane_pid},#{p10:pane_pid},#{=10:@libtmux-program}}#{pane_start_command}}}"};
+// The first `width` characters of that option.
+[[nodiscard]] std::string kept(std::size_t width) {
+  return "#{=" + std::to_string(width) + ":" + std::string{kOption} + "}";
+}
+
+// 1 while the pane holds what the start with `mark` put in it. Every program's
+// pane holds what its own option keeps, so the mark says whose it is. tmux 3.8
+// prints no process id once the pane's terminal is closed, and the option's own
+// stands in for it. From 3.8a a pane somebody emptied has no terminal name.
+[[nodiscard]] std::string held_by(const std::string& mark) {
+  return "#{&&:#{?#{pane_tty},1,0},#{==:" + kept(mark.size()) + "," + mark +
+         "},#{==:#{" + std::string{kOption} + "},#{?#{pane_pid}," + kept(mark.size()) +
+         "#{p10:pane_pid}," + kept(mark.size() + kProcessWidth) +
+         "}#{pane_start_command}}}";
+}
 
 // What a failed `respawn-pane` leaves, which is no process: 0, or 0-1 on 3.7.
 constexpr std::string_view kUnforked{"#{pane_dead}#{pane_pid}#{@libtmux-program}"
@@ -66,8 +76,9 @@ constexpr std::string_view kNotRemoved{"libtmux-program-not-removed"};
 constexpr std::string_view kNotSignalled{"libtmux-program-not-signalled"};
 
 // The pane a start made, and the random mark of that start. The mark is in the
-// command line of the placeholder the pane is made with and around each record
-// tmux prints, so that nothing of a user's is taken for either.
+// command line of the placeholder the pane is made with, around each record tmux
+// prints and in the pane's option, so that nothing of a user's or of another
+// start's is taken for any of them.
 struct Place {
   std::shared_ptr<const detail::Backend> backend;
   std::string pane;
@@ -213,6 +224,16 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
                         .diagnostic = "tmux has no pane " + std::string{pane}};
 }
 
+[[nodiscard]] std::optional<int> whole_number(std::string_view text) {
+  int value = 0;
+  const char* const end = text.data() + text.size();
+  const auto [stopped, code] = std::from_chars(text.data(), end, value);
+  if (text.empty() || code != std::errc{} || stopped != end || value < 0) {
+    return std::nullopt;
+  }
+  return value;
+}
+
 // 1 while the pane still holds the placeholder it was made with.
 [[nodiscard]] std::string placeholder(const std::string& mark) {
   return "#{m:*" + mark + ",#{pane_start_command}}";
@@ -232,12 +253,14 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
 }
 
 [[nodiscard]] CommandRequest standing_request(const Place& place) {
+  const std::string recorded = kept(place.mark.size() + kProcessWidth);
+  const std::string holds_ours = held_by(place.mark);
   const std::string made_with = placeholder(place.mark);
   const std::array<std::string_view, 12> fields{"#{pane_id}",
                                                 "#{pid}",
-                                                "#{=10:@libtmux-program}",
+                                                recorded,
                                                 "#{n:@libtmux-program}",
-                                                kHolds,
+                                                holds_ours,
                                                 made_with,
                                                 "#{pane_tty}",
                                                 "#{pane_pid}",
@@ -264,12 +287,15 @@ standing_in(const detail::Backend::Answer& answer, const Place& place) {
   if (values->front() != place.pane) {
     return unexpected(missing_pane(place.pane));
   }
+  // Behind the mark, which `holds` compares.
   std::string_view recorded = (*values)[2];
+  recorded.remove_prefix(std::min(recorded.size(), place.mark.size()));
   recorded = recorded.substr(0, recorded.find(' '));
   // tmux out of time for the command line leaves the process id alone, and out
   // of time for the id's width as well, without the blanks behind it.
-  const std::string_view length = (*values)[3];
-  const bool alone = length.size() == 1U || length == std::to_string(kProcessWidth);
+  const auto length = whole_number((*values)[3]);
+  const bool alone = length.has_value() && static_cast<std::size_t>(*length) <=
+                                               place.mark.size() + kProcessWidth;
   return Standing{.server = std::string{(*values)[1]},
                   .recorded = std::string{recorded},
                   .partial = alone && !recorded.empty(),
@@ -418,17 +444,19 @@ struct Program::Origin {
   [[nodiscard]] std::string holds() const {
     std::string recorded{process};
     recorded.resize(kProcessWidth, ' ');
-    return only_if(place, "#{=10:@libtmux-program}" + std::string{kHolds},
-                   recorded + "1");
+    return only_if(place, kept(place.mark.size() + kProcessWidth) + held_by(place.mark),
+                   place.mark + recorded + "1");
   }
 
   // The program's process id where tmux still shows this pane, on this server,
-  // with `shown` for its process and that process not collected. Nothing
-  // otherwise: whatever runs out of time expands to nothing as well.
+  // with this start's mark, `shown` for its process and that process not
+  // collected. Nothing otherwise: whatever runs out of time expands to nothing
+  // as well.
   [[nodiscard]] std::string signalled(std::string_view shown) const {
-    std::string format{
-        "#{?#{&&:#{==:#{pane_id} #{pid} #{pane_dead_status}#{pane_dead_signal},"};
-    format += place.pane + " " + place.server + " },#{==:#{pane_pid},";
+    std::string format{"#{?#{&&:#{==:#{pane_id} #{pid} " + kept(place.mark.size()) +
+                       " #{pane_dead_status}#{pane_dead_signal},"};
+    format += place.pane + " " + place.server + " " + place.mark;
+    format += " },#{==:#{pane_pid},";
     format += shown;
     format += "}}," + process + ",}";
     return format;
@@ -440,16 +468,6 @@ private:
 };
 
 namespace {
-
-[[nodiscard]] std::optional<int> whole_number(std::string_view text) {
-  int value = 0;
-  const char* const end = text.data() + text.size();
-  const auto [stopped, code] = std::from_chars(text.data(), end, value);
-  if (text.empty() || code != std::errc{} || stopped != end || value < 0) {
-    return std::nullopt;
-  }
-  return value;
-}
 
 // `TERM`, `term` and `SIGTERM` are one name: sys_signame is lower case on
 // macOS and upper case on OpenBSD. Read as ASCII, whatever the locale.
@@ -579,21 +597,25 @@ placeholder_command(std::optional<std::chrono::milliseconds> timeout) {
          std::to_string(std::chrono::ceil<std::chrono::seconds>(held).count());
 }
 
+// The pane in the record, which also says whether that pane holds the
+// placeholder. A user's hook can print the record for a pane of its choice, when
+// tmux refused to make one or had no time for the record of the one it made.
 [[nodiscard]] std::optional<Place>
 place_in(std::string_view output, const std::string& mark,
          const std::shared_ptr<const detail::Backend>& backend) {
-  const auto values = record_in(output, mark, "made", 2U);
-  if (!values.has_value()) {
+  const auto values = record_in(output, mark, "made", 3U);
+  if (!values.has_value() || values->back() != "1") {
     return std::nullopt;
   }
   return Place{.backend = backend,
-               .pane = std::string{values->front()},
-               .server = std::string{values->back()},
+               .pane = std::string{(*values)[0]},
+               .server = std::string{(*values)[1]},
                .mark = mark};
 }
 
 [[nodiscard]] std::string place_request(const std::string& mark) {
-  constexpr std::array<std::string_view, 2> fields{"#{pane_id}", "#{pid}"};
+  const std::string made_with = placeholder(mark);
+  const std::array<std::string_view, 3> fields{"#{pane_id}", "#{pid}", made_with};
   return record_request(mark, "made", fields_of(fields));
 }
 
@@ -625,8 +647,13 @@ find_place(const std::shared_ptr<const detail::Backend>& backend,
 }
 
 [[nodiscard]] CommandRequest record_start(const Place& place) {
-  return {"set-option",          "-p", "-F", "-t", place.pane, std::string{kOption},
-          std::string{kRecorded}};
+  return {"set-option",
+          "-p",
+          "-F",
+          "-t",
+          place.pane,
+          std::string{kOption},
+          place.mark + std::string{kStarted}};
 }
 
 [[nodiscard]] CommandRequest pane_request(const Place& place) {
@@ -759,8 +786,7 @@ start_in(const Place& place, const CommandRequest& start) {
 [[nodiscard]] CommandFailure abandoned(const Place& place, CommandFailure failure) {
   const bool unforked =
       failure.diagnostic.find("respawn pane failed") != std::string::npos;
-  std::string condition{"#{||:" + placeholder(place.mark) + ","};
-  condition += kHolds;
+  std::string condition{"#{||:" + placeholder(place.mark) + "," + held_by(place.mark)};
   if (unforked) {
     for (const std::string_view nothing : {"0", "0-1"}) {
       condition += ",#{==:";
@@ -859,7 +885,8 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
     if (found.has_value()) {
       there = *std::move(found);
     } else if (!made.failure.has_value() ||
-               made.failure->delivery != DeliveryStatus::replied) {
+               made.failure->delivery != DeliveryStatus::replied ||
+               made.output.find(mark) != std::string::npos) {
       failure.diagnostic += "; tmux may have made a pane for it all the same, which "
                             "runs as " +
                             mark + " and ends by itself";
