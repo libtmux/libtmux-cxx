@@ -358,9 +358,9 @@ private:
 };
 
 // A program can hang up its own terminal and carry on. tmux 3.8 then prints no
-// process id for its pane.
+// process id for its pane, so the program writes it down.
 constexpr std::string_view kDetached{
-    "trap '' HUP; exec <&- >&- 2>&-; echo >\"$0\"; exec sleep 600"};
+    "trap '' HUP; exec <&- >&- 2>&-; echo $$ >\"$0\"; exec sleep 600"};
 
 // Runs one, and waits until tmux has seen its terminal close.
 libtmux::expected<Program, CommandFailure>
@@ -483,13 +483,13 @@ TEST_F(ProgramRun, AProgramThatHasEndedIsNotSignalledByItsNumber) {
       << slurp(log);
 }
 
-// From 3.8 a pane can lose the record of how its program ended, and then looks
-// like one whose program closed its terminal. The system may have given the
-// number to somebody else by then.
+// From 3.8 tmux prints no process id for a pane whose terminal is closed, and a
+// respawn it does not show may have ended the program. The system may have given
+// the number to somebody else by then.
 TEST_F(ProgramRun, AProcessThatIsNotTheServersIsNotSignalledForAnEmptyPane) {
   const Server real = connected();
   if (running(real) < libtmux::Version{.major = 3, .minor = 8}) {
-    GTEST_SKIP() << "tmux cannot empty a pane before 3.8";
+    GTEST_SKIP() << "tmux prints the process id of every pane before 3.8";
   }
   auto elsewhere = libtmux::test::ScopedTmuxServer::start();
   ASSERT_TRUE(elsewhere.has_value()) << elsewhere.error();
@@ -497,21 +497,21 @@ TEST_F(ProgramRun, AProcessThatIsNotTheServersIsNotSignalledForAnEmptyPane) {
   ASSERT_TRUE(somebodys.has_value()) << somebodys.error().diagnostic;
   const std::string process = std::to_string(somebodys->pane().pid());
 
-  auto program = starting_as(real, process).run_program({"sh", "-c", "exit 7"});
+  PrivateDirectory directory;
+  ASSERT_FALSE(directory.path().empty());
+  const std::filesystem::path ready = directory.path() / "ready";
+  auto program = without_a_terminal(starting_as(real, process), ready);
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
-  ASSERT_EQ(ended(*program).exit_status, 7);
-  const std::string pane = program->pane().id().str();
-  ASSERT_TRUE(real.run({"respawn-pane", "-E", "-t", pane}).has_value());
-  ASSERT_EQ(real.pane(program->pane().id())->expand("#{pane_dead}|#{pane_pid}|"),
-            "0||");
+  pid_t held{};
+  ASSERT_TRUE(std::ifstream{ready} >> held);
+  ASSERT_GT(held, 1);
 
   for (const ProgramSignal signal : {ProgramSignal::terminate, ProgramSignal::kill}) {
     const auto asked = program->terminate(signal);
     ASSERT_FALSE(asked.has_value()) << "nothing was signalled, and it was not said";
-    EXPECT_EQ(asked.error().kind, running(real) >= kSaysEmptied ? FailureKind::missing
-                                                                : FailureKind::refused)
-        << asked.error().diagnostic;
+    EXPECT_EQ(asked.error().kind, FailureKind::refused) << asked.error().diagnostic;
   }
+  EXPECT_EQ(::kill(held, SIGKILL), 0);
   const auto untouched = somebodys->wait({.timeout = std::chrono::milliseconds{300}});
   ASSERT_TRUE(untouched.has_value()) << untouched.error().diagnostic;
   EXPECT_EQ(untouched->state, ProgramState::running)
