@@ -35,6 +35,10 @@ constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 // tmux gives up on a format after 100 ms, and a busy machine can use that up.
 constexpr int kAttempts{3};
 
+// What tmux gets to read the last of a program's output when something else
+// holds the terminal open, which can be for good.
+constexpr std::chrono::milliseconds kDrain{500};
+
 // The option that keeps the command line tmux started the program from, to
 // compare the pane's own with: a respawn with another command changes that one.
 constexpr std::string_view kStartCommand{"@libtmux-program"};
@@ -315,10 +319,13 @@ namespace {
 
 [[nodiscard]] expected<ProgramStatus, CommandFailure>
 parsed_status(const Standing& seen) {
-  if (seen.dead == "0") {
+  // tmux says how a program ended before it calls the pane dead, and never calls
+  // it that while a process the program left there holds the terminal.
+  const bool over = !seen.exit_status.empty() || !seen.signal.empty();
+  if (seen.dead == "0" && !over) {
     return ProgramStatus{};
   }
-  if (seen.dead != "1") {
+  if (!over || (seen.dead != "0" && seen.dead != "1")) {
     return unexpected(malformed(seen));
   }
   if (!seen.exit_status.empty()) {
@@ -327,9 +334,6 @@ parsed_status(const Standing& seen) {
       return unexpected(malformed(seen));
     }
     return ProgramStatus{.state = ProgramState::exited, .exit_status = returned};
-  }
-  if (seen.signal.empty()) {
-    return unexpected(malformed(seen));
   }
   ProgramStatus ended{.state = ProgramState::signalled};
   if (const auto number = whole_number(seen.signal); number.has_value()) {
@@ -352,6 +356,14 @@ parsed_status(const Standing& seen) {
   }
   ended.signal_name = *std::move(name);
   return ended;
+}
+
+[[nodiscard]] expected<ProgramStatus, CommandFailure>
+status_of(const expected<Standing, CommandFailure>& seen) {
+  if (!seen.has_value()) {
+    return unexpected(seen.error());
+  }
+  return parsed_status(*seen);
 }
 
 [[nodiscard]] std::optional<CommandFailure>
@@ -580,17 +592,14 @@ Program::~Program() noexcept {
 }
 
 expected<ProgramStatus, CommandFailure> Program::status() const {
-  const auto seen = origin_->seen();
-  if (!seen.has_value()) {
-    return unexpected(seen.error());
-  }
-  return parsed_status(*seen);
+  return status_of(origin_->seen());
 }
 
 expected<ProgramStatus, CommandFailure>
 Program::wait(const ProgramWaitOptions& options) const {
   const auto deadline = detail::Deadline::within(options.timeout);
   const auto pause = std::max(options.poll_interval, std::chrono::milliseconds{1});
+  std::optional<detail::Deadline> drained;
   for (;;) {
     if (options.cancel.stop_requested()) {
       return unexpected(CommandFailure{.kind = FailureKind::cancelled,
@@ -598,15 +607,27 @@ Program::wait(const ProgramWaitOptions& options) const {
                                        .exit_code = 0,
                                        .diagnostic = "the wait was cancelled"});
     }
-    auto current = status();
-    if (current.has_value() ? current->ended() : !is_cut_short(current.error())) {
+    const auto seen = origin_->seen();
+    auto current = status_of(seen);
+    if (!current.has_value() && !is_cut_short(current.error())) {
       return current;
     }
-    const auto left = deadline.remaining();
-    if (left.has_value() && *left <= std::chrono::milliseconds::zero()) {
+    if (current.has_value() && current->ended()) {
+      if (!drained.has_value()) {
+        drained = detail::Deadline::within(kDrain);
+      }
+      if (seen->dead == "1" || drained->expired()) {
+        return current;
+      }
+    }
+    if (deadline.expired()) {
       return current;
     }
-    std::this_thread::sleep_for(left.has_value() ? std::min(*left, pause) : pause);
+    auto nap = std::min(pause, deadline.remaining().value_or(pause));
+    if (drained.has_value()) {
+      nap = std::min(nap, drained->remaining().value_or(nap));
+    }
+    std::this_thread::sleep_for(nap);
   }
 }
 

@@ -304,6 +304,47 @@ TEST_F(ProgramRun, ASignalIsReportedAsTheSignalThatEndedIt) {
   EXPECT_EQ(ended(*program), status);
 }
 
+// tmux keeps a pane alive when output was still unread as the program ended and
+// another process holds the terminal. This server always answers like that.
+TEST_F(ProgramRun, AProcessLeftOnTheTerminalDoesNotHideTheEnd) {
+  const Server real = connected();
+  int reads = 0;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&reads](const CommandRequest& command,
+                        const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!names(command, "#{pane_dead}")) {
+                   return std::nullopt;
+                 }
+                 ++reads;
+                 return forward.run(
+                     rewritten(command, "#{pane_dead}", [](std::string format) {
+                       return format.replace(format.find("#{pane_dead}"), 12U, "0");
+                     }));
+               }),
+           running(real));
+  for (const std::string left :
+       {"sleep 2 &", "for i in 1 2 3 4; do echo more; sleep 0.5; done &"}) {
+    SCOPED_TRACE(left);
+    auto program = server.run_program(
+        {"sh", "-c", "trap '' HUP; " + left + " seq 1 5000; exit 7"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    const ProgramStatus status = ended(*program);
+    EXPECT_EQ(status.state, ProgramState::exited);
+    EXPECT_EQ(status.exit_status, 7);
+
+    // tmux gets the time to read the rest: one look does not end the wait.
+    reads = 0;
+    EXPECT_EQ(ended(*program), status);
+    EXPECT_GT(reads, 1);
+    const auto asked = program->terminate();
+    EXPECT_TRUE(asked.has_value()) << asked.error().diagnostic;
+    const auto closed = program->close();
+    EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  }
+}
+
 TEST_F(ProgramRun, AProgramThatIgnoresTerminateIsKilled) {
   const Server server = connected();
 

@@ -1293,9 +1293,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-wait-outlasts-a-cut-answer",
         path="src/program.cpp",
-        find="    if (current.has_value() ? current->ended() : "
-        "!is_cut_short(current.error())) {",
-        replace="    if (!current.has_value() || current->ended()) {",
+        find="if (!current.has_value() && !is_cut_short(current.error())) {",
+        replace="if (!current.has_value()) {",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus$",
@@ -1387,6 +1386,28 @@ CATALOGUE: t.Final = (
         guards="terminating signals the process this started in the pane this "
         "made, not whatever tmux finds at a target that has gone or been "
         "respawned",
+    ),
+    Mutation(
+        mutation_id="program-end-needs-no-dead-pane",
+        path="src/program.cpp",
+        find='if (seen.dead == "0" && !over) {',
+        replace='if (seen.dead == "0") {',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
+        guards="a program that ended is not read as running while another process holds "
+        "its terminal",
+    ),
+    Mutation(
+        mutation_id="program-wait-lets-tmux-read-the-rest",
+        path="src/program.cpp",
+        find='if (seen->dead == "1" || drained->expired()) {',
+        replace="if (drained.has_value()) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
+        r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
+        guards="a wait that ends with the terminal open gives tmux the time to read "
+        "the last output",
     ),
     Mutation(
         mutation_id="program-signal-needs-a-running-program",

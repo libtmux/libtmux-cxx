@@ -5862,7 +5862,7 @@ The pane as it stood when the program started. Its `pid()` is the program's proc
 ```cpp
 [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
 ```
-Ask tmux how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status.  tmux gives up on an answer that takes it more than 100 ms. It is asked up to three times, and then this fails with `FailureKind::timeout`.
+Ask tmux how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status. A program that has ended is reported as ended while a process it left behind still holds its terminal.  tmux gives up on an answer that takes it more than 100 ms. It is asked up to three times, and then this fails with `FailureKind::timeout`.
 
 <a id="libtmux-program-hpp-program-wait"></a>
 #### `Program::wait`
@@ -5870,7 +5870,7 @@ Ask tmux how the program stands. A pane that has gone, a pane that runs a proces
 ```cpp
 [[nodiscard]] expected<ProgramStatus, CommandFailure> wait(const ProgramWaitOptions& options = {}) const;
 ```
-Watch until the program ends, and report how.  A program that ended before the first read is still reported, because tmux keeps its pane. A wait whose deadline passes returns the last status it read, whose state is `running`. That is a value and no failure, so a caller with a deadline checks `ended()` on what comes back. An answer tmux gave up on does not end the wait before its deadline.
+Watch until the program ends, and report how.  A program that ended before the first read is still reported, because tmux keeps its pane. A wait whose deadline passes returns the last status it read, whose state is `running`. That is a value and no failure, so a caller with a deadline checks `ended()` on what comes back. An answer tmux gave up on does not end the wait before its deadline.  A process the program left on its terminal does not hold up the wait for longer than half a second, in which tmux reads what the program wrote last.
 
 <a id="libtmux-program-hpp-program-capture"></a>
 #### `Program::capture`
