@@ -1227,6 +1227,23 @@ TEST_F(ProgramRun, AFailedCloseKeepsThePaneOwned) {
   EXPECT_FALSE(real.pane(pane).has_value());
 }
 
+// Ends a server that a case started for itself, also if the case gives up.
+class EndsServer {
+public:
+  explicit EndsServer(const Server& server) : server_{server} {}
+  ~EndsServer() {
+    const auto ended = server_.run({"kill-server"});
+    static_cast<void>(ended);
+  }
+  EndsServer(const EndsServer&) = delete;
+  EndsServer& operator=(const EndsServer&) = delete;
+  EndsServer(EndsServer&&) = delete;
+  EndsServer& operator=(EndsServer&&) = delete;
+
+private:
+  const Server& server_;
+};
+
 TEST_F(ProgramRun, AServerThatEndedLeavesNothingToClose) {
   const Server server = connected();
   auto program = server.run_program({"sleep", "600"});
@@ -1242,6 +1259,7 @@ TEST_F(ProgramRun, AServerThatEndedLeavesNothingToClose) {
   const auto next =
       Server::startable_at_socket_path(fixture().socket_path().string(), "/dev/null");
   ASSERT_TRUE(next.has_value());
+  const EndsServer cleanup{*next};
   std::string panes;
   while (panes.find(" " + pane + "\n") == std::string::npos) {
     const auto made = next->run({"new-session", "-d", "sleep", "600"});
@@ -1253,7 +1271,6 @@ TEST_F(ProgramRun, AServerThatEndedLeavesNothingToClose) {
   EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
   EXPECT_FALSE(program->open());
   EXPECT_EQ(panes_of(*next), panes) << "a pane of another server was removed";
-  EXPECT_TRUE(next->run({"kill-server"}).has_value());
 }
 
 // A transport that reaches tmux by path reaches whichever server is there.
@@ -1570,11 +1587,11 @@ TEST_F(ProgramRun, AUsersHookThatFailsTheFirstCommandLeavesTheServerUsable) {
   const auto server = Server::startable_at_socket_path(
       (directory.path() / "s").string(), configuration);
   ASSERT_TRUE(server.has_value());
+  const EndsServer cleanup{*server};
 
   auto program = server->run_program({"sh", "-c", "exit 7"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   EXPECT_EQ(ended(*program).exit_status, 7);
-  EXPECT_TRUE(server->run({"kill-server"}).has_value());
 }
 
 // The hook's pane shares the program's window and may be its active one.
