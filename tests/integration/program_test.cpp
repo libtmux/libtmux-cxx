@@ -171,6 +171,35 @@ Server over(const std::shared_ptr<Forwarding>& executor, libtmux::Version versio
   return server.value();
 }
 
+libtmux::Version running(const Server& server);
+
+// `real`, which says that a program it starts is `process`.
+Server starting_as(const Server& real, const std::string& process) {
+  return over(
+      std::make_shared<Forwarding>(
+          real,
+          [&process](const CommandRequest& command,
+                     const Server& forward) -> std::optional<Forwarding::Answer> {
+            if (!names(command, "respawn-pane")) {
+              return std::nullopt;
+            }
+            auto answer = forward.run(command);
+            if (answer.has_value()) {
+              std::size_t start = 0;
+              for (int field = 0; field < static_cast<int>(libtmux::Pane::Field::pid);
+                   ++field) {
+                start = answer->find(libtmux::kFormatSeparator, start) +
+                        libtmux::kFormatSeparator.size();
+              }
+              answer->replace(start,
+                              answer->find(libtmux::kFormatSeparator, start) - start,
+                              process);
+            }
+            return answer;
+          }),
+      running(real));
+}
+
 libtmux::Version running(const Server& server) {
   const auto version = server.tmux_version();
   EXPECT_TRUE(version.has_value());
@@ -925,41 +954,158 @@ TEST_F(ProgramRun, AProgramTmuxCannotStartLeavesNoPaneBehind) {
   EXPECT_TRUE(named) << stranded.error().diagnostic;
 }
 
-// From 3.7 tmux stops expanding a format after 100 ms and prints what it has.
-TEST_F(ProgramRun, AnAnswerTmuxCutShortLeavesNoPaneBehind) {
+// From 3.7 tmux gives up on a format after 100 ms: it prints the values it has
+// and exits 0. This keeps `values` of them in the next `answers` descriptions.
+struct Cut {
+  std::size_t values{};
+  int answers{};
+
+  [[nodiscard]] std::optional<Forwarding::Answer>
+  operator()(const CommandRequest& command, const Server& forward) {
+    if (answers == 0 || !names(command, "display-message")) {
+      return std::nullopt;
+    }
+    --answers;
+    auto answer = forward.run(command);
+    if (answer.has_value()) {
+      std::size_t end = 0;
+      for (std::size_t value = 0; value < values; ++value) {
+        end = answer->find(libtmux::kFormatSeparator, end) +
+              libtmux::kFormatSeparator.size();
+      }
+      answer->replace(end, std::string::npos, "\n");
+    }
+    return answer;
+  }
+};
+
+constexpr int kAlways{1 << 20};
+
+void expect_cut_short(const CommandFailure& failure) {
+  EXPECT_EQ(failure.kind, FailureKind::timeout) << failure.diagnostic;
+  EXPECT_EQ(failure.delivery, DeliveryStatus::replied) << failure.diagnostic;
+}
+
+TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const Server real = connected();
   const std::string panes_before = panes_of(real);
-  std::string_view cut{"new-session"};
-  const auto executor = std::make_shared<Forwarding>(
-      real,
-      [&cut](const CommandRequest& command,
-             const Server& forward) -> std::optional<Forwarding::Answer> {
-        if (!names(command, cut)) {
-          return std::nullopt;
-        }
-        auto answer = forward.run(command);
-        if (answer.has_value()) {
-          // As if the first expansion had used up the time.
-          const std::size_t first = answer->find(libtmux::kFormatSeparator);
-          if (first != std::string::npos) {
-            answer->resize(first + libtmux::kFormatSeparator.size());
-            answer->push_back('\n');
-          }
-        }
-        return answer;
-      });
-  const Server server = over(executor, running(real));
+  Cut cut;
+  const Server server =
+      over(std::make_shared<Forwarding>(real, std::ref(cut)), running(real));
 
-  auto program = server.run_program({"sleep", "600"});
-  EXPECT_TRUE(program.has_value()) << program.error().diagnostic;
-  if (program.has_value()) {
+  for (const std::size_t values : {0U, 1U, 7U, 21U}) {
+    SCOPED_TRACE(values);
+    cut = {.values = values, .answers = 1};
+    auto program = server.run_program({"sleep", "600"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    EXPECT_EQ(cut.answers, 0);
+    const auto status = program->status();
+    EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
     EXPECT_TRUE(program->close().has_value());
+    EXPECT_EQ(panes_of(real), panes_before);
   }
+  cut = {.values = 1, .answers = kAlways};
+  const auto refused = server.run_program({"sleep", "600"});
+  ASSERT_FALSE(refused.has_value());
+  expect_cut_short(refused.error());
   EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
+}
 
-  cut = "respawn-pane";
-  EXPECT_FALSE(server.run_program({"sleep", "600"}).has_value());
-  EXPECT_EQ(panes_of(real), panes_before) << "the pane made for it was left behind";
+// `kill-pane -t ''` removes whichever pane tmux calls current.
+TEST_F(ProgramRun, AnAnswerThatNamesNoPaneIsNotUsedAsOne) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  std::string answered;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&answered](const CommandRequest& command,
+                           const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!names(command, "new-session")) {
+                   return std::nullopt;
+                 }
+                 EXPECT_TRUE(forward.run(command).has_value());
+                 return answered;
+               }),
+           running(real));
+  for (const std::string_view answer : {"\n", "%\n", "%0x\n", "0\n"}) {
+    SCOPED_TRACE(answer);
+    answered = answer;
+    const auto refused = server.run_program({"sleep", "600"});
+    ASSERT_FALSE(refused.has_value());
+    EXPECT_EQ(refused.error().kind, FailureKind::refused);
+    EXPECT_NE(refused.error().diagnostic.find("did not name the pane"),
+              std::string::npos)
+        << refused.error().diagnostic;
+    const auto listed = real.panes();
+    ASSERT_TRUE(listed.has_value()) << listed.error().diagnostic;
+    std::size_t kept = 0;
+    for (const libtmux::Pane& pane : *listed) {
+      if (panes_before.find(" " + pane.id().str() + "\n") != std::string::npos) {
+        ++kept;
+      } else {
+        EXPECT_TRUE(pane.kill().has_value());
+      }
+    }
+    EXPECT_EQ(static_cast<std::ptrdiff_t>(kept), std::ranges::count(panes_before, '\n'))
+        << "a pane that is not the program's was removed";
+  }
+}
+
+// A signal to process 0 or 1 is a signal to something else.
+TEST_F(ProgramRun, AStartThatNamesNoProcessIsRefused) {
+  const Server real = connected();
+  const std::string panes_before = panes_of(real);
+  std::string process;
+  const Server server = starting_as(real, process);
+  for (const std::string_view said : {"", "0", "1"}) {
+    SCOPED_TRACE(said);
+    process = said;
+    const auto refused = server.run_program({"sleep", "600"});
+    ASSERT_FALSE(refused.has_value()) << "process " << refused->pane().pid();
+    EXPECT_EQ(refused.error().kind, FailureKind::refused) << refused.error().diagnostic;
+    EXPECT_EQ(panes_of(real), panes_before);
+  }
+}
+
+TEST_F(ProgramRun, AnAnswerTmuxCutShortIsAskedAgainAndNeverReadAsAStatus) {
+  const Server real = connected();
+  Cut cut;
+  const Server server =
+      over(std::make_shared<Forwarding>(real, std::ref(cut)), running(real));
+  auto program = server.run_program({"sh", "-c", "echo ours; exec sleep 600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  ASSERT_TRUE(shows(*program, "ours"));
+  ASSERT_TRUE(program->terminate(ProgramSignal::kill).has_value());
+  const ProgramStatus killed = ended(*program);
+  ASSERT_EQ(killed.signal, SIGKILL);
+
+  for (std::size_t values = 0; values < 6U; ++values) {
+    SCOPED_TRACE(values);
+    cut = {.values = values, .answers = 2};
+    const auto status = program->status();
+    ASSERT_TRUE(status.has_value()) << status.error().diagnostic;
+    EXPECT_EQ(*status, killed);
+
+    cut = {.values = values, .answers = kAlways};
+    const auto unanswered = program->status();
+    ASSERT_FALSE(unanswered.has_value()) << "a shortened answer was read as a status";
+    expect_cut_short(unanswered.error());
+    const auto screen = program->capture();
+    ASSERT_FALSE(screen.has_value()) << *screen;
+    expect_cut_short(screen.error());
+
+    // More than one read gives up on, and fewer than the wait has time for.
+    cut = {.values = values, .answers = 8};
+    const auto waited = program->wait(
+        {.timeout = kPatience, .poll_interval = std::chrono::milliseconds{1}});
+    ASSERT_TRUE(waited.has_value()) << waited.error().diagnostic;
+    EXPECT_EQ(*waited, killed);
+  }
+  cut = {.values = 1, .answers = kAlways};
+  const auto waited = program->wait({.timeout = std::chrono::milliseconds{100}});
+  ASSERT_FALSE(waited.has_value());
+  expect_cut_short(waited.error());
 }
 
 // A user's hook runs after the command it names, prints to the same client and

@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -33,6 +32,9 @@ namespace {
 constexpr std::string_view kPlaceholder{"sleep"};
 constexpr std::string_view kPlaceholderSeconds{"2147483647"};
 
+// tmux gives up on a format after 100 ms, and a busy machine can use that up.
+constexpr int kAttempts{3};
+
 // How a pane stands, in the order `standing` asks for it.
 struct Standing {
   std::string process;
@@ -40,9 +42,10 @@ struct Standing {
   std::string exit_status;
   std::string signal;
 };
-constexpr std::array<std::string_view, 5> kStandingFields{
-    "#{pane_id}", "#{pane_pid}", "#{pane_dead}", "#{pane_dead_status}",
-    "#{pane_dead_signal}"};
+constexpr std::string_view kStandingOpening{"libtmux-program␞"};
+constexpr std::array<std::string_view, 6> kStandingFields{
+    "libtmux-program", "#{pane_id}",          "#{pane_pid}",
+    "#{pane_dead}",    "#{pane_dead_status}", "#{pane_dead_signal}"};
 
 // The signals every POSIX platform numbers alike. Outside this list one
 // number is a different signal on a different platform.
@@ -103,29 +106,44 @@ constexpr std::array<NamedSignal, 12> kPortableSignals{{
   return std::nullopt;
 }
 
-// The first run of `fields` values in `output` that starts and ends a line,
-// each value followed by the separator. A user's hook can print before and
-// after it.
-[[nodiscard]] std::optional<std::string_view> record_in(std::string_view output,
-                                                        std::size_t fields) {
-  std::size_t first = output.find(kFormatSeparator);
-  while (first != std::string_view::npos) {
-    const std::size_t line = output.rfind('\n', first);
-    const std::size_t start = line == std::string_view::npos ? 0U : line + 1U;
-    std::size_t end = first;
-    for (std::size_t seen = 1; seen < fields && end != std::string_view::npos; ++seen) {
-      end = output.find(kFormatSeparator, end + kFormatSeparator.size());
+// The `fields` values in `output` from the line that begins with `opening`,
+// each followed by the separator. A user's hook can print lines before and
+// after them. Nothing when tmux gave up on the format: it then prints what it
+// has, without the rest of the text, and exits 0.
+[[nodiscard]] std::optional<std::string_view>
+record_in(std::string_view output, std::string_view opening, std::size_t fields) {
+  std::size_t start = 0;
+  while (!output.substr(start).starts_with(opening)) {
+    start = output.find('\n', start);
+    if (start == std::string_view::npos) {
+      return std::nullopt;
     }
+    ++start;
+  }
+  std::size_t end = start;
+  for (std::size_t field = 0; field < fields; ++field) {
+    end = output.find(kFormatSeparator, end);
     if (end == std::string_view::npos) {
       return std::nullopt;
     }
     end += kFormatSeparator.size();
-    if (end == output.size() || output[end] == '\n') {
-      return output.substr(start, end - start);
-    }
-    first = output.find(kFormatSeparator, first + kFormatSeparator.size());
   }
-  return std::nullopt;
+  return output.substr(start, end - start);
+}
+
+// What a call reports when tmux gave up on every answer it was asked for. No
+// other failure is a timeout tmux replied to.
+[[nodiscard]] CommandFailure cut_short(std::string_view pane) {
+  return CommandFailure{.kind = FailureKind::timeout,
+                        .delivery = DeliveryStatus::replied,
+                        .exit_code = 0,
+                        .diagnostic = "tmux ran out of time to describe pane " +
+                                      std::string{pane}};
+}
+
+[[nodiscard]] bool is_cut_short(const CommandFailure& failure) {
+  return failure.kind == FailureKind::timeout &&
+         failure.delivery == DeliveryStatus::replied;
 }
 
 [[nodiscard]] CommandFailure missing_pane(std::string_view pane) {
@@ -135,29 +153,42 @@ constexpr std::array<NamedSignal, 12> kPortableSignals{{
                         .diagnostic = "tmux has no pane " + std::string{pane}};
 }
 
-// tmux answers for some other pane, or with nothing, when `pane` has gone.
-[[nodiscard]] expected<Standing, CommandFailure>
-standing(const detail::Backend& backend, const std::string& pane) {
+[[nodiscard]] CommandRequest standing_request(const std::string& pane) {
   std::string format;
   for (const std::string_view field : kStandingFields) {
     format += field;
     format += kFormatSeparator;
   }
-  const auto answer =
-      ask(backend, {"display-message", "-p", "-t", pane, "--", std::move(format)});
-  const auto record = record_in(answer.output, kStandingFields.size());
+  return {"display-message", "-p", "-t", pane, "--", std::move(format)};
+}
+
+// tmux answers for some other pane, or with nothing, when `pane` has gone.
+[[nodiscard]] expected<Standing, CommandFailure>
+standing_in(const detail::Backend::Answer& answer, const std::string& pane) {
+  const auto record =
+      record_in(answer.output, kStandingOpening, kStandingFields.size());
   if (!record.has_value()) {
-    return unexpected(answer.failure.value_or(missing_pane(pane)));
+    return unexpected(answer.failure.value_or(cut_short(pane)));
   }
   std::vector<std::string_view> values;
   if (!detail::split_row(*record, kStandingFields.size(), values) ||
-      values.front() != pane) {
+      values[1] != pane) {
     return unexpected(missing_pane(pane));
   }
-  return Standing{.process = std::string{values[1]},
-                  .dead = std::string{values[2]},
-                  .exit_status = std::string{values[3]},
-                  .signal = std::string{values[4]}};
+  return Standing{.process = std::string{values[2]},
+                  .dead = std::string{values[3]},
+                  .exit_status = std::string{values[4]},
+                  .signal = std::string{values[5]}};
+}
+
+[[nodiscard]] expected<Standing, CommandFailure>
+standing(const detail::Backend& backend, const std::string& pane) {
+  for (int attempt = 1;; ++attempt) {
+    auto seen = standing_in(ask(backend, standing_request(pane)), pane);
+    if (seen.has_value() || !is_cut_short(seen.error()) || attempt == kAttempts) {
+      return seen;
+    }
+  }
 }
 
 // A pane somebody respawned holds a process this did not start. tmux 3.8
@@ -228,9 +259,7 @@ parsed_status(const Standing& seen) {
     return ProgramStatus{.state = ProgramState::exited, .exit_status = returned};
   }
   if (seen.signal.empty()) {
-    // The terminal closed and the process is not collected yet. A program
-    // that closes its terminal and carries on stays like this while it runs.
-    return ProgramStatus{};
+    return unexpected(malformed(seen));
   }
   ProgramStatus ended{.state = ProgramState::signalled};
   if (const auto number = whole_number(seen.signal); number.has_value()) {
@@ -288,20 +317,15 @@ void append_argv(CommandRequest& command, std::vector<std::string> argv) {
   }
 }
 
-// The pane as the command list that started the program described it.
+// The pane as tmux described it, with the program running in it.
 [[nodiscard]] expected<Pane, CommandFailure>
 started_pane(const std::shared_ptr<const detail::Backend>& backend,
-             std::span<const std::string_view> fields, const std::string& pane,
-             const detail::Backend::Answer& answer) {
-  const auto record = record_in(answer.output, fields.size());
-  if (!record.has_value() ||
-      !record->starts_with(pane + std::string{kFormatSeparator})) {
-    return unexpected(answer.failure.value_or(
-        CommandFailure{.kind = FailureKind::refused,
-                       .delivery = DeliveryStatus::replied,
-                       .exit_code = 0,
-                       .diagnostic = "tmux did not describe pane " + pane +
-                                     " after starting the program in it"}));
+             const std::string& pane, const detail::Backend::Answer& answer) {
+  const auto fields = detail::entity_fields<Pane>();
+  const auto record =
+      record_in(answer.output, pane + std::string{kFormatSeparator}, fields.size());
+  if (!record.has_value()) {
+    return unexpected(answer.failure.value_or(cut_short(pane)));
   }
   auto snapshot =
       detail::SnapshotFactory::from_output(backend, fields, std::string{*record});
@@ -311,7 +335,16 @@ started_pane(const std::shared_ptr<const detail::Backend>& backend,
   if (auto wrong = detail::malformed_number<Pane>(**snapshot); wrong.has_value()) {
     return unexpected(std::move(*wrong));
   }
-  return Pane{*std::move(snapshot), 0};
+  Pane started{*std::move(snapshot), 0};
+  // A signal to process 0 or 1 is a signal to something else.
+  if (started.pid() < 2) {
+    return unexpected(CommandFailure{
+        .kind = FailureKind::refused,
+        .delivery = DeliveryStatus::replied,
+        .exit_code = 0,
+        .diagnostic = "tmux did not say which process it started in pane " + pane});
+  }
+  return started;
 }
 
 [[nodiscard]] std::string_view kill_name(ProgramSignal signal) noexcept {
@@ -395,10 +428,19 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   }
   append_argv(launch, std::move(options.argv));
   start.add(std::move(launch));
-  const auto fields = detail::entity_fields<Pane>();
-  start.add(
-      {"display-message", "-p", "-t", pane, "--", detail::format_request(fields)});
-  auto started = started_pane(backend_, fields, pane, ask(*backend_, start.request()));
+  const CommandRequest describe{"display-message",
+                                "-p",
+                                "-t",
+                                pane,
+                                "--",
+                                detail::format_request(detail::entity_fields<Pane>())};
+  start.add(describe);
+  auto started = started_pane(backend_, pane, ask(*backend_, start.request()));
+  for (int attempt = 1;
+       attempt < kAttempts && !started.has_value() && is_cut_short(started.error());
+       ++attempt) {
+    started = started_pane(backend_, pane, ask(*backend_, describe));
+  }
   if (!started.has_value()) {
     CommandFailure failure = std::move(started.error());
     // Nothing else has seen this pane's id, so it is this call's to remove.
@@ -467,7 +509,7 @@ Program::wait(const ProgramWaitOptions& options) const {
                                        .diagnostic = "the wait was cancelled"});
     }
     auto current = status();
-    if (!current.has_value() || current->ended()) {
+    if (current.has_value() ? current->ended() : !is_cut_short(current.error())) {
       return current;
     }
     const auto left = deadline.remaining();

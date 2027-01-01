@@ -1071,7 +1071,7 @@ Created detached, and returned, because tmux prints what it made. Windows psmux 
 ```cpp
 [[nodiscard]] expected<Program, CommandFailure> run_program(std::vector<std::string> argv) const;
 ```
-Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Needs tmux 3.7 or newer. On an older daemon the call fails with `FailureKind::unsupported` and makes no pane, because that tmux can close one with the end of the program's output unread.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. Windows psmux rejects the call, as it does `new_session`.  The hooks a user has set in tmux run as they do for any client. One that fails or prints does not fail the start. One that opens a pane or a window in the new session takes part of the terminal's size, and leaves that session behind when the program is closed.  versionadded: 0.3.0
+Start a program from its argument vector, and own it.  The program runs in the only pane of a new detached session, so nothing the caller already had is touched, and no shell reads its arguments. The `Program` returned reads how it ends, signals it, captures its screen and removes the pane when it is closed or destroyed.  Needs tmux 3.7 or newer. On an older daemon the call fails with `FailureKind::unsupported` and makes no pane, because that tmux can close one with the end of the program's output unread.  Options are checked before tmux is asked for anything. If tmux then refuses to start the program, the pane made for it is removed before the failure is returned; a pane that could not be removed is named in the diagnostic. If tmux makes a pane and its answer does not say which, that pane stays. Windows psmux rejects the call, as it does `new_session`.  The hooks a user has set in tmux run as they do for any client. One that fails or prints does not fail the start. One that opens a pane or a window in the new session takes part of the terminal's size, and leaves that session behind when the program is closed.  versionadded: 0.3.0
 
 <a id="libtmux-server-hpp-server-run-program-2"></a>
 #### `Server::run_program`
@@ -5862,7 +5862,7 @@ The pane as it stood when the program started. Its `pid()` is the program's proc
 ```cpp
 [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
 ```
-Ask tmux once how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status.
+Ask tmux how the program stands. A pane that has gone, a pane that runs a process other than the one started here, or a server that has gone, is a failure rather than a status.  tmux gives up on an answer that takes it more than 100 ms. It is asked up to three times, and then this fails with `FailureKind::timeout`.
 
 <a id="libtmux-program-hpp-program-wait"></a>
 #### `Program::wait`
@@ -5870,7 +5870,7 @@ Ask tmux once how the program stands. A pane that has gone, a pane that runs a p
 ```cpp
 [[nodiscard]] expected<ProgramStatus, CommandFailure> wait(const ProgramWaitOptions& options = {}) const;
 ```
-Watch until the program ends, and report how.  A program that ended before the first read is still reported, because tmux keeps its pane. A wait whose deadline passes returns the last status it read, whose state is `running`. That is a value and no failure, so a caller with a deadline checks `ended()` on what comes back.
+Watch until the program ends, and report how.  A program that ended before the first read is still reported, because tmux keeps its pane. A wait whose deadline passes returns the last status it read, whose state is `running`. That is a value and no failure, so a caller with a deadline checks `ended()` on what comes back. An answer tmux gave up on does not end the wait before its deadline.
 
 <a id="libtmux-program-hpp-program-capture"></a>
 #### `Program::capture`

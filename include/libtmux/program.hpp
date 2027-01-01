@@ -206,9 +206,12 @@ public:
   /// program's process id on the server's machine.
   [[nodiscard]] Pane pane() const { return pane_; }
 
-  /// Ask tmux once how the program stands. A pane that has gone, a pane that
-  /// runs a process other than the one started here, or a server that has
-  /// gone, is a failure rather than a status.
+  /// Ask tmux how the program stands. A pane that has gone, a pane that runs a
+  /// process other than the one started here, or a server that has gone, is a
+  /// failure rather than a status.
+  ///
+  /// tmux gives up on an answer that takes it more than 100 ms. It is asked up
+  /// to three times, and then this fails with `FailureKind::timeout`.
   [[nodiscard]] expected<ProgramStatus, CommandFailure> status() const;
 
   /// Watch until the program ends, and report how.
@@ -216,7 +219,8 @@ public:
   /// A program that ended before the first read is still reported, because
   /// tmux keeps its pane. A wait whose deadline passes returns the last status
   /// it read, whose state is `running`. That is a value and no failure, so a
-  /// caller with a deadline checks `ended()` on what comes back.
+  /// caller with a deadline checks `ended()` on what comes back. An answer tmux
+  /// gave up on does not end the wait before its deadline.
   [[nodiscard]] expected<ProgramStatus, CommandFailure>
   wait(const ProgramWaitOptions& options = {}) const;
 

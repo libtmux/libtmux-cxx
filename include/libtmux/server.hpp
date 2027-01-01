@@ -702,7 +702,8 @@ public:
   /// Options are checked before tmux is asked for anything. If tmux then
   /// refuses to start the program, the pane made for it is removed before the
   /// failure is returned; a pane that could not be removed is named in the
-  /// diagnostic. Windows psmux rejects the call, as it does `new_session`.
+  /// diagnostic. If tmux makes a pane and its answer does not say which, that
+  /// pane stays. Windows psmux rejects the call, as it does `new_session`.
   ///
   /// The hooks a user has set in tmux run as they do for any client. One that
   /// fails or prints does not fail the start. One that opens a pane or a window
