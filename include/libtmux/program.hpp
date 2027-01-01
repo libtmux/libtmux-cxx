@@ -296,6 +296,9 @@ public:
   /// It stays, with what runs in it, and this succeeds and gives it up. tmux
   /// compares and removes in one step.
   ///
+  /// A window that holds only this pane is removed as a window. A user's
+  /// `after-kill-pane` hook runs only if somebody put another pane in it.
+  ///
   /// A pane that is already gone counts as closed, and so does one whose tmux
   /// server has ended or been replaced. A socket somebody removed does not say
   /// that its server ended, so it is a failure. On a failure this still owns the

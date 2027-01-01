@@ -525,6 +525,60 @@ TEST_F(ProgramRun, ASignalThatCouldNotBeSentIsReported) {
   EXPECT_EQ(ended(*program).signal, SIGTERM);
 }
 
+// tmux 3.5 to 3.7c end with every session when they have something to say to a
+// client that was ended while it waited for a job or for a user's hook.
+TEST_F(ProgramRun, ACallThatRunsOutOfTimeLeavesTheUsersServerRunning) {
+  const Server real = connected();
+  const auto hurried = Server::at_socket_path(
+      fixture().socket_path().string(), {},
+      libtmux::ExecutionPolicy{.timeout = std::chrono::milliseconds{400}});
+  ASSERT_TRUE(hurried.has_value()) << hurried.error().diagnostic;
+  const std::string panes_before = panes_of(real);
+  bool hurry = false;
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [&hurry, &hurried](const CommandRequest& command,
+                                  const Server&) -> std::optional<Forwarding::Answer> {
+                 if (!hurry) {
+                   return std::nullopt;
+                 }
+                 // The job outlasts its client, and then fails.
+                 return hurried->run(rewritten(command, "kill -s", [](const auto&) {
+                   return std::string{"sleep 0.8; exit 1"};
+                 }));
+               }),
+           running(real));
+  const auto still_up = [&real] {
+    std::this_thread::sleep_for(std::chrono::milliseconds{1200});
+    const auto said = real.run({"display-message", "-p", "#{pid}"});
+    return said.has_value();
+  };
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+
+  hurry = true;
+  const auto asked = program->terminate();
+  ASSERT_FALSE(asked.has_value());
+  EXPECT_EQ(asked.error().kind, FailureKind::timeout) << asked.error().diagnostic;
+  hurry = false;
+  ASSERT_TRUE(still_up()) << "a signal ended the tmux server";
+
+  ASSERT_TRUE(real.run({"set-hook", "-g", "after-kill-pane",
+                        "run-shell 'sleep 0.8; echo saved'"})
+                  .has_value());
+  hurry = true;
+  // On a busy machine the limit can pass before tmux has answered at all.
+  const auto rushed = program->close();
+  hurry = false;
+  ASSERT_TRUE(still_up()) << "closing a program ended the tmux server";
+  const auto closed = program->close();
+  EXPECT_TRUE(closed.has_value()) << closed.error().diagnostic;
+  EXPECT_TRUE(rushed.has_value() || rushed.error().kind == FailureKind::timeout)
+      << rushed.error().diagnostic;
+  EXPECT_EQ(panes_of(real), panes_before);
+}
+
 // 3.7 still prints the process id of a program that has ended, and the system
 // may have given that number to somebody else.
 TEST_F(ProgramRun, AProgramThatHasEndedIsNotSignalledByItsNumber) {

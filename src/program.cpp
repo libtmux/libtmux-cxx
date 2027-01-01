@@ -55,9 +55,10 @@ constexpr std::string_view kUnforked{"#{pane_dead}#{pane_pid}#{@libtmux-program}
                                      "#{pane_dead_status}#{pane_dead_signal}"};
 
 // Commands no tmux has. tmux gets to one only when the check before it did not
-// hold, and drops the commands that follow.
+// hold, and drops the commands that follow. The last one is printed instead.
 constexpr std::string_view kNotStarted{"libtmux-program-not-started"};
 constexpr std::string_view kNotRemoved{"libtmux-program-not-removed"};
+constexpr std::string_view kNotSignalled{"libtmux-program-not-signalled"};
 
 // The pane a start made, and the random mark of that start. The mark is in the
 // command line of the placeholder the pane is made with and around each record
@@ -314,6 +315,11 @@ replaced(const Place& place, const std::string& process, const Standing& seen) {
 
 // Removes the pane while `condition` holds, in the step that tests it. True when
 // the pane has gone, and false when it holds something that `ours` disowns.
+//
+// A window with one pane goes as a window, which is all `kill-pane` does with it.
+// A user's `after-kill-pane` hook runs for that command alone, and the client
+// waits for it. tmux 3.5 to 3.7c end with every session when such a hook prints
+// after its client was ended for taking too long.
 template <typename Ours>
 [[nodiscard]] expected<bool, CommandFailure>
 remove_pane(const Place& place, const std::string& condition, const Ours& ours) {
@@ -323,7 +329,9 @@ remove_pane(const Place& place, const std::string& condition, const Ours& ours) 
                               place.pane,
                               "--",
                               condition,
-                              "kill-pane -t " + place.pane,
+                              "if-shell -F -t " + place.pane +
+                                  " '#{==:#{window_panes},1}' 'kill-window -t " +
+                                  place.pane + "' 'kill-pane -t " + place.pane + "'",
                               std::string{kNotRemoved}};
   for (int attempt = 1;; ++attempt) {
     const auto removed = ask(*place.backend, remove);
@@ -955,15 +963,17 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
   // the format names the pane. Given no process, `kill` fails.
   std::string command = kill + origin_->signalled(process);
   for (int attempt = 1;; ++attempt) {
-    // A job tmux waits for and runs in `/bin/sh`. The last word is no command, so
-    // the call fails when the job does.
-    const auto asked =
-        ask(*origin_->place.backend, {"if-shell", "-t", pane, "--", command, "",
-                                      "libtmux-program-not-signalled"});
-    if (!asked.failure.has_value()) {
+    // A job tmux waits for and runs in `/bin/sh`. What tmux prints when the job
+    // failed has to be a command it has: an error about one it has not ends tmux
+    // 3.5 to 3.7c when this client was ended while the job ran.
+    const auto asked = ask(*origin_->place.backend,
+                           {"if-shell", "-t", pane, "--", command, "",
+                            "display-message -p " + std::string{kNotSignalled}});
+    if (!asked.failure.has_value() &&
+        asked.output.find(kNotSignalled) == std::string::npos) {
       return {};
     }
-    if (asked.failure->kind != FailureKind::refused) {
+    if (asked.failure.has_value() && asked.failure->kind != FailureKind::refused) {
       return unexpected(*asked.failure);
     }
     const auto seen = origin_->seen();
@@ -977,7 +987,7 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
       return unexpected(CommandFailure{
           .kind = FailureKind::refused,
           .delivery = DeliveryStatus::replied,
-          .exit_code = asked.failure->exit_code,
+          .exit_code = 0,
           .diagnostic = "process " + process + " of the program in pane " + pane +
                         " was not signalled: " +
                         (seen->process.empty()

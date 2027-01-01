@@ -203,6 +203,12 @@
           ]
         },
         {
+          "command": "kill-window",
+          "flags": [
+            "-t"
+          ]
+        },
+        {
           "command": "list-panes",
           "flags": [
             "-a",

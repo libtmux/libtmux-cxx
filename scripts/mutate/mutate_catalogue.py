@@ -1383,8 +1383,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-close-removes-its-pane",
         path="src/program.cpp",
-        find='"kill-pane -t " + place.pane,',
-        replace='"",',
+        find="'kill-window -t ",
+        replace="'has-session -t ",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.](ClosingRemovesThePaneAndLeavesOtherSessionsAlone|TheOwnerClosesItAndAMoveHandsItOn)$",
         guards="closing a program, or dropping its owner, removes the pane it ran in",
@@ -1438,6 +1438,15 @@ CATALOGUE: t.Final = (
         guards="a program whose tmux server has ended can be closed",
     ),
     Mutation(
+        mutation_id="program-close-waits-for-no-hook",
+        path="src/program.cpp",
+        find="'#{==:#{window_panes},1}'",
+        replace="'#{==:#{window_panes},none}'",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]ACallThatRunsOutOfTimeLeavesTheUsersServerRunning$",
+        guards="a close cut off beside a user's hook does not end a tmux server",
+    ),
+    Mutation(
         mutation_id="program-moved-into-itself-stays-open",
         path="src/program.cpp",
         find="if (this != &other) {",
@@ -1470,13 +1479,20 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-failed-signal-is-reported",
         path="src/program.cpp",
-        find='"libtmux-program-not-signalled"',
-        replace='""',
+        find='"display-message -p " + std::string{kNotSignalled}',
+        replace="std::string{}",
         target="libtmux_program_test",
-        test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
-        r"(ASignalThatCouldNotBeSentIsReported"
-        r"|AProgramThatClosedItsTerminalIsStillReadAndSignalled)$",
-        guards="terminate() does not report success when nothing was signalled",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]ASignalThatCouldNotBeSentIsReported$",
+        guards="a signal that nothing was sent is a failure",
+    ),
+    Mutation(
+        mutation_id="program-failed-signal-spares-the-server",
+        path="src/program.cpp",
+        find='"display-message -p " + std::string{kNotSignalled}',
+        replace="std::string{kNotSignalled}",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]ACallThatRunsOutOfTimeLeavesTheUsersServerRunning$",
+        guards="a signal job that fails late does not end a tmux server before 3.8",
     ),
     Mutation(
         mutation_id="program-signal-names-its-pane-and-process",

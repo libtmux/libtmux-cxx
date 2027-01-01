@@ -84,6 +84,7 @@ These tmux defects depend on the release or how tmux was built.
 | tmux 3.4 – 3.5 | Echoes a non-UTF-8 byte back as its octal escape rather than the byte |
 | tmux 3.4 | Adds a backslash before `$` when an option value it printed is set again |
 | Every release tested, often before 3.7 and rarely from it | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing ([why](#program-runs)) |
+| 3.5 to 3.7c | The server can end, with every session, when a client is ended while a user's hook or a `run-shell` job still has to print to it or fails. libtmux ends a client that outlasts the command timeout. `Program::close` and `Program::terminate` avoid this, except when a user's `after-kill-pane` hook prints and the program's window holds another pane. |
 | Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
 
 A split carrying a percentage is spelled `-l 25%` rather than the `-p 25` that
