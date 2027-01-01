@@ -24,7 +24,8 @@ LIBTMUX_NAMESPACE_BEGIN
 
 class Server;
 
-/// What `Server::run_program()` starts, and where.
+/// What `Server::run_program()` starts, and where. A string in it that holds a
+/// NUL byte is refused.
 ///
 /// versionadded: 0.3.0
 struct ProgramOptions {

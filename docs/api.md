@@ -5604,7 +5604,7 @@ A program run in a pane this library made for it.  `Server::run_program` starts 
 <a id="libtmux-program-hpp-programoptions"></a>
 ### `ProgramOptions`
 
-What `Server::run_program()` starts, and where.  versionadded: 0.3.0
+What `Server::run_program()` starts, and where. A string in it that holds a NUL byte is refused.  versionadded: 0.3.0
 
 ```cpp
 struct ProgramOptions;

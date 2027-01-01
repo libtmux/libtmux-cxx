@@ -1190,6 +1190,15 @@ CATALOGUE: t.Final = (
         guards="an executable named like a flag is run rather than read as one",
     ),
     Mutation(
+        mutation_id="program-environment-holds-no-nul",
+        path="src/program.cpp",
+        find="return holds_nul(variable.first) || holds_nul(variable.second);",
+        replace="return holds_nul(variable.first) && holds_nul(variable.second);",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRefusal[.]WhatCannotBeStartedIsRefusedBeforeAnythingIsSent$",
+        guards="an environment tmux cannot be given is refused before anything is sent",
+    ),
+    Mutation(
         mutation_id="program-lone-word-is-not-a-command-line",
         path="src/program.cpp",
         find="  if (argv.size() == 1U) {\n    for (",

@@ -383,10 +383,19 @@ invalid_program(const ProgramOptions& options) {
   if (options.argv.empty() || options.argv.front().empty()) {
     return rejected("a program needs an executable to run");
   }
-  for (const std::string& argument : options.argv) {
-    if (argument.find('\0') != std::string::npos) {
-      return rejected("a program argument cannot hold a NUL byte");
-    }
+  const auto holds_nul = [](const std::string& text) {
+    return text.find('\0') != std::string::npos;
+  };
+  if (std::ranges::any_of(options.argv, holds_nul)) {
+    return rejected("a program argument cannot hold a NUL byte");
+  }
+  if (std::ranges::any_of(options.environment, [&holds_nul](const auto& variable) {
+        return holds_nul(variable.first) || holds_nul(variable.second);
+      })) {
+    return rejected("a program's environment cannot hold a NUL byte");
+  }
+  if (options.start_directory.has_value() && holds_nul(*options.start_directory)) {
+    return rejected("a program's start directory cannot hold a NUL byte");
   }
   if ((options.width.has_value() && *options.width < 1) ||
       (options.height.has_value() && *options.height < 1)) {
