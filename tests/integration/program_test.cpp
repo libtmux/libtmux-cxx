@@ -1756,11 +1756,20 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
   const std::string panes_before = panes_of(real);
   Cut cut;
   bool forget = false;
+  std::string nameless;
   const Server server = over(
       std::make_shared<Forwarding>(
           real,
-          [&cut, &forget](const CommandRequest& command,
-                          const Server& forward) -> std::optional<Forwarding::Answer> {
+          [&cut, &forget,
+           &nameless](const CommandRequest& command,
+                      const Server& forward) -> std::optional<Forwarding::Answer> {
+            if (!nameless.empty() && names(command, nameless)) {
+              // tmux expands the name of an option, and gave up on this one.
+              const std::string name = std::exchange(nameless, {});
+              return forward.run(rewritten(command, name, [&name](const auto& value) {
+                return value == name ? std::string{} : value;
+              }));
+            }
             if (forget && names(command, "respawn-pane")) {
               // tmux gave up on the format this option is set from.
               forget = false;
@@ -1810,6 +1819,16 @@ TEST_F(ProgramRun, AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind) {
     EXPECT_TRUE(status.has_value()) << status.error().diagnostic;
   }
   EXPECT_EQ(panes_of(real), panes_before);
+  for (const std::string option : {"remain-on-exit", "remain-on-exit-format"}) {
+    SCOPED_TRACE(option);
+    nameless = option;
+    auto program = server.run_program({"sh", "-c", "exit 7"});
+    ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+    EXPECT_TRUE(nameless.empty());
+    EXPECT_EQ(ended(*program).exit_status, 7);
+    EXPECT_TRUE(program->close().has_value());
+    EXPECT_EQ(panes_of(real), panes_before);
+  }
 
   cut = {.kind = "-pane", .values = 1, .answers = kAlways};
   const auto refused = server.run_program({"sleep", "600"});
@@ -1859,20 +1878,26 @@ TEST_F(ProgramRun, AHookThatFailsDoesNotHideThatAnAnswerWasCutShort) {
 // the start neither hands it out nor removes it, and says so.
 TEST_F(ProgramRun, AStartThatTmuxDidNotRecordIsNotHandedOut) {
   const Server real = connected();
-  // Nothing at all, and the process id alone of a program tmux no longer shows.
-  for (const std::string record : {"", "77        "}) {
-    SCOPED_TRACE(record);
+  // Nothing at all, the process id alone of a program tmux no longer shows, and
+  // an option whose name tmux had no time for.
+  for (const auto& [asked, record] :
+       {std::pair<std::string_view, std::string>{kRecorded, ""},
+        std::pair<std::string_view, std::string>{kRecorded, "77        "},
+        std::pair<std::string_view, std::string>{"@libtmux-program", ""}}) {
+    SCOPED_TRACE(std::string{asked} + ": " + record);
     const std::string panes_before = panes_of(real);
     const Server server =
         over(std::make_shared<Forwarding>(
                  real,
-                 [&record](const CommandRequest& command,
-                           const Server& forward) -> std::optional<Forwarding::Answer> {
-                   if (!names(command, kRecorded)) {
+                 [&asked, &record](const CommandRequest& command, const Server& forward)
+                     -> std::optional<Forwarding::Answer> {
+                   if (!names(command, asked)) {
                      return std::nullopt;
                    }
-                   return forward.run(rewritten(
-                       command, kRecorded, [&record](const auto&) { return record; }));
+                   return forward.run(
+                       rewritten(command, asked, [&asked, &record](const auto& value) {
+                         return value == asked ? record : value;
+                       }));
                  }),
              running(real));
     const auto refused = server.run_program({"sleep", "600"});

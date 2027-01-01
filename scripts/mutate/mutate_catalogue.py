@@ -1317,6 +1317,18 @@ CATALOGUE: t.Final = (
         guards="a command line tmux had no time to record is recorded again",
     ),
     Mutation(
+        mutation_id="program-start-asks-past-an-empty-name",
+        path="src/program.cpp",
+        find="const bool unnamed =\n        answer.failure.has_value() &&",
+        replace="const bool unnamed =\n        attempt == 0 &&",
+        target="libtmux_program_test",
+        test_regex=(
+            r"^libtmux[.]program[.]ProgramRun[.]"
+            r"(AStartTmuxCutShortIsAskedAgainAndLeavesNoPaneBehind|AStartThatTmuxDidNotRecordIsNotHandedOut)$"
+        ),
+        guards="a start tmux had no time for is asked for again or reported as that",
+    ),
+    Mutation(
         mutation_id="program-cut-answer-is-not-read",
         path="src/program.cpp",
         find="const std::size_t end = output.find(closing);",

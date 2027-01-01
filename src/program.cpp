@@ -683,6 +683,11 @@ start_in(const Place& place, const CommandRequest& start) {
         answer.failure.has_value() &&
         answer.failure->diagnostic.find("unknown command: " +
                                         std::string{kNotStarted}) != std::string::npos;
+    // An option's name is a format too. tmux calls an empty one either of these.
+    const bool unnamed =
+        answer.failure.has_value() &&
+        (answer.failure->diagnostic.starts_with("ambiguous option: ") ||
+         answer.failure->diagnostic.starts_with("invalid option: "));
     if (!seen.has_value()) {
       // A check that failed because there is no pane says less than that.
       return unexpected(answer.failure.has_value() && !unchecked
@@ -709,8 +714,8 @@ start_in(const Place& place, const CommandRequest& start) {
         return unexpected(std::move(pane.error()));
       }
       again.add(pane_request(place));
-    } else if (seen->placeholder == "1" && unchecked) {
-      // tmux ran out of time for a check, and nothing was started.
+    } else if (seen->placeholder == "1" && (unchecked || unnamed)) {
+      // tmux ran out of time before it started anything.
       if (attempt < kAttempts) {
         answer = ask(*place.backend, start);
         continue;
@@ -733,7 +738,9 @@ start_in(const Place& place, const CommandRequest& start) {
                         " was made for the program and held something else before "
                         "it was started"});
     } else {
-      return unexpected(answer.failure.value_or(cut_short(place.pane)));
+      return unexpected(answer.failure.has_value() && !unnamed
+                            ? *std::move(answer.failure)
+                            : cut_short(place.pane));
     }
     if (attempt == kAttempts) {
       return unexpected(cut_short(place.pane));
