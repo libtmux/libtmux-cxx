@@ -105,11 +105,11 @@ bool plain_token(std::string_view token) {
 
 } // namespace
 
-std::string version_marker() {
+std::string unique_marker(std::string_view prefix) {
   static constexpr std::array<char, 16> digits{'0', '1', '2', '3', '4', '5', '6', '7',
                                                '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
   std::random_device entropy;
-  std::string marker = "libtmux-version-";
+  std::string marker{prefix};
   for (int index = 0; index < 4; ++index) {
     const std::uint32_t word = entropy();
     for (int nibble = 0; nibble < 8; ++nibble) {
@@ -118,6 +118,8 @@ std::string version_marker() {
   }
   return marker;
 }
+
+std::string version_marker() { return unique_marker("libtmux-version-"); }
 
 bool answers_like_before_three_two(std::string_view text) {
   return std::ranges::any_of(kBeforeThreeTwo, [&](std::string_view signature) {

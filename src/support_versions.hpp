@@ -36,6 +36,9 @@ struct EndpointVersion {
   std::string token;
 };
 
+/// `prefix` and 128 random bits in hex, for a word nobody else can have written.
+[[nodiscard]] std::string unique_marker(std::string_view prefix);
+
 /// `libtmux-version-<random hex>`: a command name no tmux has, so a command
 /// that reaches it fails with `unknown command: <marker>`.
 [[nodiscard]] std::string version_marker();
