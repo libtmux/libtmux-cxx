@@ -1438,6 +1438,15 @@ CATALOGUE: t.Final = (
         guards="a program whose tmux server has ended can be closed",
     ),
     Mutation(
+        mutation_id="program-moved-into-itself-stays-open",
+        path="src/program.cpp",
+        find="if (this != &other) {",
+        replace="if (!pane_.id().str().empty()) {",
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]TheOwnerClosesItAndAMoveHandsItOn$",
+        guards="a program assigned to itself keeps its pane",
+    ),
+    Mutation(
         mutation_id="program-needs-the-registry-release",
         path="src/program.cpp",
         find="detail::refuse_before(*backend_, owned.since.version,",
@@ -1503,6 +1512,15 @@ CATALOGUE: t.Final = (
         r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
         guards="a wait that ends with the terminal open gives tmux the time to read "
         "the last output",
+    ),
+    Mutation(
+        mutation_id="program-wait-stops-beside-a-writer",
+        path="src/program.cpp",
+        find='if (seen->dead == "1" || drained->expired()) {',
+        replace='if (seen->dead == "1") {',
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProcessThatNeverStopsWritingDoesNotHoldUpTheWait$",
+        guards="a process that goes on writing does not hold up the wait",
     ),
     Mutation(
         mutation_id="program-signal-needs-a-running-program",
@@ -1596,5 +1614,25 @@ CATALOGUE: t.Final = (
         r"AProcessSomebodyElseStartedInThePaneIsNotReadAsTheProgram$",
         guards="capture() does not hand back the screen of a process somebody "
         "else started in the pane",
+    ),
+    Mutation(
+        mutation_id="program-capture-asks-after-the-screen",
+        path="src/program.cpp",
+        find=(
+            "  auto screen = pane_.capture(std::move(options));\n"
+            "  if (!screen.has_value()) {\n"
+            "    return screen;\n"
+            "  }\n"
+        ),
+        replace=(
+            "  const auto early = origin_->seen();\n"
+            "  auto screen = pane_.capture(std::move(options));\n"
+            "  if (!screen.has_value() || early.has_value()) {\n"
+            "    return screen;\n"
+            "  }\n"
+        ),
+        target="libtmux_program_test",
+        test_regex=r"^libtmux[.]program[.]ProgramRun[.]AScreenThatChangedHandsIsNotReturned$",
+        guards="a screen read after somebody took the pane over is not the program's",
     ),
 )

@@ -352,6 +352,23 @@ TEST_F(ProgramRun, AProcessLeftOnTheTerminalDoesNotHideTheEnd) {
   }
 }
 
+// The terminal never runs dry then, and the end is known all the same.
+TEST_F(ProgramRun, AProcessThatNeverStopsWritingDoesNotHoldUpTheWait) {
+  const Server server = connected();
+  // What it leaves running is ended after 15 seconds, closed or not.
+  auto program =
+      server.run_program({"sh", "-c",
+                          "trap '' HUP; yes more & writer=$!; "
+                          "(sleep 15; kill -KILL $writer) >/dev/null 2>&1 </dev/null & "
+                          "sleep 0.3; exit 7"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const auto began = std::chrono::steady_clock::now();
+  const ProgramStatus status = ended(*program);
+  EXPECT_EQ(status.exit_status, 7);
+  EXPECT_LT(std::chrono::steady_clock::now() - began, std::chrono::seconds{8})
+      << "the wait went on for as long as the other process wrote";
+}
+
 TEST_F(ProgramRun, AProgramThatIgnoresTerminateIsKilled) {
   const Server server = connected();
 
@@ -942,6 +959,10 @@ TEST_F(ProgramRun, TheOwnerClosesItAndAMoveHandsItOn) {
     EXPECT_FALSE(server.pane(*first).has_value());
     ASSERT_TRUE(server.pane(*second).has_value());
     EXPECT_EQ(owner.pane().id(), *second);
+    Program& itself = owner;
+    owner = std::move(itself);
+    EXPECT_TRUE(owner.open());
+    EXPECT_TRUE(server.pane(*second).has_value());
   }
   EXPECT_FALSE(server.pane(*second).has_value());
   EXPECT_EQ(panes_of(server), panes_before);
@@ -2036,6 +2057,31 @@ TEST_F(ProgramRun, AStartReadsPastWhatAHookPrints) {
     fewest = std::min(fewest, asked);
   }
   EXPECT_EQ(fewest, 1);
+}
+
+// A respawn that lands between the two questions a capture asks.
+TEST_F(ProgramRun, AScreenThatChangedHandsIsNotReturned) {
+  const Server real = connected();
+  const Server server =
+      over(std::make_shared<Forwarding>(
+               real,
+               [](const CommandRequest& command,
+                  const Server& forward) -> std::optional<Forwarding::Answer> {
+                 if (!names(command, "capture-pane")) {
+                   return std::nullopt;
+                 }
+                 const std::string pane{command.arguments()[3].value()};
+                 const auto taken = forward.run(
+                     {"respawn-pane", "-k", "-t", pane, "--", "sleep", "602"});
+                 EXPECT_TRUE(taken.has_value()) << taken.error().diagnostic;
+                 return forward.run(command);
+               }),
+           running(real));
+  auto program = server.run_program({"sleep", "600"});
+  ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
+  const auto screen = program->capture();
+  ASSERT_FALSE(screen.has_value()) << *screen;
+  EXPECT_EQ(screen.error().kind, FailureKind::missing) << screen.error().diagnostic;
 }
 
 // A user's hook runs after the command it names, prints to the same client and
