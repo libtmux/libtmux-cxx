@@ -1395,8 +1395,8 @@ CATALOGUE: t.Final = (
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"
         r"AProcessLeftOnTheTerminalDoesNotHideTheEnd$",
-        guards="a program that ended is not read as running while another process holds "
-        "its terminal",
+        guards="a program that ended is not read as running while another process "
+        "holds its terminal",
     ),
     Mutation(
         mutation_id="program-wait-lets-tmux-read-the-rest",
