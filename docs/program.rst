@@ -53,7 +53,7 @@ Defaults and limits
    * - ``poll_interval`` and timeout
      - ``poll_interval`` controls sleep between reads (minimum 1 ms). A stalled read can still take up to the server's command timeout.
    * - ``capture()`` bytes
-     - Returns tmux's UTF-8 screen. Wide and combining characters stay intact; invalid UTF-8 bytes become U+FFFD. Output written just before exit can be dropped from 3.7 onward; resize shrinking drops rows below the cursor.
+     - Returns tmux's UTF-8 screen with ``TERM`` interpreted by tmux. Wide and combining characters stay intact; invalid UTF-8 bytes become U+FFFD; CR overwrites the current line; ANSI/VT escapes are stripped unless ``escape_sequences`` is requested. Output written just before exit can be dropped from 3.7 onward; resize shrinking drops rows below the cursor.
    * - ``SIGHUP``-ignoring programs
      - ``close()`` and the destructor hang up the terminal without sending ``SIGTERM`` or ``SIGKILL``. Call ``terminate(ProgramSignal::kill)`` and ``wait()`` first if the program must exit.
    * - ``destroy-unattached on``

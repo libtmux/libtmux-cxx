@@ -47,7 +47,8 @@ int main() {
   }
   // The captured string outlives the line views returned by capture_lines.
   const auto lines = libtmux::capture_lines(*screen);
-  if (std::ranges::find(lines, "checked:$HOME") == std::ranges::end(lines)) {
+  const auto matched = std::ranges::find(lines, "checked:$HOME");
+  if (matched == std::ranges::end(lines)) {
     std::fputs("the captured screen does not hold the line\n", stderr);
     return 1;
   }
@@ -73,6 +74,7 @@ int main() {
     std::fprintf(stderr, "%s\n", closed.error().diagnostic.c_str());
     return 1;
   }
-  std::printf("checked:$HOME\nexit status %d\n", *status->exit_status);
+  std::printf("%.*s\nexit status %d\n", static_cast<int>(matched->size()),
+              matched->data(), *status->exit_status);
   return 0;
 }

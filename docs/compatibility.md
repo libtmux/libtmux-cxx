@@ -121,7 +121,8 @@ From 3.7 the loss is rare but not gone: output that has not reached the terminal
 when tmux looks is still dropped. A program whose last output matters should stay
 until `Program::capture` has read it. The exit status and signal are exact.
 
-Runs of `seq 1 5000; exit 7` that lost the end, on one busy machine:
+Runs of `seq 1 5000; exit 7` that lost the end, observed in local runs on one
+busy machine (no reproducer script is checked into this repository):
 
 | tmux | Lost the end |
 |---|---|
@@ -136,7 +137,8 @@ Runs of `seq 1 5000; exit 7` that lost the end, on one busy machine:
 tmux 3.8 and newer print no `#{pane_pid}` once a pane's terminal is closed, by
 the end of its process or by the process itself
 ([3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2580-L2585)). There
-`Program` tells a respawned pane by its command line alone, and
+`Program` tells a respawned pane by its command line, random mark, and
+non-empty `pane_tty` (see `held_by()` in `src/program.cpp`), and
 `Program::terminate` signals a program that closed its terminal only if `ps`
 shows it as a child of the tmux server. The comment on `Program` lists the two
 cases that cannot be told apart. `Program::close` removes the pane in those two

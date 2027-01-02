@@ -477,8 +477,10 @@ private:
 
 namespace {
 
-// `TERM`, `term` and `SIGTERM` are one name: sys_signame is lower case on
-// macOS and upper case on OpenBSD. Read as ASCII, whatever the locale.
+// `TERM`, `term` and `SIGTERM` are one name: tmux prints `sys_signame[signo]`
+// where `HAVE_SYS_SIGNAME` is defined
+// (https://github.com/tmux/tmux/blob/3.7/tmux.c#L320-L331), which is lower case
+// on macOS and upper case on OpenBSD. Read as ASCII, whatever the locale.
 [[nodiscard]] std::optional<std::string> signal_name(std::string_view text) {
   std::string name;
   name.reserve(text.size());

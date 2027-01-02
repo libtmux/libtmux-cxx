@@ -298,7 +298,9 @@ public:
   ///
   /// tmux 3.8 and newer print no process id for a program that closed its
   /// terminal. The one it started with is signalled then, if `ps` shows it as a
-  /// child of the tmux server.
+  /// child of the tmux server. In the rare case tmux's 100 ms format timer
+  /// expires while expanding `if-shell`'s inner job string, this call can
+  /// return success without signalling.
   [[nodiscard]] expected<void, CommandFailure>
   terminate(ProgramSignal signal = ProgramSignal::terminate) const;
 

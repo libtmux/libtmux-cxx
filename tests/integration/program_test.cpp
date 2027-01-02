@@ -1314,7 +1314,9 @@ TEST_F(ProgramRun, BytesThatAreNotAsciiReachTheProgramAndComeBackAsUtf8) {
   const std::string invalid{"a\xff"
                             "b"};
   auto program = server.run_program(
-      {"sh", "-c", "printf '<%s>\\n' \"$@\" | tee \"$0\"; echo done; read hold",
+      {"sh", "-c",
+       "printf '<%s>\\n' \"$@\" | tee \"$0\"; "
+       "printf 'old\\rnew\\n\\033[31mred\\033[0m\\n'; echo done; read hold",
        seen.string(), wide, combining, invalid});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   ASSERT_TRUE(shows(*program, "done"));
@@ -1322,10 +1324,9 @@ TEST_F(ProgramRun, BytesThatAreNotAsciiReachTheProgramAndComeBackAsUtf8) {
   EXPECT_EQ(slurp(seen), "<" + wide + ">\n<" + combining + ">\n<" + invalid + ">\n");
   const auto screen = program->capture();
   ASSERT_TRUE(screen.has_value()) << screen.error().diagnostic;
-  EXPECT_TRUE(screen->starts_with("<" + wide + ">\n<" + combining +
-                                  ">\n<a\xef\xbf\xbd"
-                                  "b>\ndone\n"))
-      << *screen;
+  const std::string wanted{"<" + wide + ">\n<" + combining + ">\n<a\xef\xbf\xbd" +
+                           "b>\nnew\nred\ndone\n"};
+  EXPECT_TRUE(screen->starts_with(wanted)) << *screen;
 }
 
 TEST_F(ProgramRun, AnExecutableNamedLikeAFlagIsNotReadAsOne) {
