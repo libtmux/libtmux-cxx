@@ -52,6 +52,7 @@ the client executable.
 | Control mode: `Server::control`, `control_with_options`, `Connection::connect` | 3.7 | Refused with `ProtocolError`, naming 3.7, before any client attaches ([why](#control-mode)). Attach on 3.7 and newer, idle only |
 | Control-backed Server: `Server::over_control` | 3.7 | Refused with `CommandFailure` (`FailureKind::unsupported`), naming 3.7, before any client attaches |
 | `wait_for_text` streaming | 3.7 | Polls the pane; control mode is never tried |
+| `Server::run_program` | 3.7 | `FailureKind::unsupported`, naming 3.7, before any pane is made ([why](#program-runs)) |
 | `Buffer::remove`, a literal `delete-buffer -b` or `set-buffer -b -n`, the MCP `paste_text` staging buffer | 3.4 | `FailureKind::unsupported`, before any buffer is touched ([why](#named-buffers)) |
 | `:` or `.` in session and window names, typed or literal | not exactly 3.7 | `FailureKind::validation`, before dispatch ([why](#names-with-a-colon-or-a-period)) |
 | Mirrored `main-*` presets, typed or in a literal `select-layout` | 3.5 | `FailureKind::validation`, before dispatch |
@@ -82,6 +83,8 @@ These tmux defects depend on the release or how tmux was built.
 |---|---|
 | tmux 3.4 – 3.5 | Echoes a non-UTF-8 byte back as its octal escape rather than the byte |
 | tmux 3.4 | Adds a backslash before `$` when an option value it printed is set again |
+| Every release tested, often before 3.7 and rarely from it | Can leave the end of a program's output out of a pane it keeps, when the program exits right after writing ([why](#program-runs)) |
+| 3.5 to 3.7c | The server can end, with every session, when a client is ended while a user's hook (such as `after-display-message`, `after-capture-pane`, `after-kill-pane`, or `command-error`) or a `run-shell` job still has to print to it or fails. This applies to every command sent while the caller's command timeout, cancellation, or process exit can end the client, including `Program::close` and `Program::terminate`. Plain calls that finish within the caller's limit do not end their client. |
 | Unpatched tmux builds before 3.6 linked with `libutempter` | A pane can exit while `pane_dead_status` stays empty until another child exits. [Fixed upstream in tmux 3.6](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5). |
 
 A split carrying a percentage is spelled `-l 25%` rather than the `-p 25` that
@@ -103,6 +106,47 @@ refused below 3.7, so no such attach is made, and `wait_for_text` polls there.
 `Server::available(ServerFeature::control_mode)` reads the same release and
 answers `false` below it. `ServerCapabilities::supports` never reads the
 release, so it cannot say.
+
+### Program runs
+
+When tmux collects a program that has ended, it closes the pane's terminal. From
+3.7 it first looks for output still unread there
+([3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384)). Through 3.6b
+it looks only when the pane has a pipe open
+([3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384)), so a
+program that writes a few thousand lines and exits often loses the last of them.
+`Server::run_program` is refused there.
+
+From 3.7 the loss is rare but not gone: output that has not reached the terminal
+when tmux looks is still dropped. A program whose last output matters should stay
+until `Program::capture` has read it. The exit status and signal are exact.
+
+Runs of `seq 1 5000; exit 7` that lost the end, observed in local runs on one
+busy machine (no reproducer script is checked into this repository):
+
+| tmux | Lost the end |
+|---|---|
+| 3.3a | 28 of 60 |
+| 3.5a | 48 of 60 |
+| 3.6 | 41 of 60 |
+| 3.6b | 114 of 120 |
+| 3.7 | 13 of 460 |
+| 3.7c | 6 of 400 |
+| 3.8 | 4 of 400 |
+
+tmux 3.8 and newer print no `#{pane_pid}` once a pane's terminal is closed, by
+the end of its process or by the process itself
+([3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2580-L2585)). There
+`Program` tells a respawned pane by its command line, random mark, and
+non-empty `pane_tty` (see `held_by()` in `src/program.cpp`), and
+`Program::terminate` signals a program that closed its terminal only if `ps`
+shows it as a child of the tmux server. The comment on `Program` lists the two
+cases that cannot be told apart. `Program::close` removes the pane in those two
+and otherwise leaves one that somebody respawned or emptied.
+
+With `destroy-unattached on`, tmux destroys the detached session created for
+the program before `Server::run_program` can claim it. The call fails cleanly
+(`FailureKind::missing`) and leaves no pane.
 
 ### Named buffers
 

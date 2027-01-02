@@ -17,6 +17,7 @@ fixture requires POSIX; the Windows psmux preview is not covered.
 | [new-window-pane.cpp](new-window-pane.cpp) | Create a window and split a pane without moving window selection. |
 | [query.cpp](query.cpp) | Borrow a session with `first`, copy a window with `first_owned`, and distinguish missing from ambiguous matches. |
 | [input-capture.cpp](input-capture.cpp) | Wait for readiness, send text, and capture confirmed output. |
+| [run-program.cpp](run-program.cpp) | Run a program from its arguments, capture its screen, and read its exit status. Needs tmux 3.7 or newer. |
 
 ## Build a standalone consumer
 
@@ -74,4 +75,6 @@ $ uv run scripts/docs/check_api_examples.py \
 ```
 
 [`api-examples.json`](api-examples.json) maps each program to its API
-declarations and expected output.
+declarations and expected output. A program that needs a newer tmux than the
+library does names it in `since`; on an older one the check expects the
+program to fail with the library's refusal and to leave nothing behind.

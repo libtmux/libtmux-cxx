@@ -600,6 +600,19 @@ gtest_discover_tests(
   TEST_PREFIX libtmux.pane.io.
   PROPERTIES LABELS real-tmux TIMEOUT 90)
 
+add_executable(libtmux_program_test integration/program_test.cpp)
+target_link_libraries(
+  libtmux_program_test
+  PRIVATE libtmux_test_main libtmux_build_options libtmux::libtmux
+          libtmux_test_support)
+target_compile_options(
+  libtmux_program_test PRIVATE -fno-sanitize-recover=undefined)
+
+gtest_discover_tests(
+  libtmux_program_test
+  TEST_PREFIX libtmux.program.
+  PROPERTIES LABELS real-tmux TIMEOUT 90)
+
 add_executable(libtmux_window_layout_test integration/window_layout_test.cpp)
 target_link_libraries(
   libtmux_window_layout_test
@@ -1314,7 +1327,8 @@ foreach(
         libtmux_socket_default_test
         libtmux_control_integration_test
         libtmux_server_contract_test
-        libtmux_executor_seam_test)
+        libtmux_executor_seam_test
+        libtmux_program_test)
   if(TARGET ${standin_test})
     target_compile_definitions(
       ${standin_test}

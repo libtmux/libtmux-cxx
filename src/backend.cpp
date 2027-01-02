@@ -234,9 +234,21 @@ std::optional<std::chrono::nanoseconds> Backend::dispatch_elapsed() {
   return std::chrono::steady_clock::now() - *dispatch_started;
 }
 
+namespace {
+thread_local bool observer_muted{false};
+} // namespace
+
+Backend::SuppressObserver::SuppressObserver() noexcept : previous_{observer_muted} {
+  observer_muted = true;
+}
+
+Backend::SuppressObserver::~SuppressObserver() noexcept { observer_muted = previous_; }
+
+bool Backend::observer_suppressed() noexcept { return observer_muted; }
+
 void Backend::observe(const CommandRequest& command, const CommandFailure* failure,
                       std::optional<std::chrono::nanoseconds> elapsed) const {
-  if (!observer_) {
+  if (!observer_ || observer_suppressed()) {
     return;
   }
   const std::vector<std::string> argv = redacted_argv(command);
@@ -391,6 +403,18 @@ SubprocessBackend::run(const CommandRequest& command,
                        std::optional<std::chrono::milliseconds> timeout,
                        std::optional<std::size_t> output_limit) const {
   return run_scoped(command, std::nullopt, timeout, output_limit);
+}
+
+Backend::Answer
+SubprocessBackend::answer(const CommandRequest& command,
+                          std::optional<std::chrono::milliseconds> timeout,
+                          std::optional<std::size_t> output_limit) const {
+  std::string printed;
+  auto reply = run_scoped(command, std::nullopt, timeout, output_limit, &printed);
+  if (reply.has_value()) {
+    return Answer{.output = *std::move(reply), .failure = std::nullopt};
+  }
+  return Answer{.output = std::move(printed), .failure = std::move(reply.error())};
 }
 
 expected<std::string, CommandFailure>
@@ -691,11 +715,10 @@ SubprocessBackend::publish_started_endpoint(std::string_view start_stderr) const
   return {};
 }
 
-expected<std::string, CommandFailure>
-SubprocessBackend::run_scoped(const CommandRequest& command,
-                              std::optional<std::string_view> session,
-                              std::optional<std::chrono::milliseconds> timeout,
-                              std::optional<std::size_t> output_limit) const {
+expected<std::string, CommandFailure> SubprocessBackend::run_scoped(
+    const CommandRequest& command, std::optional<std::string_view> session,
+    std::optional<std::chrono::milliseconds> timeout,
+    std::optional<std::size_t> output_limit, std::string* printed) const {
   const auto deadline = Deadline::within(timeout);
   std::unique_lock startup_lock{startup_mutex_, std::defer_lock};
   if (socket_missing_.load(std::memory_order_acquire) &&
@@ -762,14 +785,25 @@ SubprocessBackend::run_scoped(const CommandRequest& command,
     start_stderr.pop_back();
   }
 
-  auto interpreted =
-      publishes_started_endpoint
-          ? interpret_unobserved(command, allowed_bytes, *std::move(reply))
-          : interpret(command, allowed_bytes, *std::move(reply));
+  std::string output;
+  auto interpreted = interpret_reply(command, allowed_bytes, *reply,
+                                     !publishes_started_endpoint, &output);
+  const bool answered_and_failed = !interpreted.has_value() && !output.empty();
+  if (printed != nullptr) {
+    *printed = std::move(output);
+  }
   if (!publishes_started_endpoint) {
     return interpreted;
   }
   if (!interpreted.has_value()) {
+    // A hook can fail the command after it made its session, and the server
+    // then runs on. A command that made nothing prints nothing.
+    if (answered_and_failed) {
+      if (const auto published = publish_started_endpoint(start_stderr);
+          !published.has_value()) {
+        interpreted.error().diagnostic += "; " + published.error().diagnostic;
+      }
+    }
     observe(command, &interpreted.error());
     return interpreted;
   }
@@ -808,7 +842,7 @@ SubprocessBackend::interpret_unobserved(const CommandRequest& command,
 expected<std::string, CommandFailure>
 SubprocessBackend::interpret_reply(const CommandRequest& command,
                                    std::size_t allowed_bytes, const ProcessReply& reply,
-                                   bool notify_observer) const {
+                                   bool notify_observer, std::string* printed) const {
   const auto reported = [this, &command](CommandFailure failure) {
     return report_failure(command, std::move(failure));
   };
@@ -866,7 +900,10 @@ SubprocessBackend::interpret_reply(const CommandRequest& command,
     // stdout alone is empty for every ordinary failure.
     std::string diagnostic = text(reply_ptr->stderr_bytes);
     if (diagnostic.empty()) {
-      diagnostic = std::move(out);
+      diagnostic = out;
+    }
+    if (printed != nullptr) {
+      *printed = std::move(out);
     }
     // tmux ends its message with a newline, and a caller putting the
     // diagnostic into a field of its own does not want one.

@@ -110,6 +110,119 @@
       "name": "Clipboard query",
       "since": "3.6a",
       "summary": "Ask an attached client for its clipboard with refresh-client -l."
+    },
+    {
+      "apis": [
+        "libtmux::Server::run_program"
+      ],
+      "commands": [
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k",
+            "-t",
+            "-c",
+            "-e"
+          ]
+        }
+      ],
+      "error": "libtmux::CommandFailure",
+      "handling": "refuse",
+      "id": "program-argv",
+      "name": "Literal program arguments",
+      "since": "3.7",
+      "summary": "Start a program from an executable and literal arguments that no shell reads."
+    },
+    {
+      "apis": [
+        "libtmux::Server::run_program",
+        "libtmux::Program::status",
+        "libtmux::Program::wait",
+        "libtmux::Program::capture",
+        "libtmux::Program::terminate",
+        "libtmux::Program::close"
+      ],
+      "commands": [
+        {
+          "command": "new-session",
+          "flags": [
+            "-d",
+            "-P",
+            "-F",
+            "-x",
+            "-y"
+          ]
+        },
+        {
+          "command": "set-option",
+          "flags": [
+            "-p",
+            "-t",
+            "-F"
+          ]
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k",
+            "-t",
+            "-c",
+            "-e"
+          ]
+        },
+        {
+          "command": "display-message",
+          "flags": [
+            "-p",
+            "-t"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-p",
+            "-t",
+            "-S",
+            "-E",
+            "-J",
+            "-e",
+            "-N"
+          ]
+        },
+        {
+          "command": "if-shell",
+          "flags": [
+            "-t",
+            "-F"
+          ]
+        },
+        {
+          "command": "kill-pane",
+          "flags": [
+            "-t"
+          ]
+        },
+        {
+          "command": "kill-window",
+          "flags": [
+            "-t"
+          ]
+        },
+        {
+          "command": "list-panes",
+          "flags": [
+            "-a",
+            "-f",
+            "-F"
+          ]
+        }
+      ],
+      "error": "libtmux::CommandFailure",
+      "handling": "refuse",
+      "id": "program-owned",
+      "name": "Owned terminal programs",
+      "since": "3.7",
+      "summary": "Run a program in a pane of its own, read its exit status or signal and its screen, and remove the pane."
     }
   ],
   "floor": {

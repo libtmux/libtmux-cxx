@@ -37,6 +37,7 @@
 #include "libtmux/entities.hpp"
 #include "libtmux/layout.hpp"
 #include "libtmux/options.hpp"
+#include "libtmux/program.hpp"
 #include "libtmux/socket.hpp"
 #include "libtmux/version.hpp"
 
@@ -686,6 +687,47 @@ public:
   new_session(std::string_view name) const;
   [[nodiscard]] expected<Session, CommandFailure>
   new_session(NewSessionOptions options) const;
+
+  /// Start a program from its argument vector, and own it.
+  ///
+  /// The program runs in the only pane of a new detached session, so nothing
+  /// the caller already had is touched, and no shell reads its arguments. The
+  /// `Program` returned reads how it ends, signals it, captures its screen and
+  /// removes the pane when it is closed or destroyed.
+  ///
+  /// Needs tmux 3.7 or newer. On an older daemon the call fails with
+  /// `FailureKind::unsupported` and makes no pane, because that tmux can close
+  /// one with the end of the program's output unread.
+  ///
+  /// Options are checked before tmux is asked for anything. If the start then
+  /// fails, the pane made for it is removed before the failure is returned. The
+  /// pane is known by a random name in the command it is made with, also when
+  /// tmux did not get to say which one it made. Windows psmux rejects the call,
+  /// as it does `new_session`.
+  ///
+  /// Another client can respawn the pane while the call still runs, if a user's
+  /// hook holds it up for long enough. The call then fails with
+  /// `FailureKind::missing`. A start never changes or removes a pane that does
+  /// not show what the start put in it. Such a pane stays, and the diagnostic
+  /// names it. If tmux does not answer in time, it may still make the pane
+  /// later: the diagnostic then says by which name to find it, and the `sleep`
+  /// that runs there ends by itself.
+  ///
+  /// The hooks a user has set in tmux run as they do for any client. One that
+  /// fails or prints does not fail the start. One that opens a pane or a window
+  /// in the new session takes part of the terminal's size, and leaves that
+  /// session behind when the program is closed. With `destroy-unattached on`,
+  /// tmux destroys the detached session before it can be claimed, so the start
+  /// fails cleanly and leaves no pane.
+  ///
+  /// If a `CommandObserver` throws during the start, the pane created for the
+  /// program is removed before the exception propagates.
+  ///
+  /// versionadded: 0.3.0
+  [[nodiscard]] expected<Program, CommandFailure>
+  run_program(std::vector<std::string> argv) const;
+  [[nodiscard]] expected<Program, CommandFailure>
+  run_program(ProgramOptions options) const;
 
 private:
   explicit Server(std::shared_ptr<const detail::Backend> backend)

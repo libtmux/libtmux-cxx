@@ -43,6 +43,8 @@ enum class CapabilityId : std::uint8_t {
   layout_mirrored_main,
   layout_json,
   clipboard_query,
+  program_argv,
+  program_owned,
 };
 
 enum class WorkaroundId : std::uint8_t {

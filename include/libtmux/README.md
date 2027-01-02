@@ -99,6 +99,7 @@ This prints one line per session. If tmux cannot answer, the call returns a
 | [`options.hpp`](options.hpp) | Options at the scope that holds them, and what "inherited" means |
 | [`layout.hpp`](layout.hpp) | `LayoutRequest`, `LayoutFailure`, and offline `validate_layout` for saved v1/v2 layouts |
 | [`wait.hpp`](wait.hpp) | `WaitOutcome`, `to_string(WaitOutcome)`, `WaitPath`, `WaitResult`, `WaitHooks`, and `WaitOptions` |
+| [`program.hpp`](program.hpp) | `Program`, `ProgramOptions`, `ProgramStatus`, `ProgramWaitOptions`, and `ProgramSignal` for a program `Server::run_program` starts from its argument vector and owns until closed |
 
 Command senders release the scheduler worker after admission. The adapter
 needs [`execution.hpp`](execution.hpp) and the NVIDIA stdexec headers. See the

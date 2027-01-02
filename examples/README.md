@@ -45,8 +45,9 @@ $ ctest --test-dir build/examples -L example --output-on-failure
 ## Complete API programs
 
 [`api/`](api/README.md) contains standalone programs for construction, listings,
-relations, creation, filtering, input, and capture. Each has its own entry point
-and error handling and can be built against an installed package.
+relations, creation, filtering, input, capture, and running a program to its
+exit status. Each has its own entry point and error handling and can be built
+against an installed package.
 
 ## The short ones
 

@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.25)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-foreach(program server listings relations new-session new-window-pane query input-capture)
+foreach(program server listings relations new-session new-window-pane query input-capture
+        run-program)
   add_executable(api-${program} "${program}.cpp")
   target_link_libraries(api-${program} PRIVATE libtmux_example_support)
   add_test(

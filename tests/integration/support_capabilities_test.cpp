@@ -187,6 +187,16 @@ TEST(CapabilitiesRegistry, JsonLayoutsStartAtTheFirstReleaseThatAcceptsThem) {
   EXPECT_EQ(json.since.text, "3.8");
 }
 
+TEST(CapabilitiesRegistry, ProgramsStartAtTheFirstReleaseThatReadsAPaneToItsEnd) {
+  for (const auto id :
+       {caps::CapabilityId::program_argv, caps::CapabilityId::program_owned}) {
+    const auto& entry = caps::capability(id);
+    EXPECT_EQ(entry.since.version, (libtmux::Version{.major = 3, .minor = 7}))
+        << entry.id;
+    EXPECT_EQ(entry.since.text, "3.7") << entry.id;
+  }
+}
+
 TEST(CapabilitiesRegistry, ARefusalNamesItsError) {
   for (const auto& entry : caps::all_capabilities()) {
     EXPECT_EQ(entry.handling == caps::Handling::refuse, !entry.error.empty())

@@ -30,6 +30,7 @@ HEADER_ORDER = [
     "execution.hpp",
     "capabilities.hpp",
     "entities.hpp",
+    "program.hpp",
     "snapshot.hpp",
     "filter_expr.hpp",
     "relations.hpp",

@@ -103,6 +103,25 @@ public:
     return run(command, std::nullopt, std::nullopt);
   }
 
+  // What tmux printed, whether or not the command failed. A user's hook can
+  // fail a command that has done its work and printed its answer, and a caller
+  // that needs the answer even then asks here. An executor that reports only a
+  // diagnostic answers with that: it is what tmux printed when tmux wrote no
+  // error.
+  struct Answer {
+    std::string output;
+    std::optional<CommandFailure> failure;
+  };
+  [[nodiscard]] virtual Answer answer(const CommandRequest& command,
+                                      std::optional<std::chrono::milliseconds> timeout,
+                                      std::optional<std::size_t> output_limit) const {
+    auto reply = run(command, timeout, output_limit);
+    if (reply.has_value()) {
+      return Answer{.output = *std::move(reply), .failure = std::nullopt};
+    }
+    return Answer{.output = reply.error().diagnostic, .failure = reply.error()};
+  }
+
   // A batch, with its structure intact.
   //
   // tmux reads a bare `;` argv element as the separator. Keeping the batch
@@ -165,13 +184,30 @@ public:
   [[nodiscard]] const ExecutionPolicy& policy() const noexcept { return policy_; }
 
   [[nodiscard]] std::optional<CommandObserver> command_observer() const {
-    if (!observer_) {
+    if (!observer_ || observer_suppressed()) {
       return std::nullopt;
     }
     return observer_;
   }
 
+  // Suppresses observer delivery on this thread until destroyed. Used only for
+  // best-effort cleanup after an observer threw mid-start, so cleanup cannot
+  // throw a second time and leave a pane orphaned.
+  class SuppressObserver final {
+  public:
+    SuppressObserver() noexcept;
+    ~SuppressObserver() noexcept;
+    SuppressObserver(const SuppressObserver&) = delete;
+    SuppressObserver& operator=(const SuppressObserver&) = delete;
+    SuppressObserver(SuppressObserver&&) = delete;
+    SuppressObserver& operator=(SuppressObserver&&) = delete;
+
+  private:
+    bool previous_;
+  };
+
 protected:
+  [[nodiscard]] static bool observer_suppressed() noexcept;
   [[nodiscard]] expected<std::string, CommandFailure>
   report_failure(const CommandRequest& command, CommandFailure failure,
                  std::optional<std::chrono::nanoseconds> elapsed = std::nullopt) const;
@@ -262,6 +298,10 @@ public:
   [[nodiscard]] expected<std::string, CommandFailure>
   run(const CommandRequest& command, std::optional<std::chrono::milliseconds> timeout,
       std::optional<std::size_t> output_limit) const override;
+
+  [[nodiscard]] Answer answer(const CommandRequest& command,
+                              std::optional<std::chrono::milliseconds> timeout,
+                              std::optional<std::size_t> output_limit) const override;
 
   [[nodiscard]] expected<std::string, CommandFailure>
   run_unobserved(const CommandRequest& command,
@@ -418,11 +458,14 @@ private:
   [[nodiscard]] expected<std::string, CommandFailure>
   run_scoped(const CommandRequest& command, std::optional<std::string_view> session,
              std::optional<std::chrono::milliseconds> timeout,
-             std::optional<std::size_t> output_limit) const;
+             std::optional<std::size_t> output_limit,
+             std::string* printed = nullptr) const;
 
+  // `printed` receives what a failed command wrote to standard output.
   [[nodiscard]] expected<std::string, CommandFailure>
   interpret_reply(const CommandRequest& command, std::size_t allowed_bytes,
-                  const ProcessReply& reply, bool notify_observer) const;
+                  const ProcessReply& reply, bool notify_observer,
+                  std::string* printed = nullptr) const;
 
   // The endpoint's version once it has passed the floor. A live daemon is
   // remembered until a fenced command finds it replaced; an absent endpoint is
