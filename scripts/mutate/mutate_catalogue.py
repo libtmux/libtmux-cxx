@@ -1234,8 +1234,11 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-start-finds-its-pane",
         path="src/program.cpp",
-        find="    if (found.has_value()) {\n",
-        replace="    if (found.has_value() && mark.empty()) {\n",
+        find="      if (found.has_value()) {\n        there = *std::move(found);",
+        replace=(
+            "      if (found.has_value() && mark.empty()) {\n"
+            "        there = *std::move(found);"
+        ),
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.](AStartFindsThePaneTmuxDidNotName|AStartThatRunsOutOfTimeLeavesNoPaneBehind)$",
         guards="a pane tmux made and did not name is found by the mark of its start",
@@ -1284,8 +1287,8 @@ CATALOGUE: t.Final = (
     Mutation(
         mutation_id="program-start-outlives-a-failed-hook",
         path="src/program.cpp",
-        find="DeliveryStatus::replied) {\n    return unexpected(abandoned(",
-        replace="DeliveryStatus::not_started) {\n    return unexpected(abandoned(",
+        find="DeliveryStatus::replied) {\n      auto failed = abandoned(",
+        replace="DeliveryStatus::not_started) {\n      auto failed = abandoned(",
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.](AUsersHookThatFailsOrPrintsIsNotTheProgramsFailure|AUsersHookThatFailsTheFirstCommandLeavesTheServerUsable)$",
         guards="a hook that fails after the pane was made does not fail the start",
@@ -1393,10 +1396,12 @@ CATALOGUE: t.Final = (
         mutation_id="program-start-is-recorded-at-once",
         path="src/program.cpp",
         find=(
-            "  start.add(record_start(*place));\n  start.add(pane_request(*place));\n"
+            "    start.add(record_start(*place));\n"
+            "    start.add(pane_request(*place));\n"
         ),
         replace=(
-            "  start.add(pane_request(*place));\n  start.add(record_start(*place));\n"
+            "    start.add(pane_request(*place));\n"
+            "    start.add(record_start(*place));\n"
         ),
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]AProcessSomebodyElseStartsDuringTheStartIsNotTheProgram$",
@@ -1629,12 +1634,12 @@ CATALOGUE: t.Final = (
             " \"' '' \" +\n"
             '                          "\'display-message -p " + '
             'std::string{kNotSignalled} + "\'"};\n'
-            "    const auto asked =\n"
-            "        ask(*origin_->place.backend,\n"
-            '            {"if-shell", "-F", "-t", pane, "--",\n'
-            '             "#{==:" + origin_->signalled(shown) + "," + process + "}",'
-            " job,\n"
-            '             "display-message -p " + std::string{kNotSignalled}});'
+            "    const auto asked = ask(*origin_->place.backend,\n"
+            '                           {"if-shell", "-F", "-t", pane, "--",\n'
+            '                            "#{==:" + origin_->signalled(shown) + "," +'
+            ' process + "}",\n'
+            '                            job, "display-message -p " +'
+            " std::string{kNotSignalled}});"
         ),
         replace=(
             '    const std::string job{"if-shell -t " + pane + " -- \'kill -s " +\n'
@@ -1642,10 +1647,10 @@ CATALOGUE: t.Final = (
             " + \"' '' \" +\n"
             '                          "\'display-message -p " + '
             'std::string{kNotSignalled} + "\'"};\n'
-            "    const auto asked =\n"
-            "        ask(*origin_->place.backend,\n"
-            '            {"if-shell", "-F", "-t", pane, "--", "1", job,\n'
-            '             "display-message -p " + std::string{kNotSignalled}});'
+            "    const auto asked = ask(*origin_->place.backend,\n"
+            '                           {"if-shell", "-F", "-t", pane, "--", "1",\n'
+            '                            job, "display-message -p " +'
+            " std::string{kNotSignalled}});"
         ),
         target="libtmux_program_test",
         test_regex=r"^libtmux[.]program[.]ProgramRun[.]"

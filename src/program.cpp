@@ -1116,11 +1116,10 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
     // 3.5 to 3.7c when this client was ended while the job ran.
     const std::string job{"if-shell -t " + pane + " -- '" + command + "' '' " +
                           "'display-message -p " + std::string{kNotSignalled} + "'"};
-    const auto asked =
-        ask(*origin_->place.backend,
-            {"if-shell", "-F", "-t", pane, "--",
-             "#{==:" + origin_->signalled(shown) + "," + process + "}", job,
-             "display-message -p " + std::string{kNotSignalled}});
+    const auto asked = ask(*origin_->place.backend,
+                           {"if-shell", "-F", "-t", pane, "--",
+                            "#{==:" + origin_->signalled(shown) + "," + process + "}",
+                            job, "display-message -p " + std::string{kNotSignalled}});
     if (!asked.failure.has_value() &&
         asked.output.find(kNotSignalled) == std::string::npos) {
       return {};

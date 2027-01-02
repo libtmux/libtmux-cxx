@@ -686,9 +686,8 @@ TEST_F(ProgramRun, ASignalThatCouldNotBeSentIsReported) {
                    return std::nullopt;
                  }
                  // As `kill` does for a program of another user's.
-                 return forward.run(rewritten_kill(command, [](const auto&) {
-                   return std::string{"exit 1"};
-                 }));
+                 const auto refused = [](const auto&) { return std::string{"exit 1"}; };
+                 return forward.run(rewritten_kill(command, refused));
                }),
            running(real));
   auto program = server.run_program({"sleep", "600"});
@@ -820,17 +819,16 @@ TEST_F(ProgramRun, AProgramThatHasEndedIsNotSignalledByItsNumber) {
   PrivateDirectory directory;
   ASSERT_FALSE(directory.path().empty());
   const std::string log = (directory.path() / "log").string();
-  const Server server =
-      over(std::make_shared<Forwarding>(
-               real,
-               [&log](const CommandRequest& command,
-                      const Server& forward) -> std::optional<Forwarding::Answer> {
-                 return forward.run(
-                     rewritten_kill(command, [&log](const std::string& job) {
-                       return "echo " + job + " >>" + log + "; " + job;
-                     }));
-               }),
-           running(real));
+  const auto executor = std::make_shared<Forwarding>(
+      real,
+      [&log](const CommandRequest& command,
+             const Server& forward) -> std::optional<Forwarding::Answer> {
+        const auto record = [&log](const std::string& job) {
+          return "echo " + job + " >>" + log + "; " + job;
+        };
+        return forward.run(rewritten_kill(command, record));
+      });
+  const Server server = over(executor, running(real));
 
   auto live = server.run_program({"sleep", "600"});
   ASSERT_TRUE(live.has_value()) << live.error().diagnostic;
@@ -2907,8 +2905,8 @@ TEST_F(ProgramRun, TerminatingWaitsForTheJobThatSignals) {
                                const Server&) -> std::optional<Forwarding::Answer> {
         if (names(command, "kill -s")) {
           const auto arguments = command.arguments();
-          const bool has_bg = std::ranges::any_of(
-              arguments, [](const libtmux::CommandArgument& one) {
+          const bool has_bg =
+              std::ranges::any_of(arguments, [](const libtmux::CommandArgument& one) {
                 return one.value() == "-b" ||
                        one.value().find("if-shell -b ") != std::string::npos;
               });
@@ -2958,19 +2956,17 @@ TEST_F(ProgramRun, AThrowingObserverLeavesNoPaneBehind) {
 TEST_F(ProgramRun, TerminateFailsWhenTmuxDropsTheSignalFormat) {
   const Server real = connected();
   bool drop_format = false;
-  const Server server =
-      over(std::make_shared<Forwarding>(
-               real,
-               [&drop_format](const CommandRequest& command,
-                              const Server& forward) -> std::optional<Forwarding::Answer> {
-                 if (!drop_format || !names(command, "kill -s")) {
-                   return std::nullopt;
-                 }
-                 return forward.run(rewritten(command, "#{==:", [](const auto&) {
-                   return std::string{};
-                 }));
-               }),
-           running(real));
+  const auto executor = std::make_shared<Forwarding>(
+      real,
+      [&drop_format](const CommandRequest& command,
+                     const Server& forward) -> std::optional<Forwarding::Answer> {
+        if (!drop_format || !names(command, "kill -s")) {
+          return std::nullopt;
+        }
+        const auto empty = [](const auto&) { return std::string{}; };
+        return forward.run(rewritten(command, "#{==:", empty));
+      });
+  const Server server = over(executor, running(real));
   auto program = server.run_program({"sleep", "600"});
   ASSERT_TRUE(program.has_value()) << program.error().diagnostic;
   drop_format = true;
@@ -3000,8 +2996,7 @@ TEST_F(ProgramRun, CaptureOnAGonePaneIsMissing) {
 TEST_F(ProgramRun, ADestroyUnattachedSessionFailsCleanly) {
   const Server server = connected();
   const std::string panes_before = panes_of(server);
-  const std::string session =
-      panes_before.substr(0, panes_before.find(' '));
+  const std::string session = panes_before.substr(0, panes_before.find(' '));
   const AttachedClient attached{server, fixture().socket_path(), session};
   ASSERT_TRUE(attached.attached());
   ASSERT_TRUE(server.run({"set-option", "-g", "destroy-unattached", "on"}).has_value());
