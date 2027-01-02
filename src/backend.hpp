@@ -184,13 +184,30 @@ public:
   [[nodiscard]] const ExecutionPolicy& policy() const noexcept { return policy_; }
 
   [[nodiscard]] std::optional<CommandObserver> command_observer() const {
-    if (!observer_) {
+    if (!observer_ || observer_suppressed()) {
       return std::nullopt;
     }
     return observer_;
   }
 
+  // Suppresses observer delivery on this thread until destroyed. Used only for
+  // best-effort cleanup after an observer threw mid-start, so cleanup cannot
+  // throw a second time and leave a pane orphaned.
+  class SuppressObserver final {
+  public:
+    SuppressObserver() noexcept;
+    ~SuppressObserver() noexcept;
+    SuppressObserver(const SuppressObserver&) = delete;
+    SuppressObserver& operator=(const SuppressObserver&) = delete;
+    SuppressObserver(SuppressObserver&&) = delete;
+    SuppressObserver& operator=(SuppressObserver&&) = delete;
+
+  private:
+    bool previous_;
+  };
+
 protected:
+  [[nodiscard]] static bool observer_suppressed() noexcept;
   [[nodiscard]] expected<std::string, CommandFailure>
   report_failure(const CommandRequest& command, CommandFailure failure,
                  std::optional<std::chrono::nanoseconds> elapsed = std::nullopt) const;

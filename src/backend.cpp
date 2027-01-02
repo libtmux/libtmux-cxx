@@ -234,9 +234,21 @@ std::optional<std::chrono::nanoseconds> Backend::dispatch_elapsed() {
   return std::chrono::steady_clock::now() - *dispatch_started;
 }
 
+namespace {
+thread_local bool observer_muted{false};
+} // namespace
+
+Backend::SuppressObserver::SuppressObserver() noexcept : previous_{observer_muted} {
+  observer_muted = true;
+}
+
+Backend::SuppressObserver::~SuppressObserver() noexcept { observer_muted = previous_; }
+
+bool Backend::observer_suppressed() noexcept { return observer_muted; }
+
 void Backend::observe(const CommandRequest& command, const CommandFailure* failure,
                       std::optional<std::chrono::nanoseconds> elapsed) const {
-  if (!observer_) {
+  if (!observer_ || observer_suppressed()) {
     return;
   }
   const std::vector<std::string> argv = redacted_argv(command);

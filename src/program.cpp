@@ -205,6 +205,14 @@ record_in(std::string_view output, const std::string& mark, std::string_view kin
                                       std::string{pane}};
 }
 
+// The same once the program may have been started, so that nobody starts it a
+// second time without knowing.
+[[nodiscard]] CommandFailure cut_short_after_start(std::string_view pane) {
+  CommandFailure failure = cut_short(pane);
+  failure.diagnostic += "; the program may have run in it";
+  return failure;
+}
+
 [[nodiscard]] bool is_cut_short(const CommandFailure& failure) {
   return failure.kind == FailureKind::timeout &&
          failure.delivery == DeliveryStatus::replied;
@@ -720,9 +728,12 @@ start_in(const Place& place, const CommandRequest& start) {
         (answer.failure->diagnostic.starts_with("ambiguous option: ") ||
          answer.failure->diagnostic.starts_with("invalid option: "));
     if (!seen.has_value()) {
+      if (answer.failure.has_value() && !unchecked) {
+        return unexpected(*std::move(answer.failure));
+      }
       // A check that failed because there is no pane says less than that.
-      return unexpected(answer.failure.has_value() && !unchecked
-                            ? *std::move(answer.failure)
+      return unexpected(!unchecked && is_cut_short(seen.error())
+                            ? cut_short_after_start(place.pane)
                             : std::move(seen.error()));
     }
     CommandBatch again;
@@ -738,10 +749,10 @@ start_in(const Place& place, const CommandRequest& start) {
                 "tmux did not say which process it started in pane " + place.pane});
       }
       auto pane = pane_in(answer, place, seen->recorded);
-      if (pane.has_value() && std::to_string(pane->pid()) == seen->recorded) {
+      if (pane.has_value()) {
         return std::pair{*std::move(pane), std::move(seen->recorded)};
       }
-      if (!pane.has_value() && !is_cut_short(pane.error())) {
+      if (!is_cut_short(pane.error())) {
         return unexpected(std::move(pane.error()));
       }
       again.add(pane_request(place));
@@ -760,7 +771,7 @@ start_in(const Place& place, const CommandRequest& start) {
     } else if (!seen->partial && !seen->recorded.empty()) {
       return unexpected(
           replaced(place, seen->recorded, *seen).value_or(cut_short(place.pane)));
-    } else if (unchecked) {
+    } else if (unchecked && !seen->partial) {
       return unexpected(CommandFailure{
           .kind = FailureKind::missing,
           .delivery = DeliveryStatus::replied,
@@ -769,12 +780,15 @@ start_in(const Place& place, const CommandRequest& start) {
                         " was made for the program and held something else before "
                         "it was started"});
     } else {
-      return unexpected(answer.failure.has_value() && !unnamed
+      // Started, and tmux did not get to record it. From 3.8 it may also have
+      // ended since, and tmux then no longer shows its process id.
+      return unexpected(answer.failure.has_value() && !unnamed && !unchecked
                             ? *std::move(answer.failure)
-                            : cut_short(place.pane));
+                            : cut_short_after_start(place.pane));
     }
     if (attempt == kAttempts) {
-      return unexpected(cut_short(place.pane));
+      return unexpected(seen->placeholder == "1" ? cut_short(place.pane)
+                                                 : cut_short_after_start(place.pane));
     }
     again.add(standing_request(place));
     answer = ask(*place.backend, again.request());
@@ -852,89 +866,118 @@ expected<Program, CommandFailure> Server::run_program(ProgramOptions options) co
   }
 
   const std::string mark = support::versions::unique_marker("libtmux-program-");
-  CommandRequest create{"new-session", "-d", "-P", "-F", place_request(mark)};
-  if (options.width.has_value()) {
-    create.emplace_back("-x");
-    create.push_back(std::to_string(*options.width));
-  }
-  if (options.height.has_value()) {
-    create.emplace_back("-y");
-    create.push_back(std::to_string(*options.height));
-  }
-  for (const std::string_view word : {"--", "sh", "-c"}) {
-    create.emplace_back(word);
-  }
-  create.push_back(placeholder_command(backend_->policy().timeout));
-  create.push_back(mark);
-  // A user's hook can fail a command after tmux did its work, so what tmux
-  // printed says whether there is a pane, not how the command ended.
-  const auto made = ask(*backend_, create);
-  auto place = place_in(made.output, mark, backend_);
-  if (!place.has_value()) {
-    CommandFailure failure = made.failure.value_or(CommandFailure{
-        .kind = FailureKind::refused,
-        .delivery = DeliveryStatus::replied,
-        .exit_code = 0,
-        .diagnostic = "tmux did not name the pane it made for the program"});
-    if (failure.delivery == DeliveryStatus::not_started) {
-      return unexpected(std::move(failure));
+  std::optional<Place> owned_place;
+  try {
+    CommandRequest create{"new-session", "-d", "-P", "-F", place_request(mark)};
+    if (options.width.has_value()) {
+      create.emplace_back("-x");
+      create.push_back(std::to_string(*options.width));
     }
-    auto found = find_place(backend_, mark);
-    std::optional<Place> there;
-    if (found.has_value()) {
-      there = *std::move(found);
-    } else if (!made.failure.has_value() ||
-               made.failure->delivery != DeliveryStatus::replied ||
-               made.output.find(mark) != std::string::npos) {
-      failure.diagnostic += "; tmux may have made a pane for it all the same, which "
-                            "runs as " +
-                            mark + " and ends by itself";
+    if (options.height.has_value()) {
+      create.emplace_back("-y");
+      create.push_back(std::to_string(*options.height));
     }
-    if (!there.has_value()) {
-      if (found.has_value() && !made.failure.has_value()) {
-        // A later command of a user's `command-error` hook can hide the refusal.
-        failure.diagnostic = "tmux made no pane for the program and did not say why";
+    for (const std::string_view word : {"--", "sh", "-c"}) {
+      create.emplace_back(word);
+    }
+    create.push_back(placeholder_command(backend_->policy().timeout));
+    create.push_back(mark);
+    // A user's hook can fail a command after tmux did its work, so what tmux
+    // printed says whether there is a pane, not how the command ended.
+    const auto made = ask(*backend_, create);
+    auto place = place_in(made.output, mark, backend_);
+    if (!place.has_value()) {
+      CommandFailure failure = made.failure.value_or(CommandFailure{
+          .kind = FailureKind::refused,
+          .delivery = DeliveryStatus::replied,
+          .exit_code = 0,
+          .diagnostic = "tmux did not name the pane it made for the program"});
+      if (failure.delivery == DeliveryStatus::not_started) {
+        return unexpected(std::move(failure));
       }
-      return unexpected(std::move(failure));
+      auto found = find_place(backend_, mark);
+      std::optional<Place> there;
+      if (found.has_value()) {
+        there = *std::move(found);
+      } else if (!made.failure.has_value() ||
+                 made.failure->delivery != DeliveryStatus::replied ||
+                 made.output.find(mark) != std::string::npos) {
+        failure.diagnostic += "; tmux may have made a pane for it all the same, which "
+                              "runs as " +
+                              mark + " and ends by itself";
+      }
+      if (!there.has_value()) {
+        if (found.has_value() && !made.failure.has_value()) {
+          // A later command of a user's `command-error` hook can hide the refusal.
+          failure.diagnostic = "tmux made no pane for the program and did not say why";
+        }
+        return unexpected(std::move(failure));
+      }
+      place = *std::move(there);
     }
-    place = *std::move(there);
-  }
-  if (made.failure.has_value() && made.failure->delivery != DeliveryStatus::replied) {
-    return unexpected(abandoned(*place, *made.failure));
-  }
+    owned_place = *place;
+    if (made.failure.has_value() && made.failure->delivery != DeliveryStatus::replied) {
+      auto failed = abandoned(*place, *made.failure);
+      owned_place.reset();
+      return unexpected(std::move(failed));
+    }
 
-  const std::string& pane = place->pane;
-  const CommandRequest check{"if-shell", "-F",
-                             "-t",       pane,
-                             "--",       only_if(*place, placeholder(mark), "1"),
-                             "",         std::string{kNotStarted}};
-  // One invocation, so the program cannot end between being started and
-  // being read: tmux runs the list through before it looks at its children. A
-  // user's hook on `set-option` or `display-message` can hold it up in between,
-  // and `respawn-pane` runs none, so what it started is recorded right behind it.
-  CommandBatch start;
-  start.add(check);
-  start.add({"set-option", "-p", "-t", pane, "remain-on-exit", "on"});
-  // tmux otherwise scrolls the program's last screen to write its own line.
-  start.add(check);
-  start.add({"set-option", "-p", "-t", pane, "remain-on-exit-format", ""});
-  CommandRequest launch{"respawn-pane", "-k", "-t", pane};
-  for (const CommandArgument& argument : where.arguments()) {
-    launch.push_back(argument);
+    const std::string& pane = place->pane;
+    const CommandRequest check{"if-shell", "-F",
+                               "-t",       pane,
+                               "--",       only_if(*place, placeholder(mark), "1"),
+                               "",         std::string{kNotStarted}};
+    // One invocation, so the program cannot end between being started and
+    // being read: tmux runs the list through before it looks at its children. A
+    // user's hook on `set-option` or `display-message` can hold it up in between,
+    // and `respawn-pane` runs none, so what it started is recorded right behind it.
+    CommandBatch start;
+    start.add(check);
+    start.add({"set-option", "-p", "-t", pane, "remain-on-exit", "on"});
+    // tmux otherwise scrolls the program's last screen to write its own line.
+    start.add(check);
+    start.add({"set-option", "-p", "-t", pane, "remain-on-exit-format", ""});
+    CommandRequest launch{"respawn-pane", "-k", "-t", pane};
+    for (const CommandArgument& argument : where.arguments()) {
+      launch.push_back(argument);
+    }
+    append_argv(launch, std::move(options.argv));
+    start.add(check);
+    start.add(std::move(launch));
+    start.add(record_start(*place));
+    start.add(pane_request(*place));
+    start.add(standing_request(*place));
+    auto started = start_in(*place, start.request());
+    if (!started.has_value()) {
+      auto failed = abandoned(*place, std::move(started.error()));
+      owned_place.reset();
+      return unexpected(std::move(failed));
+    }
+    auto origin = std::make_shared<const Program::Origin>(*std::move(place),
+                                                          std::move(started->second));
+    owned_place.reset();
+    return Program{std::move(started->first), std::move(origin)};
+  } catch (...) {
+    // A throwing CommandObserver or allocation failure must not orphan the pane.
+    const detail::Backend::SuppressObserver quiet;
+    try {
+      if (!owned_place.has_value()) {
+        auto found = find_place(backend_, mark);
+        if (found.has_value()) {
+          owned_place = *std::move(found);
+        }
+      }
+      if (owned_place.has_value()) {
+        static_cast<void>(abandoned(
+            *owned_place, CommandFailure{.kind = FailureKind::refused,
+                                         .delivery = DeliveryStatus::replied,
+                                         .exit_code = 0,
+                                         .diagnostic = "starting the program threw"}));
+      }
+    } catch (...) {
+    }
+    throw;
   }
-  append_argv(launch, std::move(options.argv));
-  start.add(check);
-  start.add(std::move(launch));
-  start.add(record_start(*place));
-  start.add(pane_request(*place));
-  start.add(standing_request(*place));
-  auto started = start_in(*place, start.request());
-  if (!started.has_value()) {
-    return unexpected(abandoned(*place, std::move(started.error())));
-  }
-  return Program{std::move(started->first),
-                 std::make_shared<const Program::Origin>(*std::move(place),
-                                                         std::move(started->second))};
 }
 
 Program::Program(Pane pane, std::shared_ptr<const Origin> origin) noexcept
@@ -1025,8 +1068,16 @@ Program::wait(const ProgramWaitOptions& options) const {
 }
 
 expected<std::string, CommandFailure> Program::capture(CaptureOptions options) const {
+  if (auto other = origin_->lost(); other.has_value()) {
+    return unexpected(std::move(*other));
+  }
   auto screen = pane_.capture(std::move(options));
   if (!screen.has_value()) {
+    if (screen.error().kind == FailureKind::refused) {
+      if (const auto seen = origin_->seen(); !seen.has_value()) {
+        return unexpected(seen.error());
+      }
+    }
     return screen;
   }
   // Asked after the screen was read: a program that is still there was there
@@ -1053,17 +1104,23 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
   if (auto other = origin_->lost(); other.has_value()) {
     return unexpected(std::move(*other));
   }
-  const std::string kill = "kill -s " + std::string{kill_name(signal)} + " ";
-  // tmux expands a target it cannot find against an attached client's pane, so
-  // the format names the pane. Given no process, `kill` fails.
-  std::string command = kill + origin_->signalled(process);
+  const std::string kill = "kill -s " + std::string{kill_name(signal)} + " " + process;
+  std::string shown = process;
+  std::string command = kill;
   for (int attempt = 1;; ++attempt) {
-    // A job tmux waits for and runs in `/bin/sh`. What tmux prints when the job
-    // failed has to be a command it has: an error about one it has not ends tmux
+    // Check the target with `if-shell -F` before running the job. If tmux runs
+    // out of time expanding a format it returns empty, which `sh -c` exits 0
+    // for whereas `if-shell -F` treats as false. The job itself holds no format
+    // expansion and prints nothing when it succeeds. What tmux prints when it
+    // fails has to be a command it has: an error about one it has not ends tmux
     // 3.5 to 3.7c when this client was ended while the job ran.
-    const auto asked = ask(*origin_->place.backend,
-                           {"if-shell", "-t", pane, "--", command, "",
-                            "display-message -p " + std::string{kNotSignalled}});
+    const std::string job{"if-shell -t " + pane + " -- '" + command + "' '' " +
+                          "'display-message -p " + std::string{kNotSignalled} + "'"};
+    const auto asked =
+        ask(*origin_->place.backend,
+            {"if-shell", "-F", "-t", pane, "--",
+             "#{==:" + origin_->signalled(shown) + "," + process + "}", job,
+             "display-message -p " + std::string{kNotSignalled}});
     if (!asked.failure.has_value() &&
         asked.output.find(kNotSignalled) == std::string::npos) {
       return {};
@@ -1094,8 +1151,9 @@ expected<void, CommandFailure> Program::terminate(ProgramSignal signal) const {
       // tmux prints no process id here, and a respawn it does not show may have
       // ended the program and freed the number. The server's own child has it
       // for as long as the server has not collected it.
+      shown.clear();
       command = "test \"$(ps -o ppid= -p " + process + ")\" -eq " +
-                origin_->place.server + " && " + kill + origin_->signalled("");
+                origin_->place.server + " && " + kill;
     }
   }
 }
