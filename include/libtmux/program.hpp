@@ -52,7 +52,9 @@ struct ProgramOptions {
   ///
   /// An empty value sets the variable to empty. It does not remove it. tmux
   /// replaces `PATH` with that of an unattached client that asks, which the
-  /// default transport is, so a `PATH` listed here is not one to rely on.
+  /// default transport is, so a `PATH` listed here is not one to rely on. Pass
+  /// an absolute path to the executable, or run it through `/usr/bin/env
+  /// PATH=...` when it needs a different `PATH`.
   ///
   /// Not a place for a secret. Each pair is an argument of the `tmux` process
   /// that starts the program, which other users can list while it runs, and
@@ -259,10 +261,11 @@ public:
   /// `options` asks for scrollback, and at most `options.output_limit` bytes,
   /// or the server's limit when that is absent. A screen that does not fit is a
   /// failure rather than a shortened answer. Works after the program has
-  /// ended, until the pane is closed. The screen of a process somebody else
-  /// started in the pane is a failure too, as it is for `status()`. A user's
-  /// `after-capture-pane` hook runs: what it prints follows the screen, and one
-  /// that fails makes this fail, as it does `Pane::capture`.
+  /// ended, until the pane is closed. A pane that has gone or runs a process
+  /// other than the one started here fails with `FailureKind::missing`, as it
+  /// does for `status()`. A user's `after-capture-pane` hook runs: what it
+  /// prints follows the screen, and one that fails makes this fail, as it does
+  /// `Pane::capture`.
   ///
   /// The text is the screen tmux holds, as UTF-8: a wide or combining character
   /// comes back as the program wrote it, and a byte that is not valid UTF-8

@@ -716,7 +716,12 @@ public:
   /// The hooks a user has set in tmux run as they do for any client. One that
   /// fails or prints does not fail the start. One that opens a pane or a window
   /// in the new session takes part of the terminal's size, and leaves that
-  /// session behind when the program is closed.
+  /// session behind when the program is closed. With `destroy-unattached on`,
+  /// tmux destroys the detached session before it can be claimed, so the start
+  /// fails cleanly and leaves no pane.
+  ///
+  /// If a `CommandObserver` throws during the start, the pane created for the
+  /// program is removed before the exception propagates.
   ///
   /// versionadded: 0.3.0
   [[nodiscard]] expected<Program, CommandFailure>

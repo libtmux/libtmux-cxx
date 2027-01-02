@@ -268,6 +268,10 @@ template <typename T> inline constexpr bool is_std_function_v = IsStdFunction<T>
 
 /// Copyable observer callback invoked with a `CommandReport` for each command.
 ///
+/// An observer should not throw. If it throws during `Server::run_program`,
+/// the pane created for the program is removed before the exception propagates,
+/// without calling the observer again.
+///
 /// Accepts both copyable and move-only callables. Copyable callables are
 /// cloned on copy so observation teardown runs when an observation is
 /// discarded, matching `std::function`; move-only callables share storage via
